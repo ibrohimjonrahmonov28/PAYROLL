@@ -236,41 +236,43 @@ def _build_monthly_tabel_sheet(
     daily_bonus_amount = getattr(settings, 'DAILY_BONUS_AMOUNT', 0)
     worker_daily_bonuses = {}
     if daily_bonus_amount > 0:
-        tickets_list = list(month_tickets_qs.select_related('article_operation__article__model'))
-        tickets_by_worker = {}
-        for t in tickets_list:
-            tickets_by_worker.setdefault(t.worker_id, []).append(t)
+        # (worker_id, date) -> {model_key: [norm, points]} — ORM obyektlarsiz oqimli hisob
+        day_model_stats = {}
+        bonus_rows = month_tickets_qs.values_list(
+            'worker_id',
+            'scanned_at',
+            'quantity',
+            'article_operation__difficulty',
+            'article_operation__article_id',
+            'article_operation__article__daily_norm',
+            'article_operation__article__model_id',
+            'article_operation__article__model__daily_norm',
+        ).iterator(chunk_size=5000)
+        for wid, scanned_at, qty, diff_val, art_id, art_norm, mod_id, mod_norm in bonus_rows:
+            if not scanned_at or not wid:
+                continue
+            d = timezone.localtime(scanned_at).date()
+            norm = (mod_norm if mod_norm else (art_norm if art_norm else 1000)) or 1000
+            diff = float(diff_val) if diff_val else 1.0
+            pts = (qty or 0) * diff
+            m_key = f"m_{mod_id}" if mod_id else (f"art_{art_id}" if art_id else "0")
+            w_days = day_model_stats.setdefault(wid, {})
+            m_map = w_days.setdefault(d, {})
+            if m_key not in m_map:
+                m_map[m_key] = [norm, pts]
+            else:
+                m_map[m_key][1] += pts
 
-        for w_id, w_tickets in tickets_by_worker.items():
-            t_by_date = {}
-            for t in w_tickets:
-                if t.scanned_at:
-                    d = timezone.localtime(t.scanned_at).date()
-                    t_by_date.setdefault(d, []).append(t)
-
+        bonus_dec = Decimal(str(daily_bonus_amount))
+        for w_id, w_days in day_model_stats.items():
             w_bonus_sum = Decimal('0.00')
-            for d, d_tickets in t_by_date.items():
-                model_stats = {}
-                for t in d_tickets:
-                    ao = t.article_operation
-                    art = ao.article if ao else None
-                    pmodel = art.model if art else None
-                    norm = (pmodel.daily_norm if (pmodel and pmodel.daily_norm) else (art.daily_norm if (art and art.daily_norm) else 1000)) or 1000
-                    diff = float(ao.difficulty) if (ao and ao.difficulty) else 1.0
-                    pts = t.quantity * diff
-                    m_key = f"m_{pmodel.id}" if pmodel else (f"art_{art.id}" if art else "0")
-                    if m_key not in model_stats:
-                        model_stats[m_key] = {'norm': norm, 'points': 0.0}
-                    model_stats[m_key]['points'] += pts
-
+            for _d, m_map in w_days.items():
                 total_day_pct = Decimal('0.0')
-                for mk, mdata in model_stats.items():
-                    if mdata['norm'] > 0:
-                        total_day_pct += (Decimal(str(mdata['points'])) / Decimal(str(mdata['norm']))) * Decimal('100.0')
-
+                for _mk, (norm, pts) in m_map.items():
+                    if norm > 0:
+                        total_day_pct += (Decimal(str(pts)) / Decimal(str(norm))) * Decimal('100.0')
                 if total_day_pct > Decimal('100.0'):
-                    w_bonus_sum += Decimal(str(daily_bonus_amount))
-
+                    w_bonus_sum += bonus_dec
             if w_bonus_sum > 0:
                 worker_daily_bonuses[w_id] = w_bonus_sum
 
@@ -1450,86 +1452,20 @@ def generate_month_to_date_excel_report(target_date: datetime.date = None) -> io
         target_date = now.date()
 
     start_of_month = target_date.replace(day=1)
-    tz = timezone.get_current_timezone()
-    month_start_dt = timezone.make_aware(datetime.datetime.combine(start_of_month, datetime.time.min), tz)
-    month_end_dt = timezone.make_aware(datetime.datetime.combine(target_date, datetime.time.max), tz)
+    month_start_dt, month_end_excl = _day_bounds(start_of_month, target_date)
 
-    # 1. Oy boshidan beri skanerlangan barcha biletlar
+    # 1. Oy boshidan target_date oxirigacha skanerlangan biletlar (indeksli diapazon, ORM obyektlarsiz)
     month_tickets = Ticket.objects.filter(
         status=Ticket.Status.SCANNED,
-        scanned_at__year=target_date.year,
-        scanned_at__month=target_date.month,
-        scanned_at__date__lte=target_date
-    ).select_related(
-        'worker',
-        'article_operation__operation',
-        'article_operation__article__model',
-        'box__order'
-    ).order_by('scanned_at')
+        scanned_at__gte=month_start_dt,
+        scanned_at__lt=month_end_excl,
+    )
 
-    # Barcha xodimlar
-    active_worker_ids = set(month_tickets.values_list('worker_id', flat=True))
+    # Barcha xodimlar (faqat unikal worker_id lar — 1 ta tezkor DISTINCT so'rov)
+    active_worker_ids = set(month_tickets.values_list('worker_id', flat=True).distinct())
     workers = list(Worker.objects.filter(
         Q(id__in=active_worker_ids) | Q(is_active=True)
     ).select_related('user').order_by('worker_id'))
-
-    # Xodimlar bo'yicha agregatsiya
-    worker_ticket_stats = month_tickets.values('worker_id').annotate(
-        units=Sum('quantity'),
-        gross=Sum('total_amount'),
-        days_worked=Count('scanned_at__date', distinct=True)
-    )
-    worker_ticket_map = {item['worker_id']: item for item in worker_ticket_stats}
-
-    # Payouts (avans, oylik va bonuslar)
-    month_payout_qs = WorkerPayout.objects.filter(
-        payout_date__range=(start_of_month, target_date)
-    ).values('worker_id').annotate(
-        advances=Sum('amount', filter=Q(payout_type=WorkerPayout.PayoutType.ADVANCE)),
-        salaries=Sum('amount', filter=Q(payout_type=WorkerPayout.PayoutType.SALARY)),
-        bonuses=Sum('amount', filter=Q(payout_type=WorkerPayout.PayoutType.BONUS)),
-    )
-    month_payout_map = {item['worker_id']: item for item in month_payout_qs}
-
-    # Kunlik norma bonuslari (agar tizim sozlamalarida DAILY_BONUS_AMOUNT belgilangan bo'lsa)
-    daily_bonus_amount = getattr(settings, 'DAILY_BONUS_AMOUNT', 0)
-    worker_daily_bonuses = {}
-    if daily_bonus_amount > 0:
-        tickets_by_worker = {}
-        for t in month_tickets:
-            tickets_by_worker.setdefault(t.worker_id, []).append(t)
-        for w in workers:
-            w_tickets = tickets_by_worker.get(w.id, [])
-            t_by_date = {}
-            for t in w_tickets:
-                if t.scanned_at:
-                    d = timezone.localtime(t.scanned_at).date()
-                    t_by_date.setdefault(d, []).append(t)
-
-            w_bonus_sum = Decimal('0.00')
-            for d, d_tickets in t_by_date.items():
-                model_stats = {}
-                for t in d_tickets:
-                    ao = t.article_operation
-                    art = ao.article if ao else None
-                    pmodel = art.model if art else None
-                    norm = (pmodel.daily_norm if (pmodel and pmodel.daily_norm) else (art.daily_norm if (art and art.daily_norm) else 1000)) or 1000
-                    diff = float(ao.difficulty) if (ao and ao.difficulty) else 1.0
-                    pts = t.quantity * diff
-                    m_key = f"m_{pmodel.id}" if pmodel else (f"art_{art.id}" if art else "0")
-                    if m_key not in model_stats:
-                        model_stats[m_key] = {'norm': norm, 'points': 0.0}
-                    model_stats[m_key]['points'] += pts
-
-                total_day_pct = Decimal('0.0')
-                for mk, mdata in model_stats.items():
-                    if mdata['norm'] > 0:
-                        total_day_pct += (Decimal(str(mdata['points'])) / Decimal(str(mdata['norm']))) * Decimal('100.0')
-
-                if total_day_pct > Decimal('100.0'):
-                    w_bonus_sum += Decimal(str(daily_bonus_amount))
-            if w_bonus_sum > 0:
-                worker_daily_bonuses[w.id] = w_bonus_sum
 
     # Oy boshidan oldingi balanslar (1 martalik tezkor agregatsiya):
     tickets_pre_month = Ticket.objects.filter(
@@ -1545,9 +1481,11 @@ def generate_month_to_date_excel_report(target_date: datetime.date = None) -> io
 
     # Ushbu oy davomidagi barcha to'lovlar (worker_id, date) bo'yicha:
     month_payouts_by_worker_date = {}
-    for p in WorkerPayout.objects.filter(payout_date__range=(start_of_month, target_date)):
-        key = (p.worker_id, p.payout_date)
-        month_payouts_by_worker_date[key] = month_payouts_by_worker_date.get(key, Decimal('0.00')) + p.amount
+    for w_id, p_date, p_amt in WorkerPayout.objects.filter(
+        payout_date__range=(start_of_month, target_date)
+    ).values_list('worker_id', 'payout_date', 'amount'):
+        key = (w_id, p_date)
+        month_payouts_by_worker_date[key] = month_payouts_by_worker_date.get(key, Decimal('0.00')) + p_amt
 
     running_balances = {}
     for w in workers:
@@ -1594,20 +1532,6 @@ def generate_month_to_date_excel_report(target_date: datetime.date = None) -> io
 
     # -------------------------------------------------------------
     # 1-VARAQ: XODIMLAR OYLIK TABELI (UMUMIY)
-    # Ustunlar:
-    # 1. №
-    # 2. Xodim UID
-    # 3. F.I.SH
-    # 4. Ishlagan Kunlari
-    # 5. Hisoblangan Ish Haqi (UZS) (dona-bay tikilgan ishlar summasi)
-    # 6. Bonus (UZS) (tizimdagi mukofot va bonuslar)
-    # 7. Berilgan Avans (UZS) (qo'lda kiritiladi / tahrirlanadi)
-    # 8. Magazin (UZS) (qo'lda kiritiladi)
-    # 9. To'langan Oylik (UZS)
-    # 10. To'lanishi Kerak Qoldiq (UZS) - Formula: =(E+F)-G-H-I
-    # -------------------------------------------------------------
-    # -------------------------------------------------------------
-    # 1-VARAQ: XODIMLAR OYLIK TABELI (UMUMIY)
     # -------------------------------------------------------------
     _build_monthly_tabel_sheet(
         wb=wb,
@@ -1617,20 +1541,86 @@ def generate_month_to_date_excel_report(target_date: datetime.date = None) -> io
 
     # -------------------------------------------------------------
     # 2...N-VARAQLAR: KUNLIK HISOBOT VARAQLARI (01.MM dan BUGUN.MM gacha)
-    # Har bir kun alohida varaq (list) sifatida saqlanadi
+    # RAM tejamkorligi: butun oyning 200k+ Ticket ORM obyektlarini birdaniga yuklamay,
+    # har bir kunni alohida yengil tuple (__slots__) shaklida o'qib, varaq yozilgach bo'shatamiz.
     # -------------------------------------------------------------
-    tickets_by_date = {}
-    for t in month_tickets:
-        if t.scanned_at:
-            t_date = timezone.localtime(t.scanned_at).date()
-            if t_date not in tickets_by_date:
-                tickets_by_date[t_date] = []
-            tickets_by_date[t_date].append(t)
+    class _LightBox:
+        __slots__ = ('box_number',)
+
+        def __init__(self, box_number):
+            self.box_number = box_number
+
+    class _LightOp:
+        __slots__ = ('name',)
+
+        def __init__(self, name):
+            self.name = name
+
+    class _LightArtOp:
+        __slots__ = ('operation',)
+
+        def __init__(self, op_name):
+            self.operation = _LightOp(op_name) if op_name else None
+
+    class _LightTicket:
+        __slots__ = (
+            'id', 'worker_id', 'quantity', 'total_amount',
+            'screen_number', 'box_id', 'box', 'stiker_code', 'article_operation',
+        )
+
+        def __init__(self, tid, worker_id, qty, total_amount, screen_number, box_id, box_obj, stiker_code, art_op_obj):
+            self.id = tid
+            self.worker_id = worker_id
+            self.quantity = qty or 0
+            self.total_amount = total_amount or Decimal('0.00')
+            self.screen_number = screen_number
+            self.box_id = box_id
+            self.box = box_obj
+            self.stiker_code = stiker_code
+            self.article_operation = art_op_obj
+
+    op_cache = {}
+    box_cache = {}
 
     taxlov_by_day = _taxlov_day_rows(start_of_month, target_date)
     for day_num in range(1, target_date.day + 1):
         cur_date = datetime.date(target_date.year, target_date.month, day_num)
-        cur_day_tickets = tickets_by_date.get(cur_date, [])
+        d_start, d_end = _day_bounds(cur_date, cur_date)
+        day_rows = Ticket.objects.filter(
+            status=Ticket.Status.SCANNED,
+            scanned_at__gte=d_start,
+            scanned_at__lt=d_end,
+        ).order_by('scanned_at').values_list(
+            'id',
+            'worker_id',
+            'quantity',
+            'total_amount',
+            'screen_number',
+            'box_id',
+            'box__box_number',
+            'stiker_code',
+            'article_operation__operation__name',
+        )
+
+        cur_day_tickets = []
+        for tid, wid, qty, tot_amt, scr_num, bid, bnum, scode, op_name in day_rows.iterator(chunk_size=5000):
+            if bnum is not None:
+                box_obj = box_cache.get(bnum)
+                if box_obj is None:
+                    box_obj = _LightBox(bnum)
+                    box_cache[bnum] = box_obj
+            else:
+                box_obj = None
+            if op_name:
+                art_op_obj = op_cache.get(op_name)
+                if art_op_obj is None:
+                    art_op_obj = _LightArtOp(op_name)
+                    op_cache[op_name] = art_op_obj
+            else:
+                art_op_obj = None
+            cur_day_tickets.append(
+                _LightTicket(tid, wid, qty, tot_amt, scr_num, bid, box_obj, scode, art_op_obj)
+            )
 
         # Kechagi balanslar (bu kunga kirish holatidagi balans):
         yesterday_balances = {w.id: running_balances[w.id] for w in workers}
@@ -1677,6 +1667,8 @@ def generate_month_to_date_excel_report(target_date: datetime.date = None) -> io
             today_earned = cur_day_earned_by_worker.get(w.id, Decimal('0.00'))
             today_paid = month_payouts_by_worker_date.get((w.id, cur_date), Decimal('0.00'))
             running_balances[w.id] += (today_earned - today_paid)
+
+        del cur_day_tickets
 
     # -------------------------------------------------------------
     # OXIRGI VARAQ: OYLIK STIKERLAR XULOSASI (MODELLAR VA OPERATSIYALAR KESIMIDA)

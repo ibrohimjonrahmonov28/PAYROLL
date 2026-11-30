@@ -259,8 +259,8 @@ class Command(BaseCommand):
                         time.sleep(60)
                         continue
 
-                # 2. Faqat 00:00–00:15 oralig'ida: Tungi ish haqi yopish, Oylik Excel va DB Backup (subprocess -> RAM qaytadi)
-                if now.hour == 0 and now.minute <= 15 and last_executed_date != yesterday:
+                # 2. Faqat 00:00–00:45 oralig'ida: Tungi ish haqi yopish, Oylik Excel va DB Backup (subprocess -> RAM qaytadi)
+                if now.hour == 0 and now.minute <= 45 and last_executed_date != yesterday:
                     self.stdout.write(self.style.NOTICE(
                         f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] Tungi hisobot va baza backup vaqti keldi! "
                         f"Alohida jarayonda kechagi kun ({yesterday}) uchun oylik hisobot va DB backup yuborilmoqda..."

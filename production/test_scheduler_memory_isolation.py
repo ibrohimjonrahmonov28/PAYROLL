@@ -84,3 +84,79 @@ class SchedulerMemoryIsolationTests(TestCase):
         img_tag = html.split('id="reportImagePreview"', 1)[1].split('>', 1)[0]
         self.assertIn('data-src=', img_tag)
         self.assertNotIn(' src=', img_tag)
+
+    def test_month_to_date_excel_streaming_multiday_and_bonus(self):
+        from decimal import Decimal
+        import openpyxl
+        from django.test import override_settings
+        from django.utils import timezone
+        from accounts.models import Worker, WorkerPayout
+        from production.excel_reports import generate_month_to_date_excel_report
+        from production.models import (
+            Article, ArticleOperation, Box, Customer, Operation, Order, ProductModel, Ticket,
+        )
+
+        worker = Worker.objects.create(worker_id='W-777', first_name='Hasan', last_name='Husanov', is_active=True)
+        cust = Customer.objects.create(name='Excel Stream Cust')
+        pm = ProductModel.objects.create(name='Model S', code='MS-1', daily_norm=50)
+        art = Article.objects.create(name='Art S', code='AS-1', model=pm, daily_norm=50)
+        op = Operation.objects.create(name='Yoqa tikish', code='OP-S1')
+        aop = ArticleOperation.objects.create(article=art, operation=op, sequence=1, price_per_unit=Decimal('500.00'), difficulty=1.0)
+        order = Order.objects.create(order_number='ORD-S1', customer=cust)
+        box = Box.objects.create(order=order, article=art, box_number=7, quantity=100)
+
+        tz = timezone.get_current_timezone()
+        d1 = datetime.date(2026, 11, 1)
+        d2 = datetime.date(2026, 11, 3)
+
+        Ticket.objects.create(
+            ticket_code='TK-S1', stiker_code='1001', box=box, article_operation=aop,
+            quantity=60, price_per_unit=Decimal('500.00'), total_amount=Decimal('30000.00'),
+            status=Ticket.Status.SCANNED, worker=worker, screen_number=2,
+            scanned_at=timezone.make_aware(datetime.datetime(2026, 11, 1, 10, 0), tz),
+        )
+        Ticket.objects.create(
+            ticket_code='TK-S2', stiker_code='1002', box=box, article_operation=aop,
+            quantity=40, price_per_unit=Decimal('500.00'), total_amount=Decimal('20000.00'),
+            status=Ticket.Status.SCANNED, worker=worker, screen_number=2,
+            scanned_at=timezone.make_aware(datetime.datetime(2026, 11, 3, 14, 0), tz),
+        )
+        WorkerPayout.objects.create(
+            worker=worker,
+            payout_type=WorkerPayout.PayoutType.ADVANCE,
+            amount=Decimal('10000.00'),
+            payout_date=d1,
+        )
+
+        with override_settings(DAILY_BONUS_AMOUNT=5000):
+            buf = generate_month_to_date_excel_report(target_date=d2)
+
+        wb = openpyxl.load_workbook(buf, data_only=False)
+        self.assertEqual(wb.sheetnames, ['Oylik Umumiy Tabel', '01.11', '02.11', '03.11', 'Stikerlar Xulosasi'])
+
+        # 01.11 varag'i: 30 000 ish haqi, kechagi balans 0, stiker #1001, Quti #7, K2-Patok
+        ws_d1 = wb['01.11']
+        row_d1 = [ws_d1.cell(row=5, column=c).value for c in range(1, 13)]
+        self.assertEqual(row_d1[2], 'Hasan Husanov')
+        self.assertEqual(row_d1[3], 'K2-Patok')
+        self.assertEqual(row_d1[4], 1)
+        self.assertIn('Yoqa tikish: 60 ta', row_d1[5])
+        self.assertEqual(row_d1[6], 30000.0)
+        self.assertEqual(row_d1[7], 0.0)
+        self.assertEqual(row_d1[8], '=H5+G5')
+        self.assertIn('#1001', row_d1[11])
+        self.assertIn('Quti: #7', row_d1[11])
+
+        # 03.11 varag'i: kechagi balans = 30000 - 10000 avans = 20000, ishlagan kunlar = 2
+        ws_d3 = wb['03.11']
+        row_d3 = [ws_d3.cell(row=5, column=c).value for c in range(1, 13)]
+        self.assertEqual(row_d3[4], 2)
+        self.assertEqual(row_d3[6], 20000.0)
+        self.assertEqual(row_d3[7], 20000.0)
+
+        # Stikerlar Xulosasi: 2 ta bilet, 100 dona, 50 000 UZS
+        ws_sum = wb['Stikerlar Xulosasi']
+        self.assertEqual(ws_sum.cell(row=5, column=5).value, 2)
+        self.assertEqual(ws_sum.cell(row=5, column=6).value, 100)
+        self.assertEqual(ws_sum.cell(row=5, column=7).value, 50000.0)
+        wb.close()

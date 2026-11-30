@@ -116,7 +116,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    mem_limit: 768m
+    mem_limit: 1280m
     environment:
       SECRET_KEY: ${SECRET_KEY:-django-insecure-ip7pd902uilruyv}
       DEBUG: "False"

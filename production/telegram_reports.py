@@ -339,8 +339,12 @@ def send_month_to_date_telegram_report(target_date: datetime.date = None, chat_i
     ).replace(",", " ")
 
     api_url = f"https://api.telegram.org/bot{token}/sendDocument"
+    excel_bytes = excel_buffer.getvalue()
+    excel_buffer.close()
+    del excel_buffer
+
     files = {
-        'document': (filename, excel_buffer.getvalue(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        'document': (filename, excel_bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     }
     data = {
         'chat_id': str(target_chat_id),
@@ -363,6 +367,10 @@ def send_month_to_date_telegram_report(target_date: datetime.date = None, chat_i
             'success': False,
             'message': f"Excel yuborishda xatolik: {str(e)}"
         }
+    finally:
+        del files, excel_bytes
+        import gc
+        gc.collect()
 
     # 3. Va to'liq ma'lumotlar bazasi zaxira nusxasini (DB Backup) ham yuborish!
     db_backup_res = send_full_db_backup(chat_id=target_chat_id, bot_token=token)
