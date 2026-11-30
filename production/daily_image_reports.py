@@ -531,7 +531,10 @@ def generate_branch_report_image(report_data: dict) -> io.BytesIO:
     draw.text((center('foiz'), mid_y), f"{avg_foiz:.1f}%", fill=border_dark, font=font_total, anchor="mm")
 
     buf = io.BytesIO()
-    img.save(buf, format='PNG', quality=95)
+    try:
+        img.save(buf, format='PNG', quality=95)
+    finally:
+        img.close()
     buf.seek(0)
     return buf
 

@@ -453,11 +453,15 @@
                 </button>
             </div>
         </div>
-        <div class="p-4 overflow-auto flex items-center justify-center bg-slate-950">
+        <div class="p-4 overflow-auto flex flex-col items-center justify-center bg-slate-950 min-h-[260px]">
+            <div id="reportImageLoader" class="hidden flex items-center gap-2 text-xs text-cyan-300 font-bold py-8">
+                <i class="fa-solid fa-spinner fa-spin"></i>
+                <span>Rasm tayyorlanmoqda...</span>
+            </div>
             <img id="reportImagePreview"
-                src="{% url 'production:sewing_statistics_daily_report_image_preview' %}?branch={% if active_tab == 'koson' %}HQ{% else %}UYCHI{% endif %}&date={{ selected_date_str }}"
+                data-src="{% url 'production:sewing_statistics_daily_report_image_preview' %}?branch={% if active_tab == 'koson' %}HQ{% else %}UYCHI{% endif %}&date={{ selected_date_str }}"
                 alt="Hisobot rasmi"
-                class="rounded-xl shadow-lg border border-slate-800 max-w-full h-auto">
+                class="hidden rounded-xl shadow-lg border border-slate-800 max-w-full h-auto">
         </div>
     </div>
 </div>
@@ -520,6 +524,21 @@
 <script>
     function openImageModal() {
         document.getElementById('imagePreviewModal').classList.remove('hidden');
+        const img = document.getElementById('reportImagePreview');
+        const loader = document.getElementById('reportImageLoader');
+        if (img && !img.getAttribute('src') && img.dataset.src) {
+            if (loader) loader.classList.remove('hidden');
+            img.onload = function () {
+                if (loader) loader.classList.add('hidden');
+                img.classList.remove('hidden');
+            };
+            img.onerror = function () {
+                if (loader) loader.classList.add('hidden');
+            };
+            img.src = img.dataset.src;
+        } else if (img) {
+            img.classList.remove('hidden');
+        }
     }
     function closeImageModal() {
         document.getElementById('imagePreviewModal').classList.add('hidden');

@@ -1886,9 +1886,14 @@ def superadmin_download_daily_excel(request):
         messages.error(request, f"Excel fayl yaratishda xatolik: {str(e)}")
         return redirect('superadmin_payroll')
 
+    import gc
     filename = f"Kunlik_Hisobot_{target_date.strftime('%Y_%m_%d')}.xlsx"
+    payload = excel_buffer.getvalue()
+    excel_buffer.close()
+    del excel_buffer
+    gc.collect()
     response = HttpResponse(
-        excel_buffer.getvalue(),
+        payload,
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
@@ -1901,6 +1906,7 @@ def superadmin_download_monthly_excel(request):
     Superadmin uchun oylik to'liq tabel va kunlik hisobotlarni brauzerda to'g'ridan-to'g'ri Excel (.xlsx) sifatida yuklab olish.
     """
     import calendar
+    import gc
     today = timezone.localdate()
     try:
         y = int(request.GET.get('year', today.year))
@@ -1925,8 +1931,12 @@ def superadmin_download_monthly_excel(request):
         return redirect('superadmin_payroll')
 
     filename = f"Oylik_Tabel_{y}_{m:02d}.xlsx"
+    payload = excel_buffer.getvalue()
+    excel_buffer.close()
+    del excel_buffer
+    gc.collect()
     response = HttpResponse(
-        excel_buffer.getvalue(),
+        payload,
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
     response['Content-Disposition'] = f'attachment; filename="{filename}"'

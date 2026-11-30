@@ -1142,7 +1142,10 @@ def generate_daily_excel_report(target_date: datetime.date = None) -> io.BytesIO
 
     # Faylni xotiraga yozish
     buffer = io.BytesIO()
-    wb.save(buffer)
+    try:
+        wb.save(buffer)
+    finally:
+        wb.close()
     buffer.seek(0)
     return buffer
 
@@ -1797,7 +1800,10 @@ def generate_month_to_date_excel_report(target_date: datetime.date = None) -> io
         ws2.column_dimensions[get_column_letter(i)].width = w_val
 
     buffer = io.BytesIO()
-    wb.save(buffer)
+    try:
+        wb.save(buffer)
+    finally:
+        wb.close()
     buffer.seek(0)
     return buffer
 
@@ -2162,6 +2168,9 @@ def generate_monthly_patok_production_excel(year: int, month: int) -> io.BytesIO
     ws3.column_dimensions[get_column_letter(len(days) + 4)].width = 14
 
     buf = io.BytesIO()
-    wb.save(buf)
+    try:
+        wb.save(buf)
+    finally:
+        wb.close()
     buf.seek(0)
     return buf

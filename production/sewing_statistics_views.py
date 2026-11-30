@@ -3613,14 +3613,18 @@ def api_send_branch_daily_report(request):
     else:
         target_date = timezone.localdate()
 
-    if branch == 'ALL':
-        res = send_daily_1800_reports(target_date)
-        success = res.get('success', False)
-        msg = f"Ikkala filial hisoboti jo'natildi. Koson: {res['HQ'].get('message')}, Uychi: {res['UYCHI'].get('message')}"
-    else:
-        res = send_single_branch_report(branch, target_date)
-        success = res.get('success', False)
-        msg = res.get('message', '')
+    import gc
+    try:
+        if branch == 'ALL':
+            res = send_daily_1800_reports(target_date)
+            success = res.get('success', False)
+            msg = f"Ikkala filial hisoboti jo'natildi. Koson: {res['HQ'].get('message')}, Uychi: {res['UYCHI'].get('message')}"
+        else:
+            res = send_single_branch_report(branch, target_date)
+            success = res.get('success', False)
+            msg = res.get('message', '')
+    finally:
+        gc.collect()
 
     if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('ajax') == '1':
         return JsonResponse({'success': success, 'message': msg})
@@ -3641,6 +3645,7 @@ def sewing_statistics_daily_report_image_preview(request):
     - branch: 'HQ' yoki 'UYCHI'
     - date: YYYY-MM-DD
     """
+    import gc
     from django.http import HttpResponse
     from production.daily_image_reports import get_branch_daily_report_data, generate_branch_report_image
 
@@ -3659,8 +3664,12 @@ def sewing_statistics_daily_report_image_preview(request):
     b_code = 'HQ' if branch in ['HQ', 'KOSON'] else 'UYCHI'
     data = get_branch_daily_report_data(b_code, target_date)
     img_buf = generate_branch_report_image(data)
+    payload = img_buf.getvalue()
+    img_buf.close()
+    del data, img_buf
+    gc.collect()
 
-    resp = HttpResponse(img_buf.getvalue(), content_type='image/png')
+    resp = HttpResponse(payload, content_type='image/png')
     filename = f"Hisobot_{b_code}_{target_date.isoformat()}.png"
     disposition = 'attachment' if download else 'inline'
     resp['Content-Disposition'] = f'{disposition}; filename="{filename}"'
@@ -3672,6 +3681,7 @@ def export_monthly_daily_report_excel(request):
     """
     Tanlangan oy bo'yicha barcha kunlik ishlab chiqarish ko'rsatkichlarini Excel (.xlsx) qilib berish.
     """
+    import gc
     from django.http import HttpResponse
     from production.excel_reports import generate_monthly_patok_production_excel
 
@@ -3685,10 +3695,14 @@ def export_monthly_daily_report_excel(request):
         month = timezone.localdate().month
 
     excel_buf = generate_monthly_patok_production_excel(year, month)
-    filename = f"TerryJar_Oylik_Tikim_Hisoboti_{year}_{month:02d}.xlsx"
+    payload = excel_buf.getvalue()
+    excel_buf.close()
+    del excel_buf
+    gc.collect()
 
+    filename = f"TerryJar_Oylik_Tikim_Hisoboti_{year}_{month:02d}.xlsx"
     resp = HttpResponse(
-        excel_buf.getvalue(),
+        payload,
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
     resp['Content-Disposition'] = f'attachment; filename="{filename}"'

@@ -2,6 +2,7 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: 1280m
     environment:
       POSTGRES_DB: ${DB_NAME:-payroll_db}
       POSTGRES_USER: ${DB_USER:-payroll_user}
@@ -25,6 +26,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 1024m
     environment:
       SECRET_KEY: ${SECRET_KEY:-django-insecure-ip7pd902uilruyv}
       DEBUG: "False"
@@ -35,6 +37,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-payroll_secure_pass}
       DB_HOST: db
       DB_PORT: 5432
+      MALLOC_ARENA_MAX: "2"
+      PYTHONUNBUFFERED: "1"
       BOT_TOKEN: ${BOT_TOKEN:-8706205290:AAGYsyaQHmx1n5EVo9I3T9Ecjz4Xyz_xEZg}
       TELEGRAM_REPORT_CHAT_ID: ${TELEGRAM_REPORT_CHAT_ID:--1004374345556}
       TELEGRAM_HQ_REPORT_CHAT_ID: ${TELEGRAM_HQ_REPORT_CHAT_ID:--1004425170756}
@@ -57,7 +61,7 @@ services:
     command: >
       sh -c "python manage.py collectstatic --noinput &&
              python manage.py migrate --fake-initial &&
-             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 4 --worker-class gthread --max-requests 500 --max-requests-jitter 50 --timeout 120"
+             exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 4 --worker-class gthread --max-requests 250 --max-requests-jitter 30 --timeout 120"
     logging:
       driver: "json-file"
       options:
@@ -70,6 +74,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 384m
     environment:
       SECRET_KEY: ${SECRET_KEY:-django-insecure-ip7pd902uilruyv}
       DEBUG: "False"
@@ -80,6 +85,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-payroll_secure_pass}
       DB_HOST: db
       DB_PORT: 5432
+      MALLOC_ARENA_MAX: "2"
+      PYTHONUNBUFFERED: "1"
       BOT_TOKEN: ${BOT_TOKEN:-8706205290:AAGYsyaQHmx1n5EVo9I3T9Ecjz4Xyz_xEZg}
       TELEGRAM_REPORT_CHAT_ID: ${TELEGRAM_REPORT_CHAT_ID:--1004374345556}
       PASSPORT_BOT_TOKEN: ${PASSPORT_BOT_TOKEN:-8679375634:AAHDanuFo-2_ua2hV7RHCI8SapkGiFIvRL8}
@@ -96,7 +103,7 @@ services:
       web:
         condition: service_started
     command: >
-      sh -c "sleep 5 && python manage.py run_passport_bot"
+      sh -c "sleep 5 && exec python manage.py run_passport_bot"
     logging:
       driver: "json-file"
       options:
@@ -109,6 +116,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 768m
     environment:
       SECRET_KEY: ${SECRET_KEY:-django-insecure-ip7pd902uilruyv}
       DEBUG: "False"
@@ -119,6 +127,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-payroll_secure_pass}
       DB_HOST: db
       DB_PORT: 5432
+      MALLOC_ARENA_MAX: "2"
+      PYTHONUNBUFFERED: "1"
       BOT_TOKEN: ${BOT_TOKEN:-8706205290:AAGYsyaQHmx1n5EVo9I3T9Ecjz4Xyz_xEZg}
       TELEGRAM_REPORT_CHAT_ID: ${TELEGRAM_REPORT_CHAT_ID:--1004374345556}
       TELEGRAM_HQ_REPORT_CHAT_ID: ${TELEGRAM_HQ_REPORT_CHAT_ID:--1004425170756}
@@ -137,7 +147,7 @@ services:
       web:
         condition: service_started
     command: >
-      sh -c "sleep 10 && python manage.py run_scheduler"
+      sh -c "sleep 10 && exec python manage.py run_scheduler"
     logging:
       driver: "json-file"
       options:
@@ -147,6 +157,7 @@ services:
   nginx:
     image: nginx:alpine
     restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "80:80"
       - "443:443"
