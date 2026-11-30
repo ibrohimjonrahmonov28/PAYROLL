@@ -55,7 +55,7 @@
 <div class="w-full px-2 lg:px-6 py-4 space-y-6">
 
     <!-- TOP EXECUTIVE KPI CARDS -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
         <!-- KPI 1: Faol Nazoratchilar -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-lg flex flex-col justify-between">
             <div class="flex items-center justify-between">
@@ -66,7 +66,11 @@
                 <span class="text-2xl font-black text-indigo-300 digital-font">{{ kpis.active_inspectors }}</span>
                 <span class="text-xs text-slate-500 font-semibold ml-1">nafar</span>
             </div>
+            {% if kpis.unbadged_count > 0 %}
+            <span class="text-[10px] text-amber-400 font-bold mt-1 block">{{ kpis.badged_inspectors_count }} birkali • {{ kpis.unbadged_count }} birkasiz</span>
+            {% else %}
             <span class="text-[10px] text-slate-500 mt-1 block">Bugun ishlagan</span>
+            {% endif %}
         </div>
 
         <!-- KPI 2: Jami Tekshirildi -->
@@ -124,7 +128,27 @@
             <span class="text-[10px] {% if kpis.total_second_sort_qty > 0 %}text-amber-400 font-bold{% else %}text-slate-500{% endif %} mt-1 block">Past nav / 2-sort</span>
         </div>
 
-        <!-- KPI 6: Qamrab Olingan Patoklar -->
+        <!-- KPI 6: OTK Normasi Bajarilishi -->
+        <div class="bg-slate-900 border border-indigo-900/50 bg-gradient-to-b from-indigo-950/25 to-transparent rounded-2xl p-3.5 shadow-lg flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">OTK Normasi</span>
+                <i class="fa-solid fa-bullseye text-indigo-400 text-xs"></i>
+            </div>
+            {% if kpis.otk_daily_norm > 0 %}
+            <div class="mt-2 flex items-baseline gap-1.5">
+                <span class="text-2xl font-black {% if kpis.norm_completed_count > 0 %}text-emerald-400{% else %}text-indigo-300{% endif %} digital-font">{{ kpis.norm_completed_count }}/{{ kpis.badged_inspectors_count }}</span>
+                <span class="text-xs font-bold text-cyan-300 ml-auto font-mono">{{ kpis.avg_norm_pct }}%</span>
+            </div>
+            <span class="text-[10px] text-indigo-300/80 font-mono mt-1 block">Norma: {{ kpis.otk_daily_norm }} dona</span>
+            {% else %}
+            <div class="mt-2">
+                <span class="text-lg font-black text-slate-500 digital-font">—</span>
+            </div>
+            <span class="text-[10px] text-slate-500 mt-1 block">Norma o'chirilgan</span>
+            {% endif %}
+        </div>
+
+        <!-- KPI 7: Qamrab Olingan Patoklar -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-lg flex flex-col justify-between">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Nazorat Patoklari</span>
@@ -219,8 +243,8 @@
             </div>
         </form>
 
-        <!-- VIEW TAB SWITCHER: ODAMLAR KESIMIDA vs PATOKLAR KESIMIDA -->
-        <div class="flex items-center justify-between border-t border-slate-800/80 pt-3 flex-wrap gap-2">
+        <!-- VIEW TAB SWITCHER: ODAMLAR KESIMIDA vs PATOKLAR KESIMIDA + OTK NORMA SOZLAMASI -->
+        <div class="flex items-center justify-between border-t border-slate-800/80 pt-3 flex-wrap gap-3">
             <div class="bg-slate-950 p-1 rounded-xl border border-slate-800 inline-flex items-center gap-1">
                 <a href="?date={{ selected_date_str }}&branch={{ branch_filter }}&tab=inspectors{% if search_q %}&q={{ search_q }}{% endif %}"
                     class="px-4 py-2 rounded-lg text-xs font-black transition flex items-center gap-2 {% if view_tab == 'inspectors' %}bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-md{% else %}text-slate-400 hover:text-white hover:bg-slate-900{% endif %}">
@@ -240,12 +264,38 @@
                 </a>
             </div>
 
-            <div class="text-xs text-slate-400 font-mono">
-                {% if view_tab == 'inspectors' %}
-                Faol Nazoratchilar: <strong class="text-white">{{ inspectors_list|length }}</strong> nafar
-                {% else %}
-                Faol Patoklar: <strong class="text-white">{{ patoks_list|length }}</strong> ta liniya
+            <div class="flex items-center gap-3 flex-wrap">
+                {% if is_superadmin %}
+                <form method="POST" action="{% url 'superadmin_update_otk_daily_norm' %}"
+                    class="flex items-center gap-1.5 bg-slate-950 border border-indigo-500/35 rounded-xl px-2.5 py-1 shadow-inner"
+                    title="Bitta OTK nazoratchisi kunlik normasi (1-sort + 2-sort + ta'mir)">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <i class="fa-solid fa-bullseye text-indigo-400 text-xs"></i>
+                    <span class="text-[11px] font-bold text-slate-300">OTK normasi:</span>
+                    <input type="number" name="otk_daily_norm" min="0" max="100000" step="10"
+                        value="{{ otk_daily_norm }}"
+                        class="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-xs font-black text-white font-mono text-center focus:outline-none focus:border-indigo-400">
+                    <span class="text-[10px] text-slate-500">dona</span>
+                    <button type="submit"
+                        class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black transition cursor-pointer">
+                        Saqlash
+                    </button>
+                </form>
+                {% elif otk_daily_norm > 0 %}
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-950/70 border border-indigo-500/30 text-indigo-300 text-xs font-mono font-bold">
+                    <i class="fa-solid fa-bullseye text-[10px]"></i>
+                    OTK normasi: <strong class="text-white">{{ otk_daily_norm }}</strong> dona
+                </span>
                 {% endif %}
+
+                <div class="text-xs text-slate-400 font-mono">
+                    {% if view_tab == 'inspectors' %}
+                    Faol Nazoratchilar: <strong class="text-white">{{ inspectors_list|length }}</strong> nafar
+                    {% else %}
+                    Faol Patoklar: <strong class="text-white">{{ patoks_list|length }}</strong> ta liniya
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
@@ -280,50 +330,68 @@
                         <th class="py-3.5 px-4 w-14 text-center">№</th>
                         <th class="py-3.5 px-4 min-w-[200px]">Nazoratchi (F.I.SH)</th>
                         <th class="py-3.5 px-3 text-center min-w-[130px]">Jami Tekshirgan</th>
-                        <th class="py-3.5 px-3 text-center min-w-[120px]">1-Sort (A'lo)</th>
-                        <th class="py-3.5 px-3 text-center min-w-[120px]">Ta'mir</th>
-                        <th class="py-3.5 px-3 text-center min-w-[120px]">2-Sort (Brak)</th>
-                        <th class="py-3.5 px-3 min-w-[260px]">Patoklar Bo'yicha Taqsimoti</th>
+                        {% if otk_daily_norm > 0 %}
+                        <th class="py-3.5 px-3 text-center min-w-[165px]">Norma ({{ otk_daily_norm }})</th>
+                        {% endif %}
+                        <th class="py-3.5 px-3 text-center min-w-[115px]">1-Sort (A'lo)</th>
+                        <th class="py-3.5 px-3 text-center min-w-[110px]">Ta'mir</th>
+                        <th class="py-3.5 px-3 text-center min-w-[110px]">2-Sort (Brak)</th>
+                        <th class="py-3.5 px-3 min-w-[240px]">Patoklar Bo'yicha Taqsimoti</th>
                         <th class="py-3.5 px-4 text-center w-28">Batafsil</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/80 bg-slate-900/60">
                     {% for insp in inspectors_list %}
-                    <tr class="hover:bg-slate-800/40 transition group" id="row-insp-{{ insp.id }}">
+                    <tr class="hover:bg-slate-800/40 transition group {% if insp.is_unbadged %}bg-amber-950/15{% endif %}" id="row-insp-{{ insp.dom_id }}">
                         <!-- 1. Reyting raqami -->
                         <td class="py-3.5 px-4 text-center align-middle">
+                            {% if insp.is_unbadged %}
+                            <span class="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 inline-flex items-center justify-center text-xs" title="Birka skaner qilinmagan">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </span>
+                            {% else %}
                             <span class="w-7 h-7 rounded-xl {% if forloop.counter == 1 %}bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20{% elif forloop.counter == 2 %}bg-slate-300 text-slate-950 font-black{% elif forloop.counter == 3 %}bg-amber-700 text-white font-black{% else %}bg-slate-950 text-slate-400 border border-slate-800 font-bold{% endif %} inline-flex items-center justify-center text-xs font-mono">
                                 {{ forloop.counter }}
                             </span>
+                            {% endif %}
                         </td>
 
                         <!-- 2. Nazoratchi ismi & Filiali -->
                         <td class="py-3.5 px-4 align-middle">
                             <div class="flex items-center gap-2.5">
-                                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500/20 to-cyan-500/20 border border-indigo-500/30 text-indigo-300 flex items-center justify-center text-xs font-black shadow-inner flex-shrink-0">
-                                    <i class="fa-solid fa-user-check"></i>
+                                <div class="w-9 h-9 rounded-xl {% if insp.is_unbadged %}bg-amber-500/20 border-amber-500/40 text-amber-300{% else %}bg-gradient-to-tr from-indigo-500/20 to-cyan-500/20 border-indigo-500/30 text-indigo-300{% endif %} border flex items-center justify-center text-xs font-black shadow-inner flex-shrink-0">
+                                    <i class="fa-solid {% if insp.is_unbadged %}fa-user-slash{% else %}fa-user-check{% endif %}"></i>
                                 </div>
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-1.5 flex-wrap">
-                                        <strong class="text-white text-sm font-black truncate block">
+                                        <strong class="{% if insp.is_unbadged %}text-amber-300{% else %}text-white{% endif %} text-sm font-black truncate block">
                                             {{ insp.name }}
                                         </strong>
+                                        {% if insp.is_unbadged %}
+                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 uppercase">
+                                            Birkasiz
+                                        </span>
+                                        {% endif %}
                                         <span class="px-1.5 py-0.5 rounded text-[9px] font-black {% if insp.branch == 'UYCHI' %}bg-sky-500/20 text-sky-300 border border-sky-500/30{% else %}bg-purple-500/20 text-purple-300 border border-purple-500/30{% endif %}">
                                             {{ insp.branch }}
                                         </span>
                                     </div>
-                                    <div class="flex items-center gap-2 text-[10px] text-slate-400 font-mono mt-0.5">
+                                    <div class="flex items-center gap-2 text-[10px] text-slate-400 font-mono mt-0.5 flex-wrap">
                                         {% if insp.uid %}
-                                        <span>UID: <strong class="text-slate-300">{{ insp.uid }}</strong></span>
+                                        <span>ID: <strong class="text-slate-300">{{ insp.uid }}</strong></span>
                                         <span class="text-slate-600">•</span>
                                         {% endif %}
-                                        <span>{{ insp.patoks_count }} ta patokda ishlagan</span>
+                                        <span>{{ insp.patoks_count }} ta patok</span>
+                                        {% if insp.work_span_str %}
+                                        <span class="text-slate-600">•</span>
+                                        <span class="text-slate-500">{{ insp.work_span_str }}</span>
+                                        {% endif %}
                                     </div>
                                 </div>
                             </div>
                         </td>
 
-                        <!-- 3. Jami Tekshirgan (Dona & Quti) -->
+                        <!-- 3. Jami Tekshirgan (Dona, Quti, Tezlik) -->
                         <td class="py-3.5 px-3 text-center align-middle">
                             <div class="inline-flex flex-col items-center">
                                 <span class="text-base font-black text-cyan-300 digital-font">
@@ -332,10 +400,42 @@
                                 <span class="text-[10px] text-slate-400 font-mono">
                                     {{ insp.boxes_count }} ta quti
                                 </span>
+                                {% if insp.units_per_hour %}
+                                <span class="text-[10px] text-indigo-300 font-mono font-bold mt-0.5" title="O'rtacha soatlik tekshirish tezligi">
+                                    {{ insp.units_per_hour }} dona/soat
+                                </span>
+                                {% endif %}
                             </div>
                         </td>
 
-                        <!-- 4. 1-Sort (Yashil) -->
+                        <!-- 4. Norma / Bajarilish % -->
+                        {% if otk_daily_norm > 0 %}
+                        <td class="py-3.5 px-3 text-center align-middle">
+                            {% if insp.is_unbadged %}
+                            <span class="text-[10px] text-amber-400/80 font-mono">Birkasiz</span>
+                            {% else %}
+                            <div class="flex flex-col items-center gap-1 min-w-[140px]">
+                                <div class="flex items-center justify-between w-full text-[11px] font-mono font-black">
+                                    <span class="{% if insp.is_norm_completed %}text-emerald-400{% elif insp.norm_pct >= 70 %}text-cyan-300{% else %}text-amber-300{% endif %}">
+                                        {{ insp.norm_pct }}%
+                                    </span>
+                                    <span class="text-[10px] {% if insp.norm_diff >= 0 %}text-emerald-400{% else %}text-slate-400{% endif %}">
+                                        {% if insp.norm_diff >= 0 %}+{{ insp.norm_diff }}{% else %}{{ insp.norm_diff }}{% endif %}
+                                    </span>
+                                </div>
+                                <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                                    <div class="h-full rounded-full {% if insp.is_norm_completed %}bg-emerald-500{% elif insp.norm_pct >= 70 %}bg-cyan-500{% else %}bg-amber-500{% endif %}"
+                                        style="width: {{ insp.norm_bar_pct }}%"></div>
+                                </div>
+                                <span class="text-[10px] text-slate-400 font-mono">
+                                    {{ insp.total_inspected }} / {{ insp.daily_norm }}
+                                </span>
+                            </div>
+                            {% endif %}
+                        </td>
+                        {% endif %}
+
+                        <!-- 5. 1-Sort (Yashil) -->
                         <td class="py-3.5 px-3 text-center align-middle">
                             <div class="inline-flex flex-col items-center">
                                 <span class="text-base font-black text-emerald-400 digital-font">
@@ -347,7 +447,7 @@
                             </div>
                         </td>
 
-                        <!-- 5. Ta'mir (Qizil) -->
+                        <!-- 6. Ta'mir (Qizil) -->
                         <td class="py-3.5 px-3 text-center align-middle">
                             {% if insp.repair > 0 %}
                             <div class="inline-flex flex-col items-center">
@@ -363,7 +463,7 @@
                             {% endif %}
                         </td>
 
-                        <!-- 6. 2-Sort (Sariq) -->
+                        <!-- 7. 2-Sort (Sariq) -->
                         <td class="py-3.5 px-3 text-center align-middle">
                             {% if insp.second_sort > 0 %}
                             <div class="inline-flex flex-col items-center">
@@ -379,7 +479,7 @@
                             {% endif %}
                         </td>
 
-                        <!-- 7. Patoklar Bo'yicha Taqsimoti (Badges) -->
+                        <!-- 8. Patoklar Bo'yicha Taqsimoti (Badges) -->
                         <td class="py-3.5 px-3 align-middle">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 {% for p in insp.patoks %}
@@ -406,9 +506,9 @@
                             </div>
                         </td>
 
-                        <!-- 8. Batafsil Tugmasi -->
+                        <!-- 9. Batafsil Tugmasi -->
                         <td class="py-3.5 px-4 text-center align-middle">
-                            <button type="button" onclick="toggleOtkDrawer('drawer-insp-{{ insp.id }}', this)"
+                            <button type="button" onclick="toggleOtkDrawer('drawer-insp-{{ insp.dom_id }}', this)"
                                 class="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-indigo-300 hover:text-white border border-indigo-800/60 font-black text-xs transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer mx-auto">
                                 <i class="fa-solid fa-list-check"></i>
                                 <span>Batafsil</span>
@@ -418,8 +518,8 @@
                     </tr>
 
                     <!-- EXPANDABLE DRAWER: NAZORATCHINING OXIRGI TEKSHIRGAN QUTILARI -->
-                    <tr id="drawer-insp-{{ insp.id }}" class="hidden bg-slate-950/95 border-t border-b border-indigo-900/40">
-                        <td colspan="8" class="p-4 sm:p-5">
+                    <tr id="drawer-insp-{{ insp.dom_id }}" class="hidden bg-slate-950/95 border-t border-b border-indigo-900/40">
+                        <td colspan="{% if otk_daily_norm > 0 %}9{% else %}8{% endif %}" class="p-4 sm:p-5">
                             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
                                 <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
                                     <div class="flex items-center gap-2">
@@ -619,16 +719,16 @@
                             {% endif %}
                         </td>
 
-                        <!-- 6. Ushbu Patokni Tekshirgan OTKchilar (Badges) -->
+                        <!-- 6. Ushbu Patokni Tekshirgan OTKchilar (Badges + Ulush %) -->
                         <td class="py-3.5 px-3 align-middle">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 {% for insp in p.inspectors %}
-                                <div class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono flex items-center gap-1.5 shadow-sm hover:border-slate-700 transition"
-                                    title="{{ insp.name }} ({{ insp.branch }}): {{ insp.total }} dona ko'rgan (1-sort: {{ insp.first_sort }}, 2-sort: {{ insp.second_sort }}, Ta'mir: {{ insp.repair }})">
-                                    <i class="fa-solid fa-user-check text-indigo-400 text-[10px]"></i>
-                                    <span class="text-slate-200 font-bold font-sans">{{ insp.name }}</span>
+                                <div class="px-2 py-1 rounded-lg {% if insp.is_unbadged %}bg-amber-950/40 border-amber-500/40{% else %}bg-slate-950 border-slate-800 hover:border-slate-700{% endif %} border text-[11px] font-mono flex items-center gap-1.5 shadow-sm transition"
+                                    title="{{ insp.name }} ({{ insp.branch }}): {{ insp.total }} dona ({{ insp.share_pct }}%) • 1-sort: {{ insp.first_sort }}, 2-sort: {{ insp.second_sort }}, Ta'mir: {{ insp.repair }}">
+                                    <i class="fa-solid {% if insp.is_unbadged %}fa-user-slash text-amber-400{% else %}fa-user-check text-indigo-400{% endif %} text-[10px]"></i>
+                                    <span class="{% if insp.is_unbadged %}text-amber-300{% else %}text-slate-200{% endif %} font-bold font-sans">{{ insp.name }}</span>
                                     <strong class="text-emerald-400 font-black">{{ insp.total }}</strong>
-                                    <span class="text-[10px] text-slate-500">dona</span>
+                                    <span class="px-1 py-0.2 rounded bg-cyan-500/15 text-cyan-300 font-black text-[10px] border border-cyan-500/25">{{ insp.share_pct }}%</span>
                                     <div class="flex items-center gap-1 text-[9px] border-l border-slate-800 pl-1.5">
                                         <span class="text-emerald-400 font-bold">{{ insp.first_sort }}</span>
                                         {% if insp.repair > 0 %}
@@ -694,8 +794,8 @@
                                             {% for r in p.recent_logs %}
                                             <tr class="hover:bg-slate-800/30">
                                                 <td class="py-2 px-3 text-slate-400">{{ r.time }}</td>
-                                                <td class="py-2 px-3 font-bold text-white font-sans flex items-center gap-1.5">
-                                                    <i class="fa-solid fa-user-check text-indigo-400 text-[10px]"></i>
+                                                <td class="py-2 px-3 font-bold {% if r.is_unbadged %}text-amber-300{% else %}text-white{% endif %} font-sans flex items-center gap-1.5">
+                                                    <i class="fa-solid {% if r.is_unbadged %}fa-user-slash text-amber-400{% else %}fa-user-check text-indigo-400{% endif %} text-[10px]"></i>
                                                     {{ r.inspector_name }}
                                                 </td>
                                                 <td class="py-2 px-3 font-bold text-white">{{ r.box_code }}</td>

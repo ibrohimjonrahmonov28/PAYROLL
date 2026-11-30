@@ -134,6 +134,16 @@
                         <span class="hidden md:inline text-[10px] text-rose-400/90 font-black uppercase">2-sort:</span>
                         <strong id="stat-second-sort" class="text-xs sm:text-sm font-black text-rose-300 digital-font">{{ today_second_sort }}</strong>
                     </div>
+
+                    <!-- OTK Kunlik Norma (Jami tekshirilgan: 1-sort + 2-sort + ta'mir) -->
+                    <div id="stat-norm-box"
+                        class="{% if not otk_daily_norm %}hidden{% endif %} flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl font-bold text-xs shadow-sm transition-colors {% if is_norm_completed %}bg-emerald-500/20 border border-emerald-400/60 text-emerald-200{% elif today_norm_pct >= 70 %}bg-cyan-950/80 border border-cyan-500/50 text-cyan-200{% else %}bg-indigo-950/80 border border-indigo-500/40 text-indigo-200{% endif %}"
+                        title="Shaxsiy kunlik norma (1-sort + 2-sort + ta'mir)">
+                        <i class="fa-solid fa-bullseye {% if is_norm_completed %}text-emerald-300{% else %}text-cyan-400{% endif %} text-xs" id="stat-norm-icon"></i>
+                        <span class="hidden lg:inline text-[10px] opacity-85 font-black uppercase">Norma:</span>
+                        <strong id="stat-norm-text" class="text-xs sm:text-sm font-black digital-font">{{ today_total_inspected }}/{{ otk_daily_norm }}</strong>
+                        <span id="stat-norm-pct" class="text-[10px] font-mono font-black opacity-90">({{ today_norm_pct }}%)</span>
+                    </div>
                 </div>
 
                 <!-- FAOL OPERATOR (USER ID & CHIQISH TUGMASI) (User talabi) -->
@@ -1423,6 +1433,8 @@
             }
         }
 
+        let currentOtkDailyNorm = {{ otk_daily_norm|default:0 }};
+
         function updateTodayStatsUI(stats) {
             if (!stats) return;
             const el1 = document.getElementById('stat-first-sort');
@@ -1431,6 +1443,46 @@
             if (el1 && stats.first_sort !== undefined) el1.innerText = stats.first_sort;
             if (elR && stats.repair !== undefined) elR.innerText = stats.repair;
             if (el2 && stats.second_sort !== undefined) el2.innerText = stats.second_sort;
+
+            if (stats.daily_norm !== undefined) {
+                currentOtkDailyNorm = Number(stats.daily_norm) || 0;
+            }
+            const normBox = document.getElementById('stat-norm-box');
+            const normText = document.getElementById('stat-norm-text');
+            const normPctEl = document.getElementById('stat-norm-pct');
+            const normIcon = document.getElementById('stat-norm-icon');
+            if (normBox && normText && normPctEl) {
+                if (currentOtkDailyNorm > 0) {
+                    const totalInsp = stats.total_inspected !== undefined
+                        ? Number(stats.total_inspected)
+                        : ((Number(stats.first_sort) || 0) + (Number(stats.repair) || 0) + (Number(stats.second_sort) || 0));
+                    const pct = stats.norm_pct !== undefined
+                        ? Number(stats.norm_pct)
+                        : Math.round((totalInsp / currentOtkDailyNorm) * 1000) / 10;
+                    const done = totalInsp >= currentOtkDailyNorm;
+                    normBox.classList.remove(
+                        'hidden',
+                        'bg-emerald-500/20', 'border-emerald-400/60', 'text-emerald-200',
+                        'bg-cyan-950/80', 'border-cyan-500/50', 'text-cyan-200',
+                        'bg-indigo-950/80', 'border-indigo-500/40', 'text-indigo-200'
+                    );
+                    if (done) {
+                        normBox.classList.add('bg-emerald-500/20', 'border-emerald-400/60', 'text-emerald-200');
+                    } else if (pct >= 70) {
+                        normBox.classList.add('bg-cyan-950/80', 'border-cyan-500/50', 'text-cyan-200');
+                    } else {
+                        normBox.classList.add('bg-indigo-950/80', 'border-indigo-500/40', 'text-indigo-200');
+                    }
+                    if (normIcon) {
+                        normIcon.classList.toggle('text-emerald-300', done);
+                        normIcon.classList.toggle('text-cyan-400', !done);
+                    }
+                    normText.innerText = `${totalInsp}/${currentOtkDailyNorm}`;
+                    normPctEl.innerText = `(${pct}%)`;
+                } else {
+                    normBox.classList.add('hidden');
+                }
+            }
         }
 
         function openIdentifyWorkerModal() {
@@ -1530,7 +1582,9 @@
                     window.location.reload();
                     return;
                 }
-                if (data.today_first_sort !== undefined) {
+                if (data.today_stats) {
+                    updateTodayStatsUI(data.today_stats);
+                } else if (data.today_first_sort !== undefined) {
                     updateTodayStatsUI({
                         first_sort: data.today_first_sort,
                         repair: data.today_repair,

@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 from datetime import datetime, date, timedelta
 from decimal import Decimal
@@ -11,10 +12,10 @@ from django.core.paginator import Paginator
 from django.views.decorators.http import require_POST
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import User, Worker
 from production.models import (
     Order, OrderItem, Box, Ticket, ArticleOperation, BoxQualityInspectionLog,
-    DailyPatokProgress, CuttingBatch, Operation
+    DailyPatokProgress, CuttingBatch, Operation, ControlSetting
 )
 from production.services import get_patok_name, get_patok_code, get_patok_login, parse_patok_number
 from production.daily_dazmol import (
@@ -3009,12 +3010,40 @@ def api_send_telegram_daily_report_view(request):
         })
 
 
+_NAZORATCHI_TAG_RE = re.compile(r'\[Nazoratchi:\s*([^\]]+)\]')
+_NAZORATCHI_CODE_RE = re.compile(r'^(.*?)\s*\(([^)]+)\)\s*$')
+_TERMINAL_TAG_RE = re.compile(r'\[Terminal:\s*([^\]]+)\]')
+
+
+def _parse_nazoratchi_tag(notes):
+    """
+    Tekshiruv izohidagi [Nazoratchi: Ism Familiya (W-001)] tegidan ism va kodni ajratib oladi.
+    Worker.user bog'lanmagan holatda ham 2 ta OTK nazoratchisini alohida ko'rsatish uchun ishlatiladi.
+    """
+    if not notes:
+        return '', ''
+    m = _NAZORATCHI_TAG_RE.search(notes)
+    if not m:
+        return '', ''
+    raw = m.group(1).strip()
+    if not raw:
+        return '', ''
+    m2 = _NAZORATCHI_CODE_RE.match(raw)
+    if m2:
+        name = m2.group(1).strip()
+        code_raw = m2.group(2).strip()
+        code = re.sub(r'^UID\s*:\s*', '', code_raw, flags=re.IGNORECASE).strip()
+        return name, code
+    return raw, ''
+
+
 @manager_or_superadmin_required
 def sewing_statistics_otk_view(request):
     """
     OTK SIFAT NAZORATI: ODAMLAR VA PATOKLAR KESIMIDA KUNLIK MONITORING VA REYTING
-    - Nazoratchilar kesimida (kim qancha 1-sort, 2-sort, ta'mir ko'rdi, qaysi patoklarda ishladi)
-    - Patoklar kesimida (har bir patokdan qancha ish tekshirildi, kimlar tekshirdi)
+    - Nazoratchilar kesimida (kim qancha 1-sort, 2-sort, ta'mir ko'rdi, norma bajarilishi, tezlik, patoklar taqsimoti)
+    - Worker.user bog'lanmagan bo'lsa ham [Nazoratchi: ...] tegi bo'yicha har bir OTK alohida ajratiladi
+    - Patoklar kesimida (har bir patokdan qancha ish tekshirildi, kimlar qancha ulush (%) bilan tekshirdi)
     - Filial filtri: Barchasi, Bosh bino (HQ), Uychi filiali
     - Sana filtri: Bugun real-time, kecha va istalgan sana
     """
@@ -3047,6 +3076,10 @@ def sewing_statistics_otk_view(request):
         getattr(request.user, 'role', None) == User.Role.BRANCH_ADMIN and
         getattr(request.user, 'branch', None) == 'UYCHI'
     )
+    is_superadmin = bool(
+        request.user.is_authenticated and
+        (request.user.is_superuser or request.user.is_superadmin())
+    )
 
     branch_filter = request.GET.get('branch', '').strip().upper()
     if is_uychi_admin:
@@ -3059,18 +3092,42 @@ def sewing_statistics_otk_view(request):
         view_tab = 'inspectors'
 
     search_q = request.GET.get('q', '').strip()
+    otk_daily_norm = ControlSetting.get_otk_daily_norm()
 
     # Query all inspection logs for the selected date range
     logs_qs = BoxQualityInspectionLog.objects.filter(
         created_at__range=(day_start, day_end)
     ).select_related(
         'inspector',
+        'inspector__worker_profile',
         'box__order__customer',
         'box__article__model',
         'box__cutting_batch_item__batch'
     ).order_by('-created_at')
 
     logs = list(logs_qs)
+
+    # Pre-parse [Nazoratchi: ...] tags and prefetch matching Workers in 1 query (no N+1)
+    parsed_tags = {}
+    needed_wids = set()
+    for l in logs:
+        p_name, p_wid = _parse_nazoratchi_tag(l.notes)
+        parsed_tags[l.id] = (p_name, p_wid)
+        if p_wid:
+            needed_wids.add(p_wid)
+            needed_wids.add(p_wid.upper())
+            needed_wids.add(p_wid.lower())
+
+    workers_by_wid = {}
+    workers_by_uid = {}
+    if needed_wids:
+        for w in Worker.objects.select_related('user').filter(
+            Q(worker_id__in=needed_wids) | Q(user__uid__in=needed_wids)
+        ):
+            if w.worker_id:
+                workers_by_wid[w.worker_id.upper()] = w
+            if w.user and w.user.uid:
+                workers_by_uid[str(w.user.uid).upper()] = w
 
     # Pre-fetch screen numbers for all boxes in 1 index-scan query
     box_ids = {l.box_id for l in logs if l.box_id}
@@ -3091,7 +3148,8 @@ def sewing_statistics_otk_view(request):
 
     for l in logs:
         insp = l.inspector
-        if not insp:
+        parsed_name, parsed_wid = parsed_tags.get(l.id, ('', ''))
+        if not insp and not parsed_name and not parsed_wid:
             continue
 
         b = l.box
@@ -3100,48 +3158,128 @@ def sewing_statistics_otk_view(request):
             b_screen = b.assigned_screen
         if not b_screen and b and b.cutting_batch_item and b.cutting_batch_item.batch and b.cutting_batch_item.batch.assigned_screen:
             b_screen = b.cutting_batch_item.batch.assigned_screen
-        if not b_screen and l.inspector:
-            b_screen = parse_patok_number(l.inspector.username)
+        if not b_screen and insp:
+            b_screen = parse_patok_number(insp.username)
         if not b_screen and l.notes and '[Terminal:' in l.notes:
-            import re
-            m = re.search(r'\[Terminal:\s*([^\]]+)\]', l.notes)
-            if m:
-                b_screen = parse_patok_number(m.group(1))
+            m_term = _TERMINAL_TAG_RE.search(l.notes)
+            if m_term:
+                b_screen = parse_patok_number(m_term.group(1))
 
         p_code = get_patok_code(b_screen) if b_screen else "Noma'lum"
         p_name = get_patok_name(b_screen) if b_screen else "Noma'lum Patok"
-        p_branch = 'HQ' if (b_screen and b_screen <= 13) else ('UYCHI' if b_screen else (insp.branch or 'HQ'))
+        p_branch = 'HQ' if (b_screen and b_screen <= 13) else ('UYCHI' if b_screen else ((insp.branch if insp else None) or 'HQ'))
 
         if branch_filter != 'ALL' and p_branch != branch_filter:
             continue
 
-        insp_branch = insp.branch or 'HQ'
+        # Resolve individual inspector identity (even when Worker.user is None on a shared patokkN login)
+        is_terminal_user = bool(insp and parse_patok_number(insp.username))
+        is_unbadged = False
+
+        if parsed_name or parsed_wid:
+            insp_matches_tag = False
+            if insp and not is_terminal_user:
+                insp_full = (insp.get_full_name() or '').strip().lower()
+                if parsed_name and insp_full and insp_full == parsed_name.strip().lower():
+                    insp_matches_tag = True
+                elif parsed_wid:
+                    wp_code = insp.worker_profile.worker_id if hasattr(insp, 'worker_profile') else ''
+                    if (
+                        (insp.uid and str(insp.uid).upper() == parsed_wid.upper()) or
+                        (wp_code and wp_code.upper() == parsed_wid.upper())
+                    ):
+                        insp_matches_tag = True
+
+            if insp_matches_tag:
+                insp_key = f"user:{insp.id}"
+                insp_id = insp.id
+                insp_name = insp.get_full_name() or parsed_name or insp.username
+                insp_username = insp.username
+                insp_uid = insp.uid or parsed_wid
+                insp_branch = insp.branch or p_branch
+            else:
+                matched_worker = (
+                    workers_by_wid.get(parsed_wid.upper()) or workers_by_uid.get(parsed_wid.upper())
+                    if parsed_wid else None
+                )
+                if matched_worker and matched_worker.user_id:
+                    wu = matched_worker.user
+                    insp_key = f"user:{wu.id}"
+                    insp_id = wu.id
+                    insp_name = wu.get_full_name() or matched_worker.full_name or parsed_name
+                    insp_username = wu.username
+                    insp_uid = wu.uid or matched_worker.worker_id
+                    insp_branch = wu.branch or p_branch
+                elif parsed_wid:
+                    norm_wid = parsed_wid.upper()
+                    insp_key = f"worker:{norm_wid}"
+                    insp_id = f"w-{norm_wid}"
+                    insp_name = (matched_worker.full_name if matched_worker else parsed_name) or norm_wid
+                    insp_username = norm_wid
+                    insp_uid = matched_worker.worker_id if matched_worker else parsed_wid
+                    insp_branch = p_branch
+                else:
+                    norm_name = parsed_name.strip().lower()
+                    insp_key = f"name:{norm_name}"
+                    insp_id = f"n-{abs(hash(norm_name)) % 10**8}"
+                    insp_name = parsed_name.strip()
+                    insp_username = ''
+                    insp_uid = ''
+                    insp_branch = p_branch
+        elif is_terminal_user:
+            insp_key = f"terminal:{insp.id}"
+            insp_id = f"t-{insp.id}"
+            insp_name = f"Birkasiz ({insp.username})"
+            insp_username = insp.username
+            insp_uid = ''
+            insp_branch = p_branch
+            is_unbadged = True
+        else:
+            insp_key = f"user:{insp.id}"
+            insp_id = insp.id
+            insp_name = insp.get_full_name() or insp.username
+            insp_username = insp.username
+            insp_uid = insp.uid or ''
+            insp_branch = insp.branch or p_branch
+
         effective_second_sort = l.second_sort_qty or (l.defect_qty if l.action_type == BoxQualityInspectionLog.ActionType.REPAIR_RETURN else 0)
+        # Norma va jami tekshirilgan = 1-sort + 2-sort + ta'mir (legacy yozuvlarda fallback: inspected_qty)
+        log_total = (l.first_sort_qty + effective_second_sort + l.repair_qty) or l.inspected_qty
 
         if b:
             all_unique_boxes.add(b.id)
 
         # 1. Update inspector
-        if insp.id not in inspectors_map:
-            inspectors_map[insp.id] = {
-                'id': insp.id,
-                'name': insp.get_full_name() or insp.username,
-                'username': insp.username,
-                'uid': insp.uid or '',
+        if insp_key not in inspectors_map:
+            dom_id = re.sub(r'[^a-zA-Z0-9_-]+', '_', str(insp_key))
+            inspectors_map[insp_key] = {
+                'id': insp_id,
+                'dom_id': dom_id,
+                'key': insp_key,
+                'name': insp_name,
+                'username': insp_username,
+                'uid': insp_uid,
                 'branch': insp_branch,
+                'is_unbadged': is_unbadged,
                 'total_inspected': 0,
                 'first_sort': 0,
                 'second_sort': 0,
                 'repair': 0,
                 'boxes_set': set(),
+                'first_log_at': None,
+                'last_log_at': None,
                 'patoks': defaultdict(lambda: {'patok_code': '', 'patok_name': '', 'screen_number': None, 'total': 0, 'first_sort': 0, 'second_sort': 0, 'repair': 0, 'boxes_count': 0}),
                 'recent_logs': [],
             }
-        im = inspectors_map[insp.id]
-        im['total_inspected'] += l.inspected_qty
+        im = inspectors_map[insp_key]
+        im['total_inspected'] += log_total
         im['first_sort'] += l.first_sort_qty
         im['second_sort'] += effective_second_sort
         im['repair'] += l.repair_qty
+        if im['first_log_at'] is None or l.created_at < im['first_log_at']:
+            im['first_log_at'] = l.created_at
+        if im['last_log_at'] is None or l.created_at > im['last_log_at']:
+            im['last_log_at'] = l.created_at
         if b:
             im['boxes_set'].add(b.id)
 
@@ -3149,7 +3287,7 @@ def sewing_statistics_otk_view(request):
         p_item['patok_code'] = p_code
         p_item['patok_name'] = p_name
         p_item['screen_number'] = b_screen
-        p_item['total'] += l.inspected_qty
+        p_item['total'] += log_total
         p_item['first_sort'] += l.first_sort_qty
         p_item['second_sort'] += effective_second_sort
         p_item['repair'] += l.repair_qty
@@ -3165,7 +3303,7 @@ def sewing_statistics_otk_view(request):
                 'order_number': b.order.order_number if b and b.order else "—",
                 'model_name': b.article.name if b and b.article else "—",
                 'patok_code': p_code,
-                'inspected_qty': l.inspected_qty,
+                'inspected_qty': log_total,
                 'first_sort': l.first_sort_qty,
                 'second_sort': effective_second_sort,
                 'repair': l.repair_qty,
@@ -3184,23 +3322,24 @@ def sewing_statistics_otk_view(request):
                 'second_sort': 0,
                 'repair': 0,
                 'boxes_set': set(),
-                'inspectors': defaultdict(lambda: {'id': 0, 'name': '', 'uid': '', 'branch': '', 'total': 0, 'first_sort': 0, 'second_sort': 0, 'repair': 0, 'boxes_count': 0}),
+                'inspectors': defaultdict(lambda: {'id': '', 'name': '', 'uid': '', 'branch': '', 'is_unbadged': False, 'total': 0, 'first_sort': 0, 'second_sort': 0, 'repair': 0, 'boxes_count': 0, 'share_pct': 0.0}),
                 'recent_logs': [],
             }
         pm = patoks_map[p_code]
-        pm['total_inspected'] += l.inspected_qty
+        pm['total_inspected'] += log_total
         pm['first_sort'] += l.first_sort_qty
         pm['second_sort'] += effective_second_sort
         pm['repair'] += l.repair_qty
         if b:
             pm['boxes_set'].add(b.id)
 
-        insp_item = pm['inspectors'][insp.id]
-        insp_item['id'] = insp.id
-        insp_item['name'] = insp.get_full_name() or insp.username
-        insp_item['uid'] = insp.uid or ''
+        insp_item = pm['inspectors'][insp_key]
+        insp_item['id'] = insp_id
+        insp_item['name'] = insp_name
+        insp_item['uid'] = insp_uid
         insp_item['branch'] = insp_branch
-        insp_item['total'] += l.inspected_qty
+        insp_item['is_unbadged'] = is_unbadged
+        insp_item['total'] += log_total
         insp_item['first_sort'] += l.first_sort_qty
         insp_item['second_sort'] += effective_second_sort
         insp_item['repair'] += l.repair_qty
@@ -3211,12 +3350,13 @@ def sewing_statistics_otk_view(request):
             pm['recent_logs'].append({
                 'id': l.id,
                 'time': timezone.localtime(l.created_at).strftime("%H:%M:%S"),
-                'inspector_name': insp.get_full_name() or insp.username,
+                'inspector_name': insp_name,
+                'is_unbadged': is_unbadged,
                 'box_code': b.box_code if b else "—",
                 'box_number': b.box_number if b else "—",
                 'order_number': b.order.order_number if b and b.order else "—",
                 'model_name': b.article.name if b and b.article else "—",
-                'inspected_qty': l.inspected_qty,
+                'inspected_qty': log_total,
                 'first_sort': l.first_sort_qty,
                 'second_sort': effective_second_sort,
                 'repair': l.repair_qty,
@@ -3225,10 +3365,10 @@ def sewing_statistics_otk_view(request):
 
     # Format inspectors list
     inspectors_list = []
-    for uid, im in inspectors_map.items():
+    for _key, im in inspectors_map.items():
         if search_q:
             sq = search_q.upper()
-            if sq not in im['name'].upper() and sq not in im['uid'] and sq not in im['username'].upper():
+            if sq not in im['name'].upper() and sq not in str(im['uid']).upper() and sq not in im['username'].upper():
                 continue
 
         tot = im['total_inspected']
@@ -3236,14 +3376,33 @@ def sewing_statistics_otk_view(request):
         rep = im['repair']
         ss = im['second_sort']
 
+        norm_pct = round((tot / otk_daily_norm * 100), 1) if otk_daily_norm > 0 else 0.0
+        norm_bar_pct = min(100.0, norm_pct)
+        norm_diff = tot - otk_daily_norm if otk_daily_norm > 0 else 0
+        is_norm_completed = bool(otk_daily_norm > 0 and tot >= otk_daily_norm and not im['is_unbadged'])
+
+        units_per_hour = None
+        work_span_str = ''
+        if im['first_log_at'] and im['last_log_at']:
+            t_start = timezone.localtime(im['first_log_at'])
+            t_end = timezone.localtime(im['last_log_at'])
+            s_str = t_start.strftime('%H:%M')
+            e_str = t_end.strftime('%H:%M')
+            work_span_str = s_str if s_str == e_str else f"{s_str}–{e_str}"
+            elapsed_sec = (im['last_log_at'] - im['first_log_at']).total_seconds()
+            if elapsed_sec >= 900:
+                units_per_hour = int(round(tot / (elapsed_sec / 3600.0)))
+
         patok_items = sorted(im['patoks'].values(), key=lambda x: x['total'], reverse=True)
 
         inspectors_list.append({
             'id': im['id'],
+            'dom_id': im['dom_id'],
             'name': im['name'],
             'username': im['username'],
             'uid': im['uid'],
             'branch': im['branch'],
+            'is_unbadged': im['is_unbadged'],
             'total_inspected': tot,
             'boxes_count': len(im['boxes_set']),
             'first_sort': fs,
@@ -3252,12 +3411,20 @@ def sewing_statistics_otk_view(request):
             'first_sort_pct': round((fs / tot * 100), 1) if tot > 0 else 0.0,
             'repair_pct': round((rep / tot * 100), 1) if tot > 0 else 0.0,
             'second_sort_pct': round((ss / tot * 100), 1) if tot > 0 else 0.0,
+            'daily_norm': otk_daily_norm,
+            'norm_pct': norm_pct,
+            'norm_bar_pct': norm_bar_pct,
+            'norm_diff': norm_diff,
+            'is_norm_completed': is_norm_completed,
+            'units_per_hour': units_per_hour,
+            'work_span_str': work_span_str,
             'patoks': patok_items,
             'patoks_count': len(patok_items),
             'recent_logs': im['recent_logs'],
         })
 
-    inspectors_list.sort(key=lambda x: x['total_inspected'], reverse=True)
+    # Haqiqiy birkali nazoratchilar yuqorida (soni bo'yicha), birkasiz terminal yozuvlari pastda
+    inspectors_list.sort(key=lambda x: (x['is_unbadged'], -x['total_inspected']))
 
     # Format patoks list
     patoks_list = []
@@ -3274,7 +3441,9 @@ def sewing_statistics_otk_view(request):
         rep = pm['repair']
         ss = pm['second_sort']
 
-        insp_items = sorted(pm['inspectors'].values(), key=lambda x: x['total'], reverse=True)
+        insp_items = sorted(pm['inspectors'].values(), key=lambda x: (x['is_unbadged'], -x['total']))
+        for item in insp_items:
+            item['share_pct'] = round((item['total'] / tot * 100), 1) if tot > 0 else 0.0
 
         patoks_list.append({
             'patok_code': pm['patok_code'],
@@ -3303,6 +3472,14 @@ def sewing_statistics_otk_view(request):
     total_second_sort_sum = sum(x['second_sort'] for x in inspectors_list)
     total_repair_sum = sum(x['repair'] for x in inspectors_list)
 
+    badged_inspectors = [x for x in inspectors_list if not x['is_unbadged']]
+    unbadged_count = sum(1 for x in inspectors_list if x['is_unbadged'])
+    norm_completed_count = sum(1 for x in badged_inspectors if x['is_norm_completed'])
+    avg_norm_pct = (
+        round(sum(x['norm_pct'] for x in badged_inspectors) / len(badged_inspectors), 1)
+        if (otk_daily_norm > 0 and badged_inspectors) else 0.0
+    )
+
     kpis = {
         'total_inspected_qty': total_inspected_sum,
         'total_first_sort_qty': total_first_sort_sum,
@@ -3310,10 +3487,15 @@ def sewing_statistics_otk_view(request):
         'total_repair_qty': total_repair_sum,
         'total_boxes_count': len(all_unique_boxes),
         'active_inspectors': len(inspectors_list),
+        'badged_inspectors_count': len(badged_inspectors),
+        'unbadged_count': unbadged_count,
         'active_patoks': len(patoks_list),
         'first_sort_pct': round((total_first_sort_sum / total_inspected_sum * 100), 1) if total_inspected_sum > 0 else 0.0,
         'repair_pct': round((total_repair_sum / total_inspected_sum * 100), 1) if total_inspected_sum > 0 else 0.0,
         'second_sort_pct': round((total_second_sort_sum / total_inspected_sum * 100), 1) if total_inspected_sum > 0 else 0.0,
+        'otk_daily_norm': otk_daily_norm,
+        'norm_completed_count': norm_completed_count,
+        'avg_norm_pct': avg_norm_pct,
     }
 
     prev_date = selected_date - timedelta(days=1)
@@ -3326,6 +3508,8 @@ def sewing_statistics_otk_view(request):
         'next_date_str': next_date.isoformat(),
         'is_today': is_today,
         'is_uychi_admin': is_uychi_admin,
+        'is_superadmin': is_superadmin,
+        'otk_daily_norm': otk_daily_norm,
         'branch_filter': branch_filter,
         'view_tab': view_tab,
         'search_q': search_q,

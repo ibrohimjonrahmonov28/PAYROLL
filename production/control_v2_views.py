@@ -42,6 +42,10 @@ def control_v2_home_view(request):
         'today_first_sort': stats['first_sort'],
         'today_repair': stats['repair'],
         'today_second_sort': stats['second_sort'],
+        'today_total_inspected': stats['total_inspected'],
+        'otk_daily_norm': stats['daily_norm'],
+        'today_norm_pct': stats['norm_pct'],
+        'is_norm_completed': stats['is_norm_completed'],
         'today_inspections': today_logs_qs.select_related('box', 'box__order', 'box__article', 'inspector')
                                           .order_by('-created_at')[:25],
         'today_date': str(today),

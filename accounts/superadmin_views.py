@@ -3689,6 +3689,57 @@ def superadmin_toggle_require_all_operations_scanned(request):
 
 
 @superadmin_required
+def superadmin_update_otk_daily_norm(request):
+    """
+    OTK nazoratchisi uchun kunlik normani (jami tekshirilgan: 1-sort + 2-sort + ta'mir) saqlash.
+    """
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    is_safe_next = next_url.startswith('/') and not next_url.startswith('//')
+
+    if request.method == 'POST':
+        raw_val = request.POST.get('otk_daily_norm', '').strip()
+        is_ajax = (
+            request.headers.get('x-requested-with') == 'XMLHttpRequest' or
+            request.headers.get('X-Requested-With') == 'XMLHttpRequest' or
+            request.META.get('HTTP_X_REQUESTED_WITH') == 'XMLHttpRequest' or
+            'application/json' in request.META.get('HTTP_ACCEPT', '')
+        )
+        try:
+            norm_val = int(raw_val)
+            if norm_val < 0 or norm_val > 100000:
+                raise ValueError("Out of range")
+        except (ValueError, TypeError):
+            err_msg = "OTK kunlik normasi 0 dan 100000 gacha butun son bo'lishi kerak."
+            if is_ajax:
+                return JsonResponse({'status': 'ERROR', 'success': False, 'message': err_msg}, status=400)
+            messages.error(request, err_msg)
+            return redirect(next_url if is_safe_next else 'superadmin_defect_reasons')
+
+        setting = ControlSetting.get_settings()
+        setting.otk_daily_norm = norm_val
+        setting.updated_by = request.user
+        setting.save(update_fields=['otk_daily_norm', 'updated_by', 'updated_at'])
+
+        ok_msg = (
+            f"✓ OTK nazoratchisi kunlik normasi {norm_val} dona qilib belgilandi."
+            if norm_val > 0 else
+            "✓ OTK kunlik normasi o'chirildi (0 dona)."
+        )
+        if is_ajax:
+            return JsonResponse({
+                'status': 'OK',
+                'success': True,
+                'otk_daily_norm': setting.otk_daily_norm,
+                'message': ok_msg,
+            })
+
+        messages.success(request, ok_msg)
+        return redirect(next_url if is_safe_next else 'superadmin_defect_reasons')
+
+    return redirect(next_url if is_safe_next else 'superadmin_defect_reasons')
+
+
+@superadmin_required
 def superadmin_defect_reason_create(request):
     """
     Yangi brak sababi shablonini yaratish

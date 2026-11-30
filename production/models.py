@@ -1581,6 +1581,10 @@ class ControlSetting(models.Model):
         default=False,
         verbose_name="Qutini qabul qilishda barcha operatsiyalar to'liq skanerlangan bo'lishi shart"
     )
+    otk_daily_norm = models.PositiveIntegerField(
+        default=600,
+        verbose_name="OTK nazoratchisi kunlik normasi (dona)"
+    )
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Yangilangan vaqt")
     updated_by = models.ForeignKey(
         User,
@@ -1606,9 +1610,13 @@ class ControlSetting(models.Model):
     def is_all_operations_required(cls) -> bool:
         return cls.get_settings().require_all_operations_scanned
 
+    @classmethod
+    def get_otk_daily_norm(cls) -> int:
+        return int(cls.get_settings().otk_daily_norm or 0)
+
     def __str__(self):
         status = "Qat'iy (Faol)" if self.require_all_operations_scanned else "Erkin (Nofaol)"
-        return f"OTK Sozlamasi: Barcha operatsiyalar talabi - {status}"
+        return f"OTK Sozlamasi: Barcha operatsiyalar talabi - {status} | Norma: {self.otk_daily_norm}"
 
 
 class Ticket(models.Model):

@@ -125,26 +125,35 @@ def _get_today_stats(request, operator=None):
     """
     Bugun tekshirilgan ishlar (donalar) soni:
     - 1-sort: yashilda (first_sort_qty)
-    - Ta'mir: qizilda (repair_qty)
-    - 2-sort: sariqda (second_sort_qty)
+    - Ta'mir: sariqda (repair_qty)
+    - 2-sort: qizilda (second_sort_qty)
+    - Jami tekshirilgan (norma uchun): 1-sort + 2-sort + ta'mir
     Faqat joriy foydalanuvchi yoki faol operatorning bugungi ishlari hisoblanadi.
     Yangi kunda yoki ish boshlanmaganda 0 qaytaradi.
     """
     logs_qs = _get_scoped_inspection_logs_qs(request, operator)
 
-    first_sort = logs_qs.aggregate(s=Sum('first_sort_qty'))['s'] or 0
-    repair = logs_qs.aggregate(s=Sum('repair_qty'))['s'] or 0
-    second_sort = logs_qs.aggregate(s=Sum('second_sort_qty'))['s'] or 0
-    legacy_defects = logs_qs.filter(
+    first_sort = int(logs_qs.aggregate(s=Sum('first_sort_qty'))['s'] or 0)
+    repair = int(logs_qs.aggregate(s=Sum('repair_qty'))['s'] or 0)
+    second_sort = int(logs_qs.aggregate(s=Sum('second_sort_qty'))['s'] or 0)
+    legacy_defects = int(logs_qs.filter(
         action_type=BoxQualityInspectionLog.ActionType.REPAIR_RETURN,
         second_sort_qty=0
-    ).aggregate(d=Sum('defect_qty'))['d'] or 0
+    ).aggregate(d=Sum('defect_qty'))['d'] or 0)
     second_sort += legacy_defects
 
+    total_inspected = first_sort + repair + second_sort
+    daily_norm = ControlSetting.get_otk_daily_norm()
+    norm_pct = round((total_inspected / daily_norm) * 100, 1) if daily_norm > 0 else 0.0
+
     return {
-        'first_sort': int(first_sort),
-        'repair': int(repair),
-        'second_sort': int(second_sort),
+        'first_sort': first_sort,
+        'repair': repair,
+        'second_sort': second_sort,
+        'total_inspected': total_inspected,
+        'daily_norm': daily_norm,
+        'norm_pct': norm_pct,
+        'is_norm_completed': bool(daily_norm > 0 and total_inspected >= daily_norm),
     }
 
 
@@ -177,6 +186,10 @@ def control_home_view(request):
         'today_first_sort': stats['first_sort'],
         'today_repair': stats['repair'],
         'today_second_sort': stats['second_sort'],
+        'today_total_inspected': stats['total_inspected'],
+        'otk_daily_norm': stats['daily_norm'],
+        'today_norm_pct': stats['norm_pct'],
+        'is_norm_completed': stats['is_norm_completed'],
         'today_inspections': today_inspections,
         'today_date': str(today),
     })
@@ -883,10 +896,15 @@ def control_recent_inspections_api(request):
         'server_date': str(today),
         'count': today_boxes_count,
         'today_boxes_count': today_boxes_count,
+        'today_stats': stats,
         'today_first_sort': stats['first_sort'],
         'today_repair': stats['repair'],
         'today_second_sort': stats['second_sort'],
         'today_defects': stats['second_sort'],
+        'today_total_inspected': stats['total_inspected'],
+        'otk_daily_norm': stats['daily_norm'],
+        'today_norm_pct': stats['norm_pct'],
+        'is_norm_completed': stats['is_norm_completed'],
         'logs': data
     })
 

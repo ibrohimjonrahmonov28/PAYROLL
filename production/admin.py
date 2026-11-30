@@ -151,8 +151,8 @@ class CancelledBatchLogAdmin(admin.ModelAdmin):
 
 @admin.register(ControlSetting)
 class ControlSettingAdmin(admin.ModelAdmin):
-    list_display = ['id', 'require_all_operations_scanned', 'updated_at', 'updated_by']
-    list_editable = ['require_all_operations_scanned']
+    list_display = ['id', 'require_all_operations_scanned', 'otk_daily_norm', 'updated_at', 'updated_by']
+    list_editable = ['require_all_operations_scanned', 'otk_daily_norm']
 
 
 @admin.register(SecondSortDispatchType)
