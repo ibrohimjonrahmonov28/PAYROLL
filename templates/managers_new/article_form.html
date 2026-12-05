@@ -9,7 +9,7 @@
         <span class="text-base font-bold text-slate-400">— {{ order.order_number }}</span>
     </h1>
 
-    <form method="POST" enctype="multipart/form-data" class="space-y-4">
+    <form id="article-form" method="POST" enctype="multipart/form-data" class="space-y-4">
         {% csrf_token %}
 
         <!-- Kompyuter ekrani uchun: chapda asosiy ma'lumot va razmerlar, o'ngda rasmlar -->
@@ -29,29 +29,102 @@
         </section>
 
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-            <div>
-                <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Razmerlar * <span class="normal-case font-normal">(vergul bilan, shu artikul uchun)</span></span>
-                <div class="flex flex-wrap gap-2 mb-2">
-                    {% for label, preset in size_presets %}
-                    <button type="button" onclick="setSizes('{{ preset }}')"
-                        class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">{{ label }}</button>
-                    {% endfor %}
+            <input type="hidden" id="size-mode-input" name="size_mode" value="{{ size_mode }}">
+            <input type="hidden" id="size-template-id-input" name="size_template_id" value="{{ selected_template_id|default_if_none:'' }}">
+            <input type="hidden" id="size-labels-hidden" name="size_labels" value="{{ values.size_labels }}">
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-400 uppercase">Razmerlar va soni *</span>
+                <div class="inline-flex rounded-xl bg-slate-950 border border-slate-800 p-1 gap-1">
+                    <button type="button" id="tab-size-template" onclick="switchSizeMode('template')"
+                        class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition {% if size_mode == 'template' %}bg-emerald-500 text-slate-950{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-layer-group mr-1"></i> Shablon bo'yicha
+                    </button>
+                    <button type="button" id="tab-size-manual" onclick="switchSizeMode('manual')"
+                        class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition {% if size_mode == 'manual' %}bg-emerald-500 text-slate-950{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-pen-to-square mr-1"></i> Qo'lda
+                    </button>
                 </div>
-                <input type="text" id="size-labels" name="size_labels" value="{{ values.size_labels }}" required maxlength="300"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-emerald-500">
-                <span class="block text-[11px] text-slate-500 mt-1">Tugmani bosing yoki o'zingiz yozing, masalan: 92, 98, 104, 110</span>
             </div>
-            <div>
-                <span class="block text-xs font-bold text-slate-400 uppercase mb-2">Razmerlar bo'yicha soni *</span>
-                <div class="flex flex-wrap items-end gap-2">
-                    <div id="size-inputs" class="contents">
-                        {% for i, size, qty in size_rows %}
-                        <label class="w-24"><span class="block text-xs font-bold text-slate-300 text-center">{{ size }}</span>
-                            <input name="size-{{ i }}" value="{{ qty }}" data-size="{{ size }}" inputmode="numeric" placeholder="0"
-                                class="size-input w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-center font-bold"></label>
+
+            <!-- 1. SHABLON BO'YICHA REJIM -->
+            <div id="panel-template" class="space-y-3 {% if size_mode != 'template' %}hidden{% endif %}">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div id="template-buttons" class="flex flex-wrap gap-2">
+                        {% for tpl in size_templates %}
+                        <button type="button" data-template-id="{{ tpl.id }}" onclick="selectTemplate({{ tpl.id }})"
+                            class="tpl-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition {% if tpl.id == selected_template_id %}bg-emerald-500/20 border-emerald-500 text-emerald-300{% else %}bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800{% endif %}">
+                            <span>{{ tpl.name }}</span>
+                            <span class="ml-1 opacity-75">({{ tpl.size_list|length }})</span>
+                        </button>
                         {% endfor %}
                     </div>
-                    <div class="px-4 py-2 rounded-xl bg-slate-800 text-white font-black">Jami: <span id="size-total">0</span></div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="openNewTemplateModal()"
+                            class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-bold text-emerald-300">
+                            <i class="fa-solid fa-plus mr-1"></i> Yangi shablon
+                        </button>
+                        <a href="{% url 'managers_new:size_template_list' %}" target="_blank"
+                            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300" title="Shablonlarni boshqarish">
+                            <i class="fa-solid fa-sliders mr-1"></i> Shablonlar
+                        </a>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-400">
+                    <i class="fa-solid fa-circle-info text-emerald-400 mr-1"></i>
+                    Kerakli razmerlarga son yozing — bo'sh yoki 0 qoldirilgan razmerlar saqlanmaydi.
+                </p>
+
+                <div class="flex flex-wrap items-end gap-2">
+                    <div id="template-size-inputs" class="contents">
+                        {% if size_mode == 'template' %}
+                            {% for i, size, qty in size_rows %}
+                            <label class="w-24">
+                                <span class="block text-xs font-bold text-slate-300 text-center mb-1">{{ size }}</span>
+                                <input type="text" name="size-{{ i }}" value="{{ qty }}" data-size="{{ size }}" inputmode="numeric" placeholder="0"
+                                    class="tpl-qty-input w-full px-2 py-2 rounded-xl bg-slate-950 border {% if qty %}border-emerald-500{% else %}border-slate-700{% endif %} text-white text-center font-bold focus:outline-none focus:border-emerald-400">
+                            </label>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+                    <div class="px-4 py-2 rounded-xl bg-slate-800 text-white font-black flex items-center gap-2">
+                        <span>Jami: <span id="template-size-total">0</span></span>
+                        <span id="template-active-count" class="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-900 text-emerald-300">0 / 0 ta razmer</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. QO'LDA REJIM -->
+            <div id="panel-manual" class="space-y-3 {% if size_mode != 'manual' %}hidden{% endif %}">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[11px] text-slate-400">Har razmer nomi va sonini alohida kiriting (0 yoki bo'sh razmer saqlanmaydi).</span>
+                    <button type="button" onclick="addManualSizeRow('', '')"
+                        class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-emerald-300 border border-slate-700">
+                        <i class="fa-solid fa-plus mr-1"></i> Razmer qo'shish
+                    </button>
+                </div>
+
+                <div id="manual-size-rows" class="flex flex-wrap gap-2">
+                    {% if size_mode == 'manual' %}
+                        {% for i, size, qty in size_rows %}
+                        <div class="manual-size-row flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl p-1.5">
+                            <input type="text" value="{{ size }}" placeholder="Razmer" maxlength="50"
+                                class="manual-name-input w-24 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white text-center focus:outline-none focus:border-emerald-500">
+                            <input type="text" name="size-{{ i }}" value="{{ qty }}" inputmode="numeric" placeholder="0"
+                                class="manual-qty-input w-20 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-emerald-500">
+                            <button type="button" onclick="removeManualSizeRow(this)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800" title="O'chirish">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <div class="px-4 py-2 rounded-xl bg-slate-800 text-white font-black inline-block">
+                        Jami: <span id="manual-size-total">0</span>
+                    </div>
                 </div>
             </div>
         </section>
@@ -129,12 +202,51 @@
         </style>
 
         <div class="flex items-center gap-3">
-            <button class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black">
                 <i class="fa-solid fa-floppy-disk mr-1"></i> Saqlash
             </button>
             <a href="{% url 'managers_new:order_detail' order.id %}" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">Bekor qilish</a>
         </div>
     </form>
+
+    <!-- YANGI SHABLON YARATISH MODALI (asosiy formadan tashqarida: Enter asosiy formani yubormasligi uchun) -->
+    <div id="new-template-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-base font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-emerald-400"></i>
+                    Yangi razmer shabloni
+                </h3>
+                <button type="button" onclick="closeNewTemplateModal()" class="text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="modal-tpl-error" class="hidden p-3 rounded-xl bg-rose-950/80 border border-rose-700 text-xs font-bold text-rose-200"></div>
+            <div class="space-y-3">
+                <label class="block">
+                    <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Shablon nomi *</span>
+                    <input type="text" id="modal-tpl-name" maxlength="100" placeholder="Masalan: Erkaklar M – 2XL"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold focus:outline-none focus:border-emerald-500">
+                </label>
+                <label class="block">
+                    <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Razmerlar (vergul bilan) *</span>
+                    <input type="text" id="modal-tpl-labels" maxlength="300" placeholder="M, L, XL, 2XL"
+                        class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-emerald-500">
+                </label>
+                <div class="flex flex-wrap gap-1.5 min-h-[24px]" id="modal-tpl-chips"></div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button type="button" onclick="closeNewTemplateModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">
+                    Bekor qilish
+                </button>
+                <button type="button" id="modal-tpl-save-btn" onclick="submitNewTemplate()"
+                    class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950">
+                    <i class="fa-solid fa-floppy-disk mr-1"></i> Saqlash
+                </button>
+            </div>
+        </div>
+    </div>
 
     <template id="fabric-template">{% include 'managers_new/partials/fabric_row.html' with idx='__IDX__' row=None %}</template>
 </div>
@@ -143,17 +255,108 @@
 {% block scripts %}
 <script>
     let fabricCounter = 0;
+    const sizeTemplates = {{ size_templates_json|safe }};
+    let currentSizeMode = '{{ size_mode|escapejs }}' || 'template';
+    let selectedTemplateId = {{ selected_template_id|default_if_none:'null' }};
 
     function num(value) {
         const n = parseFloat(String(value || '').replace(/\s/g, '').replace(',', '.'));
         return isNaN(n) ? 0 : n;
     }
 
+    function parseSizes(text) {
+        const sizes = [];
+        String(text || '').split(',').forEach(part => {
+            const size = part.trim();
+            if (size && !sizes.includes(size)) sizes.push(size);
+        });
+        return sizes;
+    }
+
+    function getArticleCsrfToken() {
+        const inp = document.querySelector('#article-form input[name="csrfmiddlewaretoken"]');
+        return inp ? inp.value : '';
+    }
+
+    // Faol rejimga qarab yashirin inputlarni sinxronlash va nofaol panel inputlarini o'chirish
+    function syncHiddenSizes() {
+        const modeInput = document.getElementById('size-mode-input');
+        const tplInput = document.getElementById('size-template-id-input');
+        const labelsInput = document.getElementById('size-labels-hidden');
+        const tplPanel = document.getElementById('panel-template');
+        const manualPanel = document.getElementById('panel-manual');
+
+        if (modeInput) modeInput.value = currentSizeMode;
+
+        if (currentSizeMode === 'template') {
+            tplPanel.querySelectorAll('input').forEach(el => { el.disabled = false; });
+            manualPanel.querySelectorAll('input').forEach(el => { el.disabled = true; });
+            if (tplInput) tplInput.value = selectedTemplateId ? String(selectedTemplateId) : '';
+
+            const labels = [];
+            tplPanel.querySelectorAll('.tpl-qty-input').forEach((inp, idx) => {
+                inp.name = `size-${idx}`;
+                labels.push(inp.dataset.size || '');
+            });
+            if (labelsInput) labelsInput.value = labels.join(', ');
+        } else {
+            tplPanel.querySelectorAll('input').forEach(el => { el.disabled = true; });
+            manualPanel.querySelectorAll('input').forEach(el => { el.disabled = false; });
+            if (tplInput) tplInput.value = '';
+
+            const labels = [];
+            const seen = new Set();
+            let seq = 0;
+            manualPanel.querySelectorAll('.manual-size-row').forEach(row => {
+                const nameInp = row.querySelector('.manual-name-input');
+                const qtyInp = row.querySelector('.manual-qty-input');
+                const sz = (nameInp ? nameInp.value : '').trim();
+                if (sz && !seen.has(sz)) {
+                    seen.add(sz);
+                    labels.push(sz);
+                    if (qtyInp) qtyInp.name = `size-${seq++}`;
+                } else if (qtyInp) {
+                    qtyInp.removeAttribute('name');
+                }
+            });
+            if (labelsInput) labelsInput.value = labels.join(', ');
+        }
+    }
+
     // Jami dona va har mato qismining kg'ini (tayyor = 1 dona kg × Просчет, xom = tayyor + %) jonli ko'rsatish
     function recalc() {
+        syncHiddenSizes();
+
         let total = 0;
-        document.querySelectorAll('.size-input').forEach(input => total += Math.floor(num(input.value)));
-        document.getElementById('size-total').textContent = total;
+        if (currentSizeMode === 'template') {
+            let filledCount = 0;
+            const tplInputs = document.querySelectorAll('#template-size-inputs .tpl-qty-input');
+            tplInputs.forEach(input => {
+                const q = Math.max(0, Math.floor(num(input.value)));
+                total += q;
+                if (q > 0) {
+                    filledCount++;
+                    input.classList.remove('border-slate-700');
+                    input.classList.add('border-emerald-500');
+                } else {
+                    input.classList.remove('border-emerald-500');
+                    input.classList.add('border-slate-700');
+                }
+            });
+            const tplTotalEl = document.getElementById('template-size-total');
+            const activeCountEl = document.getElementById('template-active-count');
+            if (tplTotalEl) tplTotalEl.textContent = total;
+            if (activeCountEl) activeCountEl.textContent = `${filledCount} / ${tplInputs.length} ta razmer`;
+        } else {
+            document.querySelectorAll('#manual-size-rows .manual-size-row').forEach(row => {
+                const sz = (row.querySelector('.manual-name-input')?.value || '').trim();
+                const qty = Math.max(0, Math.floor(num(row.querySelector('.manual-qty-input')?.value)));
+                if (sz) total += qty;
+            });
+            const manTotalEl = document.getElementById('manual-size-total');
+            if (manTotalEl) manTotalEl.textContent = total;
+        }
+
         const prosjyot = num(document.getElementById('prosjyot').value) || total;
         let sumFinished = 0, sumRaw = 0;
         document.querySelectorAll('#fabric-rows .fabric-row').forEach((row, i) => {
@@ -172,43 +375,246 @@
         document.getElementById('fabric-total-raw').textContent = sumRaw.toFixed(1);
     }
 
-    function parseSizes(text) {
-        const sizes = [];
-        String(text || '').split(',').forEach(part => {
-            const size = part.trim();
-            if (size && !sizes.includes(size)) sizes.push(size);
+    function updateTemplateButtonsHighlight() {
+        document.querySelectorAll('#template-buttons .tpl-btn').forEach(btn => {
+            const isSel = Number(btn.dataset.templateId) === Number(selectedTemplateId);
+            btn.classList.toggle('bg-emerald-500/20', isSel);
+            btn.classList.toggle('border-emerald-500', isSel);
+            btn.classList.toggle('text-emerald-300', isSel);
+            btn.classList.toggle('bg-slate-950', !isSel);
+            btn.classList.toggle('border-slate-700', !isSel);
+            btn.classList.toggle('text-slate-300', !isSel);
         });
-        return sizes;
     }
 
-    // Razmerlar o'zgarsa son kataklari qayta chiziladi; bor razmerning yozilgan soni saqlanadi (tartib serverdagidek)
-    function renderSizeInputs() {
-        const box = document.getElementById('size-inputs');
-        const old = {};
-        box.querySelectorAll('.size-input').forEach(input => old[input.dataset.size] = input.value);
+    function renderTemplateSizes(sizes, preservedValues) {
+        const box = document.getElementById('template-size-inputs');
         box.innerHTML = '';
-        parseSizes(document.getElementById('size-labels').value).forEach((size, i) => {
+        (sizes || []).forEach((size, i) => {
+            const val = preservedValues && preservedValues[size] ? preservedValues[size] : '';
             const label = document.createElement('label');
             label.className = 'w-24';
+
             const title = document.createElement('span');
-            title.className = 'block text-xs font-bold text-slate-300 text-center';
+            title.className = 'block text-xs font-bold text-slate-300 text-center mb-1';
             title.textContent = size;
+
             const input = document.createElement('input');
+            input.type = 'text';
             input.name = `size-${i}`;
-            input.value = old[size] || '';
+            input.value = val;
             input.dataset.size = size;
             input.inputMode = 'numeric';
             input.placeholder = '0';
-            input.className = 'size-input w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-center font-bold';
+            input.className = 'tpl-qty-input w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-center font-bold focus:outline-none focus:border-emerald-400';
+
             label.append(title, input);
             box.append(label);
         });
         recalc();
     }
 
-    function setSizes(value) {
-        document.getElementById('size-labels').value = value;
-        renderSizeInputs();
+    function selectTemplate(tplId) {
+        const tpl = sizeTemplates.find(t => Number(t.id) === Number(tplId));
+        if (!tpl) return;
+        const old = {};
+        document.querySelectorAll('#template-size-inputs .tpl-qty-input').forEach(inp => {
+            if (inp.value.trim()) old[inp.dataset.size] = inp.value.trim();
+        });
+        selectedTemplateId = tpl.id;
+        updateTemplateButtonsHighlight();
+        renderTemplateSizes(tpl.sizes, old);
+    }
+
+    function createManualSizeRowElement(sizeName, qtyVal) {
+        const row = document.createElement('div');
+        row.className = 'manual-size-row flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl p-1.5';
+
+        const nameInp = document.createElement('input');
+        nameInp.type = 'text';
+        nameInp.value = sizeName || '';
+        nameInp.placeholder = 'Razmer';
+        nameInp.maxLength = 50;
+        nameInp.className = 'manual-name-input w-24 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white text-center focus:outline-none focus:border-emerald-500';
+
+        const qtyInp = document.createElement('input');
+        qtyInp.type = 'text';
+        qtyInp.value = qtyVal || '';
+        qtyInp.inputMode = 'numeric';
+        qtyInp.placeholder = '0';
+        qtyInp.className = 'manual-qty-input w-20 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-emerald-500';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = "O'chirish";
+        delBtn.className = 'w-7 h-7 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800';
+        delBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        delBtn.onclick = function () { removeManualSizeRow(delBtn); };
+
+        row.append(nameInp, qtyInp, delBtn);
+        return row;
+    }
+
+    function addManualSizeRow(sizeName, qtyVal) {
+        const container = document.getElementById('manual-size-rows');
+        container.appendChild(createManualSizeRowElement(sizeName, qtyVal));
+        recalc();
+    }
+
+    function removeManualSizeRow(btn) {
+        const row = btn.closest('.manual-size-row');
+        if (row) row.remove();
+        if (!document.querySelector('#manual-size-rows .manual-size-row')) {
+            addManualSizeRow('', '');
+        } else {
+            recalc();
+        }
+    }
+
+    function switchSizeMode(mode) {
+        if (mode !== 'template' && mode !== 'manual') return;
+        if (mode === currentSizeMode) return;
+
+        if (mode === 'manual') {
+            // Shablon -> Qo'lda: to'ldirilgan razmerlarni (yoki hech biri to'ldirilmagan bo'lsa barchasini) ko'chiramiz
+            const filled = [];
+            const all = [];
+            document.querySelectorAll('#template-size-inputs .tpl-qty-input').forEach(inp => {
+                const sz = (inp.dataset.size || '').trim();
+                const val = inp.value.trim();
+                if (!sz) return;
+                all.push([sz, val]);
+                if (Math.floor(num(val)) > 0) filled.push([sz, val]);
+            });
+            const source = filled.length ? filled : all;
+            if (source.length) {
+                const container = document.getElementById('manual-size-rows');
+                container.innerHTML = '';
+                source.forEach(([sz, val]) => container.appendChild(createManualSizeRowElement(sz, val)));
+            } else if (!document.querySelector('#manual-size-rows .manual-size-row')) {
+                addManualSizeRow('', '');
+            }
+        } else {
+            // Qo'lda -> Shablon: kiritilgan sonlarni nomi mos shablon razmerlariga o'tkazamiz
+            const old = {};
+            document.querySelectorAll('#manual-size-rows .manual-size-row').forEach(row => {
+                const sz = (row.querySelector('.manual-name-input')?.value || '').trim();
+                const val = (row.querySelector('.manual-qty-input')?.value || '').trim();
+                if (sz && val) old[sz] = val;
+            });
+            if (!selectedTemplateId && sizeTemplates.length) {
+                selectedTemplateId = sizeTemplates[0].id;
+            }
+            const tpl = sizeTemplates.find(t => Number(t.id) === Number(selectedTemplateId));
+            if (tpl) {
+                updateTemplateButtonsHighlight();
+                renderTemplateSizes(tpl.sizes, old);
+            }
+        }
+
+        currentSizeMode = mode;
+        const tplTab = document.getElementById('tab-size-template');
+        const manTab = document.getElementById('tab-size-manual');
+        const tplPanel = document.getElementById('panel-template');
+        const manPanel = document.getElementById('panel-manual');
+
+        tplPanel.classList.toggle('hidden', mode !== 'template');
+        manPanel.classList.toggle('hidden', mode !== 'manual');
+
+        tplTab.classList.toggle('bg-emerald-500', mode === 'template');
+        tplTab.classList.toggle('text-slate-950', mode === 'template');
+        tplTab.classList.toggle('text-slate-300', mode !== 'template');
+        tplTab.classList.toggle('hover:bg-slate-800', mode !== 'template');
+
+        manTab.classList.toggle('bg-emerald-500', mode === 'manual');
+        manTab.classList.toggle('text-slate-950', mode === 'manual');
+        manTab.classList.toggle('text-slate-300', mode !== 'manual');
+        manTab.classList.toggle('hover:bg-slate-800', mode !== 'manual');
+
+        recalc();
+    }
+
+    // Yangi shablon yaratish modali
+    function renderModalChips() {
+        const box = document.getElementById('modal-tpl-chips');
+        const inp = document.getElementById('modal-tpl-labels');
+        if (!box || !inp) return;
+        box.innerHTML = '';
+        parseSizes(inp.value).forEach(sz => {
+            const chip = document.createElement('span');
+            chip.className = 'px-2.5 py-0.5 rounded-lg bg-slate-950 border border-emerald-500/40 text-xs font-mono font-bold text-emerald-300';
+            chip.textContent = sz;
+            box.appendChild(chip);
+        });
+    }
+
+    function openNewTemplateModal() {
+        document.getElementById('modal-tpl-name').value = '';
+        document.getElementById('modal-tpl-labels').value = '';
+        document.getElementById('modal-tpl-chips').innerHTML = '';
+        const err = document.getElementById('modal-tpl-error');
+        err.classList.add('hidden');
+        err.textContent = '';
+        document.getElementById('new-template-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('modal-tpl-name').focus(), 50);
+    }
+
+    function closeNewTemplateModal() {
+        document.getElementById('new-template-modal').classList.add('hidden');
+    }
+
+    async function submitNewTemplate() {
+        const name = document.getElementById('modal-tpl-name').value.trim();
+        const sizeLabels = document.getElementById('modal-tpl-labels').value.trim();
+        const errBox = document.getElementById('modal-tpl-error');
+        const btn = document.getElementById('modal-tpl-save-btn');
+        errBox.classList.add('hidden');
+        btn.disabled = true;
+
+        try {
+            const formData = new FormData();
+            formData.append('name', name);
+            formData.append('size_labels', sizeLabels);
+            const res = await fetch("{% url 'managers_new:size_template_create' %}", {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRFToken': getArticleCsrfToken(),
+                },
+                body: formData,
+            });
+            const data = await res.json();
+            if (!res.ok || data.status !== 'OK') {
+                errBox.textContent = (data && data.message) || "Shablonni saqlashda xatolik.";
+                errBox.classList.remove('hidden');
+                return;
+            }
+            const tpl = data.template;
+            sizeTemplates.push(tpl);
+
+            const buttonsWrap = document.getElementById('template-buttons');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.templateId = tpl.id;
+            button.className = 'tpl-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800';
+            button.onclick = function () { selectTemplate(tpl.id); };
+            const spanName = document.createElement('span');
+            spanName.textContent = tpl.name;
+            const spanCount = document.createElement('span');
+            spanCount.className = 'ml-1 opacity-75';
+            spanCount.textContent = `(${tpl.sizes.length})`;
+            button.append(spanName, spanCount);
+            buttonsWrap.appendChild(button);
+
+            closeNewTemplateModal();
+            if (currentSizeMode !== 'template') switchSizeMode('template');
+            selectTemplate(tpl.id);
+        } catch (e) {
+            errBox.textContent = "Server bilan aloqa xatosi.";
+            errBox.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+        }
     }
 
     function addFabricRow() {
@@ -224,7 +630,11 @@
     }
 
     document.addEventListener('input', recalc);
-    document.getElementById('size-labels').addEventListener('input', renderSizeInputs);
+    document.getElementById('modal-tpl-labels')?.addEventListener('input', renderModalChips);
+    document.getElementById('article-form')?.addEventListener('submit', syncHiddenSizes);
+    if (currentSizeMode === 'manual' && !document.querySelector('#manual-size-rows .manual-size-row')) {
+        addManualSizeRow('', '');
+    }
     if (!document.querySelector('#fabric-rows .fabric-row')) addFabricRow();
     recalc();
 </script>

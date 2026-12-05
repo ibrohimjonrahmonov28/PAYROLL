@@ -35,6 +35,10 @@
                         class="px-3 py-1.5 rounded-lg text-sm font-bold {% if request.resolver_match.url_name == 'order_list' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-list mr-1"></i> Zakazlar
                     </a>
+                    <a href="{% url 'managers_new:size_template_list' %}"
+                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if request.resolver_match.url_name == 'size_template_list' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-ruler-combined mr-1"></i> Razmer shablonlari
+                    </a>
                     <!-- "Yangi zakaz" tugmasi faqat zakazlar ro'yxatida (egasi talabi 2026-11-11) -->
                 </nav>
             </div>

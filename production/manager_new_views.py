@@ -10,14 +10,15 @@ Managerlar NEW (/managers-new/, egasi talabi 2026-11-11): menejer zakaz list va 
 """
 import datetime
 import functools
+import json
 import uuid
 from collections import OrderedDict
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Count, Q, Sum
-from django.http import Http404, HttpResponse
+from django.db.models import Count, Max, Q, Sum
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -25,7 +26,7 @@ from accounts.models import User
 from production.gift_views import _prepare_award_image as prepare_image  # rasmni tekshiradi, 1600 px JPEG qiladi
 from production.manager_new_excel import build_fabric_order_xlsx, build_order_list_xlsx
 from production.models import (
-    Article, Box, CuttingBatch, Order, OrderChangeLog, OrderItem, OrderItemFabric, OrderItemSize,
+    Article, Box, CuttingBatch, Order, OrderChangeLog, OrderItem, OrderItemFabric, OrderItemSize, SizeTemplate,
 )
 
 SIZE_PRESETS = (
@@ -366,30 +367,171 @@ def _fabric_rows_from_item(item):
     return rows
 
 
+def _validate_size_template(name, raw_labels, exclude_id=None):
+    """Razmer shabloni nomi va razmerlar ro'yxatini tekshiradi."""
+    errors = []
+    clean_name = (name or '').strip()
+    sizes = _parse_sizes(raw_labels)
+    clean_labels = ', '.join(sizes)
+
+    if not clean_name:
+        errors.append("Shablon nomini yozing")
+    elif len(clean_name) > 100:
+        errors.append("Shablon nomi 100 belgidan oshmasin")
+    elif SizeTemplate.objects.filter(name__iexact=clean_name).exclude(pk=exclude_id).exists():
+        errors.append(f"«{clean_name}» nomli shablon allaqachon bor")
+
+    if not sizes:
+        errors.append("Kamida bitta razmer kiriting")
+    elif len(clean_labels) > 300 or any(len(s) > 50 for s in sizes):
+        errors.append("Razmerlar juda uzun")
+
+    return clean_name, clean_labels, sizes, errors
+
+
+@manager_new_required
+def size_template_list(request):
+    templates = SizeTemplate.objects.annotate(usage_count=Count('order_items')).order_by('sort_order', 'id')
+    return render(request, 'managers_new/size_templates.html', {
+        'templates': templates,
+    })
+
+
+@manager_new_required
+def size_template_create(request):
+    if request.method != 'POST':
+        return redirect('managers_new:size_template_list')
+
+    is_ajax = (
+        request.headers.get('x-requested-with') == 'XMLHttpRequest' or
+        'application/json' in request.headers.get('accept', '')
+    )
+    clean_name, clean_labels, sizes, errors = _validate_size_template(
+        request.POST.get('name'),
+        request.POST.get('size_labels'),
+    )
+    if errors:
+        msg = '. '.join(errors) + '.'
+        if is_ajax:
+            return JsonResponse({'status': 'ERROR', 'message': msg}, status=400)
+        messages.error(request, msg)
+        return redirect('managers_new:size_template_list')
+
+    max_order = SizeTemplate.objects.aggregate(m=Max('sort_order'))['m'] or 0
+    tpl = SizeTemplate.objects.create(
+        name=clean_name,
+        size_labels=clean_labels,
+        sort_order=max_order + 1,
+        created_by=request.user,
+    )
+    if is_ajax:
+        return JsonResponse({
+            'status': 'OK',
+            'template': {
+                'id': tpl.id,
+                'name': tpl.name,
+                'size_labels': tpl.size_labels,
+                'sizes': tpl.size_list,
+            },
+        })
+    messages.success(request, f"«{tpl.name}» shabloni qo'shildi.")
+    return redirect('managers_new:size_template_list')
+
+
+@manager_new_required
+def size_template_edit(request, template_id):
+    tpl = get_object_or_404(SizeTemplate, id=template_id)
+    if request.method != 'POST':
+        return redirect('managers_new:size_template_list')
+
+    clean_name, clean_labels, _sizes, errors = _validate_size_template(
+        request.POST.get('name'),
+        request.POST.get('size_labels'),
+        exclude_id=tpl.id,
+    )
+    if errors:
+        messages.error(request, '. '.join(errors) + '.')
+    else:
+        tpl.name = clean_name
+        tpl.size_labels = clean_labels
+        tpl.save(update_fields=['name', 'size_labels', 'updated_at'])
+        messages.success(request, f"«{tpl.name}» shabloni yangilandi.")
+    return redirect('managers_new:size_template_list')
+
+
+@manager_new_required
+def size_template_delete(request, template_id):
+    tpl = get_object_or_404(SizeTemplate, id=template_id)
+    if request.method == 'POST':
+        name = tpl.name
+        tpl.delete()
+        messages.success(request, f"«{name}» shabloni o'chirildi.")
+    return redirect('managers_new:size_template_list')
+
+
 @manager_new_required
 def article_form(request, order_id, item_id=None):
     order = _get_order(request, order_id)
-    item = get_object_or_404(OrderItem.objects.select_related('article'), id=item_id, order=order) if item_id else None
+    item = get_object_or_404(OrderItem.objects.select_related('article', 'size_template'), id=item_id, order=order) if item_id else None
     if not _can_edit(request.user, order):
         messages.error(request, "Kroy boshlangan zakazni faqat superadmin o'zgartira oladi.")
         return redirect('managers_new:order_detail', order_id=order.id)
 
+    size_templates = list(SizeTemplate.objects.order_by('sort_order', 'id'))
+    size_templates_by_id = {t.id: t for t in size_templates}
+
     size_map = {s.size_name: s.planned_quantity for s in item.sizes.all()} if item else {}
-    last_item = order.items.exclude(size_labels='').order_by('-id').first()
+    if item:
+        if item.size_template_id and item.size_template_id in size_templates_by_id:
+            size_mode = 'template'
+            selected_template_id = item.size_template_id
+            tpl_sizes = list(size_templates_by_id[item.size_template_id].size_list)
+            sizes = tpl_sizes + [s for s in item.size_list if s not in tpl_sizes]
+        else:
+            size_mode = 'manual'
+            selected_template_id = None
+            sizes = list(item.size_list)
+        size_values = [str(size_map[s]) if size_map.get(s, 0) > 0 else '' for s in sizes]
+    else:
+        last_item = order.items.select_related('size_template').exclude(size_labels='').order_by('-id').first()
+        if last_item and last_item.size_template_id and last_item.size_template_id in size_templates_by_id:
+            size_mode = 'template'
+            selected_template_id = last_item.size_template_id
+            sizes = list(size_templates_by_id[last_item.size_template_id].size_list)
+        elif last_item:
+            size_mode = 'manual'
+            selected_template_id = None
+            sizes = list(last_item.size_list)
+        elif size_templates:
+            size_mode = 'template'
+            selected_template_id = size_templates[0].id
+            sizes = list(size_templates[0].size_list)
+        else:
+            size_mode = 'manual'
+            selected_template_id = None
+            sizes = []
+        size_values = [''] * len(sizes)
+
     values = {
         'article_code': item.article_code if item else '',
         'model_name': item.article.name if item else '',
         'prosjyot': str(item.prosjyot or '') if item else '',
-        # yangi artikulga shu zakazning oxirgi artikuli razmerlari taklif qilinadi (o'zgartirsa bo'ladi)
-        'size_labels': item.size_labels if item else (last_item.size_labels if last_item else SIZE_PRESETS[0][1]),
+        'size_labels': ', '.join(sizes),
     }
-    sizes = _parse_sizes(values['size_labels'])
-    size_values = [str(size_map.get(s, '')) for s in sizes]
     fabric_rows = _fabric_rows_from_item(item) if item else []
 
     if request.method == 'POST':
         values = {key: (request.POST.get(key) or '').strip() for key in values}
-        sizes = _parse_sizes(values['size_labels'])
+        raw_mode = (request.POST.get('size_mode') or '').strip()
+        raw_tpl_id = (request.POST.get('size_template_id') or '').strip()
+        size_mode = raw_mode if raw_mode in ('template', 'manual') else ('template' if raw_tpl_id.isdigit() else 'manual')
+        selected_template = size_templates_by_id.get(int(raw_tpl_id)) if (size_mode == 'template' and raw_tpl_id.isdigit()) else None
+        selected_template_id = selected_template.id if selected_template else None
+
+        if size_mode == 'template' and selected_template and not values['size_labels']:
+            sizes = list(selected_template.size_list)
+        else:
+            sizes = _parse_sizes(values['size_labels'])
         size_values = [(request.POST.get(f'size-{i}') or '').strip() for i in range(len(sizes))]
         fabric_rows = _fabric_rows_from_post(request)
         existing_fabrics = {str(f.id): f for f in item.fabrics.all()} if item else {}
@@ -410,19 +552,26 @@ def article_form(request, order_id, item_id=None):
             errors.append(f"«{code}» artikuli tizimda allaqachon bor")
         if not values['model_name']:
             errors.append("Model nomini yozing")
-        if not sizes:
+
+        quantities = [_parse_int(v, f"{s} soni", errors) or 0 for s, v in zip(sizes, size_values)]
+        active_pairs = [(s, q) for s, q in zip(sizes, quantities) if q > 0]
+        active_sizes = [s for s, _ in active_pairs]
+        total = sum(q for _, q in active_pairs)
+
+        if size_mode == 'template' and selected_template is None and not sizes:
+            errors.append("Razmer shablonini tanlang")
+        elif not sizes:
             errors.append("Kamida bitta razmer kiriting")
-        elif len(', '.join(sizes)) > 300 or any(len(s) > 50 for s in sizes):
+        elif len(', '.join(active_sizes or sizes)) > 300 or any(len(s) > 50 for s in (active_sizes or sizes)):
             errors.append("Razmerlar juda uzun")
-        elif item:
-            cut = item.sizes.exclude(size_name__in=sizes).filter(cutting_items__isnull=False)
+        if sizes and not total:
+            errors.append("Kamida bitta razmerga son yozing")
+        elif item and active_sizes:
+            cut = item.sizes.exclude(size_name__in=active_sizes).filter(cutting_items__isnull=False)
             removed = sorted(set(cut.values_list('size_name', flat=True)))
             if removed:
                 errors.append(f"{', '.join(removed)} razmeri kesilgan — uni olib tashlab bo'lmaydi")
-        quantities = [_parse_int(v, f"{s} soni", errors) or 0 for s, v in zip(sizes, size_values)]
-        total = sum(quantities)
-        if sizes and not total:
-            errors.append("Kamida bitta razmerga son yozing")
+
         prosjyot = _parse_int(values['prosjyot'], "Просчет", errors)
         if prosjyot is None:
             prosjyot = total
@@ -490,16 +639,17 @@ def article_form(request, order_id, item_id=None):
                 item.article_code = code
                 item.quantity = total
                 item.prosjyot = prosjyot
-                item.size_labels = ', '.join(sizes)
+                item.size_labels = ', '.join(active_sizes)
+                item.size_template = selected_template if size_mode == 'template' else None
                 if 'print' in images:
                     _replace_image(item.print_image, images['print'], 'print')
                 elif request.POST.get('remove_print') == '1' and item.print_image:
                     item.print_image.delete(save=False)
                 item.save()
 
-                for size, qty in zip(sizes, quantities):
+                for size, qty in active_pairs:
                     OrderItemSize.objects.update_or_create(order_item=item, size_name=size, defaults={'planned_quantity': qty})
-                item.sizes.exclude(size_name__in=sizes).filter(cutting_items__isnull=True).delete()
+                item.sizes.exclude(size_name__in=active_sizes).filter(cutting_items__isnull=True).delete()
 
                 keep_ids = []
                 for row, data in parsed_fabrics:
@@ -525,10 +675,24 @@ def article_form(request, order_id, item_id=None):
             messages.success(request, f"«{code}» artikuli saqlandi.")
             return redirect(f"{reverse('managers_new:order_detail', args=[order.id])}#item-{item.id}")
 
+    size_templates_json = json.dumps([
+        {
+            'id': t.id,
+            'name': t.name,
+            'size_labels': t.size_labels,
+            'sizes': t.size_list,
+        }
+        for t in size_templates
+    ])
+
     return render(request, 'managers_new/article_form.html', {
         'order': order,
         'item': item,
         'values': values,
+        'size_mode': size_mode,
+        'selected_template_id': selected_template_id,
+        'size_templates': size_templates,
+        'size_templates_json': size_templates_json,
         'size_rows': list(zip(range(len(sizes)), sizes, size_values)),
         'size_presets': SIZE_PRESETS,
         'fabric_rows': fabric_rows,

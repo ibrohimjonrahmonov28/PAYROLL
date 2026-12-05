@@ -13,7 +13,9 @@ from django.urls import reverse
 from PIL import Image
 
 from accounts.models import User
-from production.models import Article, Order, OrderChangeLog, OrderItem
+from production.models import (
+    Article, CuttingBatch, CuttingBatchItem, Order, OrderChangeLog, OrderItem, SizeTemplate,
+)
 
 MEDIA_TMP = tempfile.mkdtemp()
 
@@ -211,3 +213,193 @@ class ManagersNewTest(TestCase):
         self.client.post(reverse('managers_new:order_delete', args=[order.id]))
         self.assertFalse(Order.objects.filter(id=order.id).exists())
         self.assertFalse(Article.objects.filter(code__endswith='· DM-46').exists())
+
+    def test_size_templates_seeded_and_crud(self):
+        # Migratsiya 2 ta standart shablon yaratgan
+        self.assertGreaterEqual(SizeTemplate.objects.count(), 2)
+        self.assertTrue(SizeTemplate.objects.filter(name='Kattalar: S (46) – 3XL (56)').exists())
+        self.assertTrue(SizeTemplate.objects.filter(name='Bolalar: 110 – 146').exists())
+
+        list_res = self.client.get(reverse('managers_new:size_template_list'))
+        self.assertEqual(list_res.status_code, 200)
+        self.assertContains(list_res, 'Kattalar: S (46) – 3XL (56)')
+
+        # Oddiy form POST orqali yaratish
+        res_create = self.client.post(reverse('managers_new:size_template_create'), {
+            'name': '5 talik standart',
+            'size_labels': 'S, M, L, XL, 2XL',
+        })
+        self.assertEqual(res_create.status_code, 302)
+        tpl = SizeTemplate.objects.get(name='5 talik standart')
+        self.assertEqual(tpl.size_list, ['S', 'M', 'L', 'XL', '2XL'])
+
+        # Takroriy nom bilan yaratib bo'lmaydi (AJAX JSON xato)
+        res_dup = self.client.post(
+            reverse('managers_new:size_template_create'),
+            {'name': '5 TALIK STANDART', 'size_labels': 'S, M'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res_dup.status_code, 400)
+        self.assertEqual(res_dup.json()['status'], 'ERROR')
+
+        # AJAX JSON orqali modaldan yaratish
+        res_ajax = self.client.post(
+            reverse('managers_new:size_template_create'),
+            {'name': 'Modal shablon', 'size_labels': '92, 98, 104'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res_ajax.status_code, 200)
+        payload = res_ajax.json()
+        self.assertEqual(payload['status'], 'OK')
+        self.assertEqual(payload['template']['sizes'], ['92', '98', '104'])
+
+        # Tahrirlash
+        self.client.post(reverse('managers_new:size_template_edit', args=[tpl.id]), {
+            'name': '5 talik yangilangan',
+            'size_labels': 'XS, S, M, L, XL',
+        })
+        tpl.refresh_from_db()
+        self.assertEqual(tpl.name, '5 talik yangilangan')
+        self.assertEqual(tpl.size_list, ['XS', 'S', 'M', 'L', 'XL'])
+
+        # Artikullarda ishlatilgan shablon o'chirilsa ham artikuldagi razmerlar saqlanib qoladi
+        order = self.create_order('DM-TPL-DEL')
+        self.client.post(reverse('managers_new:article_create', args=[order.id]), self.article_data(
+            code='TJ-TPL-DEL',
+            size_mode='template',
+            size_template_id=str(tpl.id),
+            size_labels=tpl.size_labels,
+            prosjyot='',
+            **{'size-0': '10', 'size-1': '20', 'size-2': '', 'size-3': '', 'size-4': ''},
+        ))
+        item = order.items.get(article_code='TJ-TPL-DEL')
+        self.assertEqual(item.size_template_id, tpl.id)
+
+        self.client.post(reverse('managers_new:size_template_delete', args=[tpl.id]))
+        self.assertFalse(SizeTemplate.objects.filter(id=tpl.id).exists())
+        item.refresh_from_db()
+        self.assertIsNone(item.size_template)
+        self.assertEqual(item.size_list, ['XS', 'S'])
+
+    def test_template_mode_saves_only_nonzero_sizes_and_remembers_template_on_edit(self):
+        tpl = SizeTemplate.objects.create(name='5 razmer', size_labels='S, M, L, XL, 2XL', sort_order=10)
+        order = self.create_order('DM-5-TO-4')
+
+        # 5 ta razmerlik shablondan faqat 4 tasiga son kiritamiz (2XL bo'sh qoladi)
+        res = self.client.post(reverse('managers_new:article_create', args=[order.id]), self.article_data(
+            code='TJ-5TO4',
+            size_mode='template',
+            size_template_id=str(tpl.id),
+            size_labels='S, M, L, XL, 2XL',
+            prosjyot='',
+            **{'size-0': '50', 'size-1': '100', 'size-2': '100', 'size-3': '50', 'size-4': ''},
+        ))
+        self.assertEqual(res.status_code, 302)
+
+        item = order.items.get(article_code='TJ-5TO4')
+        self.assertEqual(item.size_template, tpl)
+        self.assertEqual(item.quantity, 300)
+        # Bazada ham, order_detail da ham faqat 4 ta razmer saqlanadi (0 razmer yo'q!)
+        self.assertEqual(item.size_list, ['S', 'M', 'L', 'XL'])
+        self.assertEqual(
+            {s.size_name: s.planned_quantity for s in item.sizes.all()},
+            {'S': 50, 'M': 100, 'L': 100, 'XL': 50},
+        )
+
+        detail = self.client.get(reverse('managers_new:order_detail', args=[order.id]))
+        self.assertNotContains(detail, '>2XL<')
+
+        # Zakaz list Excel'da ham faqat 4 ta razmer ustuni chiqadi
+        xls_res = self.client.get(reverse('managers_new:export_order_list', args=[order.id]))
+        ws = openpyxl.load_workbook(io.BytesIO(xls_res.content)).active
+        item_row = next(r for r in range(4, ws.max_row + 1) if ws.cell(r, 2).value == 'TJ-5TO4')
+        self.assertEqual([ws.cell(item_row, c).value for c in range(6, 11)], ['S', 'M', 'L', 'XL', 'Всего'])
+
+        # Tahrirlashga kirganda shablon rejimi va barcha 5 ta katak (4 tasi to'la, 5-si bo'sh) chiqadi
+        edit_get = self.client.get(reverse('managers_new:article_edit', args=[order.id, item.id]))
+        self.assertEqual(edit_get.status_code, 200)
+        self.assertEqual(edit_get.context['size_mode'], 'template')
+        self.assertEqual(edit_get.context['selected_template_id'], tpl.id)
+        self.assertEqual(
+            edit_get.context['size_rows'],
+            [(0, 'S', '50'), (1, 'M', '100'), (2, 'L', '100'), (3, 'XL', '50'), (4, '2XL', '')],
+        )
+
+        # Endi 5-razmerga ham son qo'shib saqlasak, hammasi 5 ta bo'lib saqlanadi
+        self.client.post(reverse('managers_new:article_edit', args=[order.id, item.id]), self.article_data(
+            code='TJ-5TO4',
+            size_mode='template',
+            size_template_id=str(tpl.id),
+            size_labels='S, M, L, XL, 2XL',
+            prosjyot='',
+            **{'size-0': '50', 'size-1': '100', 'size-2': '100', 'size-3': '50', 'size-4': '25'},
+        ))
+        item.refresh_from_db()
+        self.assertEqual(item.size_list, ['S', 'M', 'L', 'XL', '2XL'])
+        self.assertEqual(item.quantity, 325)
+
+    def test_manual_mode_and_new_article_default_template(self):
+        tpl = SizeTemplate.objects.create(name='Bolalar max', size_labels='110, 116, 122, 128', sort_order=20)
+        order = self.create_order('DM-MODE-SW')
+
+        # 1-artikul shablonda saqlanadi
+        self.client.post(reverse('managers_new:article_create', args=[order.id]), self.article_data(
+            code='TJ-MODE-1',
+            size_mode='template',
+            size_template_id=str(tpl.id),
+            size_labels=tpl.size_labels,
+            prosjyot='',
+            **{'size-0': '30', 'size-1': '0', 'size-2': '40', 'size-3': ''},
+        ))
+        item = order.items.get(article_code='TJ-MODE-1')
+        self.assertEqual(item.size_template, tpl)
+        self.assertEqual(item.size_list, ['110', '122'])
+
+        # Yangi artikul ochilganda oxirgi artikulning shabloni avtomatik tanlanadi
+        new_get = self.client.get(reverse('managers_new:article_create', args=[order.id]))
+        self.assertEqual(new_get.context['size_mode'], 'template')
+        self.assertEqual(new_get.context['selected_template_id'], tpl.id)
+
+        # Qo'lda rejimda tahrir qilinganda size_template tozalanadi va faqat >0 saqlanadi
+        self.client.post(reverse('managers_new:article_edit', args=[order.id, item.id]), self.article_data(
+            code='TJ-MODE-1',
+            size_mode='manual',
+            size_template_id='',
+            size_labels='92, 98, 104',
+            prosjyot='',
+            **{'size-0': '15', 'size-1': '0', 'size-2': '25'},
+        ))
+        item.refresh_from_db()
+        self.assertIsNone(item.size_template)
+        self.assertEqual(item.size_list, ['92', '104'])
+        self.assertEqual(item.quantity, 40)
+
+    def test_zeroing_cut_size_is_rejected(self):
+        tpl = SizeTemplate.objects.create(name='Kroy himoya', size_labels='S, M, L', sort_order=30)
+        order = self.create_order('DM-CUT-LOCK')
+        self.client.post(reverse('managers_new:article_create', args=[order.id]), self.article_data(
+            code='TJ-CUT-1',
+            size_mode='template',
+            size_template_id=str(tpl.id),
+            size_labels='S, M, L',
+            prosjyot='',
+            **{'size-0': '50', 'size-1': '50', 'size-2': '50'},
+        ))
+        item = order.items.get(article_code='TJ-CUT-1')
+        size_m = item.sizes.get(size_name='M')
+        batch = CuttingBatch.objects.create(order_item=item, batch_number=1)
+        CuttingBatchItem.objects.create(batch=batch, order_item_size=size_m, quantity=10)
+
+        # M razmerini 0 qilib olib tashlashga urinish rad etilishi kerak (superadmin kirsa ham)
+        self.client.force_login(self.admin)
+        self.client.post(reverse('managers_new:article_edit', args=[order.id, item.id]), self.article_data(
+            code='TJ-CUT-1',
+            size_mode='template',
+            size_template_id=str(tpl.id),
+            size_labels='S, M, L',
+            prosjyot='',
+            **{'size-0': '50', 'size-1': '0', 'size-2': '50'},
+        ))
+        item.refresh_from_db()
+        self.assertEqual(item.size_list, ['S', 'M', 'L'])
+        self.assertTrue(item.sizes.filter(size_name='M').exists())

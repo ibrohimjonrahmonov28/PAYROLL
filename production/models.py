@@ -629,6 +629,35 @@ class Order(models.Model):
         return f"{self.order_number} ({self.client_name or 'Buyurtma'}) - {self.all_models_quantity} dona"
 
 
+class SizeTemplate(models.Model):
+    """Managerlar NEW: qayta ishlatiladigan razmer shablonlari (masalan, 5 ta razmerdan 4 tasiga son kiritish uchun)."""
+    name = models.CharField(max_length=100, unique=True, verbose_name="Shablon nomi")
+    size_labels = models.CharField(max_length=300, verbose_name="Razmerlar (vergul bilan)")
+    sort_order = models.PositiveSmallIntegerField(default=0, verbose_name="Tartib")
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Yaratgan",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Razmer shabloni"
+        verbose_name_plural = "Razmer shablonlari"
+        ordering = ['sort_order', 'id']
+
+    @property
+    def size_list(self):
+        return [s.strip() for s in self.size_labels.split(',') if s.strip()]
+
+    def __str__(self):
+        return f"{self.name} ({self.size_labels})"
+
+
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items', verbose_name="Zakaz")
     article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name='order_items', verbose_name="Model (Artikul)")
@@ -643,6 +672,14 @@ class OrderItem(models.Model):
     print_image = models.ImageField(upload_to='orders/prints/%Y/%m/', null=True, blank=True, verbose_name="Pechat rasmi")
     # Razmerlar artikulda (har artikulda har xil bo'lishi mumkin, egasi talabi 2026-11-11), tartibi shu yerda saqlanadi
     size_labels = models.CharField(max_length=300, blank=True, verbose_name="Razmerlar (vergul bilan)")
+    size_template = models.ForeignKey(
+        SizeTemplate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='order_items',
+        verbose_name="Razmer shabloni",
+    )
 
     class Meta:
         verbose_name = "Zakaz Modeli"

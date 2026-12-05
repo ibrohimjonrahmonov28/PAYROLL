@@ -17,4 +17,8 @@ urlpatterns = [
     path('orders/<int:order_id>/articles/<int:item_id>/delete/', views.article_delete, name='article_delete'),
     path('orders/<int:order_id>/excel/order-list/', views.export_order_list, name='export_order_list'),
     path('orders/<int:order_id>/excel/fabric-order/', views.export_fabric_order, name='export_fabric_order'),
+    path('size-templates/', views.size_template_list, name='size_template_list'),
+    path('size-templates/create/', views.size_template_create, name='size_template_create'),
+    path('size-templates/<int:template_id>/edit/', views.size_template_edit, name='size_template_edit'),
+    path('size-templates/<int:template_id>/delete/', views.size_template_delete, name='size_template_delete'),
 ]

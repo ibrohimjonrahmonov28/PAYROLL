@@ -1,8 +1,8 @@
 from django.contrib import admin
 from .models import (Customer, ProductModel, ProductModelOperation, Article, Operation, ArticleOperation, Order,
-                     OrderItem, Box, Ticket, OrderItemSize, CuttingBatch, CuttingBatchItem, BoxQualityInspectionLog,
-                     DefectReason, CancelledBatchLog, ControlSetting, SecondSortDispatchType, SecondSortDispatch,
-                     SecondSortDispatchItem)
+                     SizeTemplate, OrderItem, Box, Ticket, OrderItemSize, CuttingBatch, CuttingBatchItem,
+                     BoxQualityInspectionLog, DefectReason, CancelledBatchLog, ControlSetting, SecondSortDispatchType,
+                     SecondSortDispatch, SecondSortDispatchItem)
 
 
 @admin.register(Customer)
@@ -54,6 +54,13 @@ class ArticleOperationAdmin(admin.ModelAdmin):
     list_display = ['article', 'operation', 'price_per_unit', 'sequence', 'difficulty']
     list_filter = ['article', 'operation']
     ordering = ['article', 'sequence']
+
+
+@admin.register(SizeTemplate)
+class SizeTemplateAdmin(admin.ModelAdmin):
+    list_display = ['name', 'size_labels', 'sort_order', 'updated_at']
+    list_editable = ['sort_order']
+    search_fields = ['name', 'size_labels']
 
 
 class OrderItemInline(admin.TabularInline):
