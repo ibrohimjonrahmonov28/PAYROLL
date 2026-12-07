@@ -131,7 +131,7 @@ def create_a4_pdf():
                 img.paste(qr_resized, (qr_x + 12, qr_y + 12))
             
             # Label under QR
-            qr_label = "ZEBRA DS22 / TERMINAL"
+            qr_label = "TERMINAL"
             draw.text((qr_x + 22, qr_y + qr_box_size + 10), qr_label, fill=(71, 85, 105), font=font_small)
 
             # 6. Worker Information on the Left

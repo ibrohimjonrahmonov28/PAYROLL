@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Master Skanerlash Terminali (Zebra DS22) — PAYROLL SYS</title>
+    <title>Master Skanerlash Terminali — PAYROLL SYS</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -97,7 +97,7 @@
                     </h1>
                     <span
                         class="bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-black uppercase px-2 py-0.5 rounded-full">
-                        Zebra DS22 Ready
+                        Skaner tayyor
                     </span>
                     {% include 'includes/theme_toggle.html' with compact=True %}
                 </div>
@@ -116,7 +116,7 @@
             <div
                 class="flex items-center gap-2 px-3 py-1.5 bg-emerald-950/70 border border-emerald-500/40 rounded-xl text-xs font-bold text-emerald-400 shadow-inner">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-                <span>Zebra DS22 Ulangan</span>
+                <span>Skaner ulangan</span>
             </div>
 
             <!-- Active Patok Selector & Switch Button -->
@@ -206,7 +206,7 @@
         </div>
     </header>
 
-    <!-- SCANNER CAPTURE BAR (ALWAYS AUTO-FOCUSED FOR ZEBRA DS22) -->
+    <!-- SCANNER CAPTURE BAR (ALWAYS AUTO-FOCUSED FOR SCANNER) -->
     <div class="bg-slate-900/90 border-b border-slate-800 px-4 md:px-6 py-3">
         <div class="max-w-5xl mx-auto flex items-center gap-3">
             <form id="scanner-form" onsubmit="handleScannerFormSubmit(event)" class="relative flex-1">
@@ -214,8 +214,8 @@
                     <i class="fa-solid fa-qrcode text-emerald-400 text-lg"></i>
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 </div>
-                <input type="text" id="zebra-scan-input" autocomplete="off" autofocus
-                    placeholder="Zebra DS22 skaneri bilan Nishon yoki Biletni skanerlang (yoki Enter bosing)..."
+                <input type="text" id="terminal-scan-input" autocomplete="off" autofocus
+                    placeholder="Skaner bilan Nishon yoki Biletni skanerlang (yoki Enter bosing)..."
                     class="w-full pl-12 pr-28 py-3.5 bg-slate-950 border-2 border-emerald-500/60 rounded-2xl text-white text-base md:text-lg font-bold placeholder-slate-500 focus:outline-none scanner-active transition shadow-2xl">
 
                 <div class="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -273,7 +273,7 @@
                     </span>
                     <h3 class="text-lg font-black text-white mt-2">Xodimni Skanerlang</h3>
                     <p class="text-xs text-slate-400 mt-1">
-                        Tikuvchining QR nishonini Zebra DS22 bilan skanerlang yoki uning 6 xonali UID raqamini kiriting.
+                        Tikuvchining QR nishonini skaner bilan skanerlang yoki uning 6 xonali UID raqamini kiriting.
                     </p>
                 </div>
 
@@ -435,7 +435,7 @@
                         <h3 class="text-sm font-bold text-white">Joriy Partiyadagi Biletlar Ro'yxati</h3>
                     </div>
                     <span id="queue-status-hint" class="text-xs text-slate-400 italic">
-                        Zebra DS22 skaneri bilan bilet shtrix-kodlarini ketma-ket skanerlang
+                        Skaner bilan bilet shtrix-kodlarini ketma-ket skanerlang
                     </span>
                 </div>
 
@@ -463,8 +463,7 @@
                                         <i class="fa-solid fa-receipt"></i>
                                     </div>
                                     <p class="text-sm font-bold text-slate-400">Hozircha biletlar skanerlanmadi</p>
-                                    <p class="text-xs text-slate-500 mt-1">Xodimni tanlang va uning biletlarini Zebra
-                                        DS22 bilan skanerlang</p>
+                                    <p class="text-xs text-slate-500 mt-1">Xodimni tanlang va uning biletlarini skaner bilan skanerlang</p>
                                 </td>
                             </tr>
                         </tbody>
@@ -902,9 +901,9 @@
         // -------------------------------------------------------------
         // 3. HARDWARE SCANNER AUTO-FOCUS & AUTO-ENTER ROUTING
         // -------------------------------------------------------------
-        // 3. SCANNER CAPTURE & ENTER EVENT HANDLING (ZEBRA DS22 / BLUETOOTH)
+        // 3. SCANNER CAPTURE & ENTER EVENT HANDLING (USB / BLUETOOTH SKANER)
         // -------------------------------------------------------------
-        const scanInput = document.getElementById('zebra-scan-input');
+        const scanInput = document.getElementById('terminal-scan-input');
         let scanDebounceTimer = null;
         let isAutoEnterEnabled = localStorage.getItem('terminal_auto_enter') !== 'false'; // default: true
 
@@ -999,7 +998,7 @@
                 key === 'Linefeed' ||
                 key === 'Accept' ||
                 key === 'Done' ||
-                key === 'Tab' || // Ba'zi Zebra skanerlarida suffix Tab qilib sozlangan bo'lishi mumkin
+                key === 'Tab' || // Ba'zi skanerlarda suffix Tab qilib sozlangan bo'lishi mumkin
                 code === 'Enter' ||
                 code === 'NumpadEnter' ||
                 code === 'Return' ||
@@ -1064,7 +1063,7 @@
             submitScan();
         }
 
-        // 1. INPUT EVENT (Zebra Bluetooth yoki klaviatura orqali kiritish)
+        // 1. INPUT EVENT (USB/Bluetooth skaner yoki klaviatura orqali kiritish)
         scanInput.addEventListener('input', (e) => {
             // Skaner yangi qator (\r, \n) yuborgan bo'lsa darhol submit qilish
             if (
@@ -1296,7 +1295,7 @@
             } else if (currentWorker) {
                 hintEl.innerHTML = `👉 <b>${currentWorker.full_name}</b> uchun biletlarni skanerlang...`;
             } else {
-                hintEl.innerText = "Zebra DS22 skaneri bilan bilet shtrix-kodlarini ketma-ket skanerlang";
+                hintEl.innerText = "Skaner bilan bilet shtrix-kodlarini ketma-ket skanerlang";
             }
         }
 
@@ -1465,7 +1464,7 @@
                             <i class="fa-solid fa-receipt"></i>
                         </div>
                         <p class="text-sm font-bold text-slate-400">Hozircha biletlar skanerlanmadi</p>
-                        <p class="text-xs text-slate-500 mt-1">Xodimni tanlang va uning biletlarini Zebra DS22 bilan skanerlang</p>
+                        <p class="text-xs text-slate-500 mt-1">Xodimni tanlang va uning biletlarini skaner bilan skanerlang</p>
                     </td>
                 </tr>
             `;
@@ -1571,7 +1570,7 @@
 
             document.getElementById('worker-active-card').classList.add('hidden');
             document.getElementById('worker-empty-card').classList.remove('hidden');
-            document.getElementById('queue-status-hint').innerText = "Zebra DS22 skaneri bilan bilet shtrix-kodlarini ketma-ket skanerlang";
+            document.getElementById('queue-status-hint').innerText = "Skaner bilan bilet shtrix-kodlarini ketma-ket skanerlang";
 
             updateBatchSummary({ count: 0, units: 0, amount: 0, amount_formatted: '0' });
             renderEmptyTablePlaceholder();

@@ -53,7 +53,7 @@
    "accounts/superadmin_urls.py",
    "accounts/superadmin_views.py"
   ],
-  "lines": 4520,
+  "lines": 4524,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
@@ -133,7 +133,7 @@
    "restore_data.sh",
    "scratch_badges_pdf.py"
   ],
-  "lines": 3993,
+  "lines": 4003,
   "depends_on": [
    "accounts.core"
   ]
@@ -214,7 +214,7 @@
    "production/manager_urls.py",
    "production/manager_views.py"
   ],
-  "lines": 2567,
+  "lines": 2630,
   "depends_on": [
    "accounts.core",
    "production.gifts",
@@ -382,7 +382,7 @@
    "production/sewing_pipeline_summary.py",
    "production/sewing_statistics_views.py"
   ],
-  "lines": 3945,
+  "lines": 3947,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -574,7 +574,7 @@
    "templates/tayyorlov/stiker_order_boxes.html",
    "templates/terminal/index.html"
   ],
-  "lines": 60971,
+  "lines": 61055,
   "depends_on": []
  },
  "tests": {
@@ -609,7 +609,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 16776,
+  "lines": 16859,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

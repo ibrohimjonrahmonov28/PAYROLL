@@ -22,7 +22,7 @@ urlpatterns = [
     path('statistics/', views.box_pipeline_statistics_view, name='statistics_pipeline'),
     path('statistics/api/ticket/<str:code_or_id>/', views.api_ticket_scan_detail, name='api_ticket_scan_detail'),
 
-    # Master Skanerlash Terminali (Zebra DS22)
+    # Master Skanerlash Terminali
     path('terminal/', terminal_views.terminal_home_view, name='terminal_home'),
     path('terminal/api/identify-worker/', terminal_views.terminal_identify_worker_api, name='terminal_identify_worker'),
     path('terminal/api/scan-ticket/', terminal_views.terminal_scan_ticket_api, name='terminal_scan_ticket'),

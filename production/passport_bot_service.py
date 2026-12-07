@@ -447,7 +447,7 @@ def verify_pastal_for_sewing(raw_code: str) -> dict:
                 'message': (
                     f"❌ *USHBU STIKER TIZIMDA TOPILMADI:* `{clean_input}`\n\n"
                     f"⚠️ *DIQQAT:* Ushbu qog'oz stikerni tikuv patogiga chiqarmang! "
-                    f"Agar tikuvchi buni Zebra terminaliga ursa, '❌ Bilet bazada topilmadi' xatosi beradi va ish haqi yoza olmaydi.\n\n"
+                    f"Agar tikuvchi buni terminalga ursa, '❌ Bilet bazada topilmadi' xatosi beradi va ish haqi yoza olmaydi.\n\n"
                     f"📋 *Mumkin bo'lgan sabablar:*\n"
                     f"1. Kesim yoki Meto bo'limida ushbu quti bekor qilinib, qaytadan boshqa qutilarga taqsimlangan bo'lishi mumkin.\n"
                     f"2. Qog'oz stiker xato yoki eskirgan partiyadan qolib ketgan.\n\n"
@@ -879,7 +879,7 @@ def verify_pastal_for_sewing(raw_code: str) -> dict:
                     f"⚠️ *USHBU QUTIDA HALI BILETLAR GENERATSIYA QILINMAGAN!*\n\n"
                     f"📦 *Quti:* #{scanned_box.box_number} ({scanned_box.display_code})\n"
                     f"📏 *Razmer:* {scanned_box.razmer or '—'}\n"
-                    f"❗ Ushbu quti uchun stikerlar bazada yo'q! Agar tikuvga berilsa, Zebra terminalida '❌ Bilet bazada topilmadi' xatosi beradi.\n\n"
+                    f"❗ Ushbu quti uchun stikerlar bazada yo'q! Agar tikuvga berilsa, terminalda '❌ Bilet bazada topilmadi' xatosi beradi.\n\n"
                     f"🔄 Stikerchiga murojaat qilib, ushbu qutiga biletlarni to'liq generatsiya qiling va chop eting."
                 ),
                 'details': {'box_id': scanned_box.id}

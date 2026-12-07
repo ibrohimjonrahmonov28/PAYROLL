@@ -79,7 +79,7 @@ class MasterWebTerminalTest(TestCase):
         res = self.client.get(reverse('production:terminal_home'))
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "MASTER SKANERLASH TERMINALI")
-        self.assertContains(res, "Zebra DS22")
+        self.assertNotContains(res, "DS22")
 
     def test_worker_identification_api(self):
         # 1. Identify by 6-digit UID
@@ -129,7 +129,7 @@ class MasterWebTerminalTest(TestCase):
         # 2. Identify worker
         self.client.post(reverse('production:terminal_identify_worker'), {'code': self.worker.worker_id})
 
-        # 3. Scan ticket 1 (with TICKET: prefix as Zebra DS22 outputs)
+        # 3. Scan ticket 1 (with TICKET: prefix as the scanner outputs)
         res_scan1 = self.client.post(reverse('production:terminal_scan_ticket'), {'ticket_code': f"TICKET:{self.ticket1.ticket_code}"})
         self.assertEqual(res_scan1.status_code, 200)
         data1 = res_scan1.json()

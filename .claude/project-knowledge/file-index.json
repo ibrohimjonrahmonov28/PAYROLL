@@ -32,8 +32,8 @@
   },
   "CLAUDE.md": {
    "module": "ops",
-   "lines": 214,
-   "sha256_16": "db4237aa899db120"
+   "lines": 224,
+   "sha256_16": "b4b93d47ede0a5ea"
   },
   "Dockerfile": {
    "module": "ops",
@@ -175,8 +175,8 @@
   },
   "accounts/superadmin_views.py": {
    "module": "accounts.superadmin",
-   "lines": 4469,
-   "sha256_16": "d925d46ad20a0b91",
+   "lines": 4473,
+   "sha256_16": "f87eec495eb24d8b",
    "symbols": [
     "superadmin_required:28",
     "payroll_admin_required:43",
@@ -223,13 +223,13 @@
     "superadmin_defect_reason_seed_defaults:3880",
     "_build_orders_balance_data:3993",
     "superadmin_orders_balance:4265",
-    "superadmin_orders_balance_export_excel:4303"
+    "superadmin_orders_balance_export_excel:4305"
    ]
   },
   "accounts/tests.py": {
    "module": "tests",
-   "lines": 2481,
-   "sha256_16": "d9ce9af79c19e74f",
+   "lines": 2504,
+   "sha256_16": "640da682f6fae2f9",
    "symbols": [
     "SuperAdminPanelTest:13",
     "WorkerPerformanceHistoryAndBonusTest:802",
@@ -246,7 +246,8 @@
     "SuperAdminOrdersBalanceTests:2153",
     "BranchAdminUychiAccessTests:2323",
     "PricingTemplateCreateClickOrderTest:2395",
-    "BrandFaviconTest:2433"
+    "BrandFaviconTest:2433",
+    "LoginPageTest:2483"
    ]
   },
   "accounts/urls.py": {
@@ -416,7 +417,7 @@
   "generate_stickers_100x60.py": {
    "module": "ops",
    "lines": 177,
-   "sha256_16": "26af578bb7db8a8c",
+   "sha256_16": "de8194485981aad3",
    "symbols": [
     "get_fitted_font:11",
     "create_worker_sticker_image:27",
@@ -662,7 +663,7 @@
   "production/management/commands/restore_stickers_from_backup.py": {
    "module": "production.commands",
    "lines": 248,
-   "sha256_16": "ada00fa20ac2bbd9",
+   "sha256_16": "4103bf6b6112ab3a",
    "symbols": [
     "Command:9"
    ]
@@ -779,67 +780,69 @@
   },
   "production/manager_new_views.py": {
    "module": "production.managers",
-   "lines": 1190,
-   "sha256_16": "77c207e3293ebfba",
+   "lines": 1253,
+   "sha256_16": "578a746f4e712c06",
    "symbols": [
-    "_max_len:88",
-    "manager_new_required:92",
-    "_get_order:104",
-    "_can_edit:112",
-    "_lock_message:116",
-    "_status_choices:122",
-    "_active_managers:131",
-    "_log:135",
-    "_log_parts:139",
-    "_fmt_num:154",
-    "_split_sizes:158",
-    "_parse_sizes:162",
-    "_size_key:170",
-    "_size_problems:174",
-    "_gtin_valid:193",
-    "_parse_int:202",
-    "_parse_decimal:218",
-    "_parse_date:248",
-    "_check_len:261",
-    "_delete_files:268",
-    "_delete_files_on_commit:276",
-    "_replace_image:282",
-    "_clear_image:290",
-    "_delete_item_files:296",
-    "_stash_image:303",
-    "_stash_entry:312",
-    "_stash_url:316",
-    "_load_stash:321",
-    "_drop_stash:332",
-    "_purge_stash:340",
-    "_full_article_code:358",
-    "_article_code_max:362",
-    "_has_production:367",
-    "_recount_total:374",
-    "order_list:380",
-    "order_form:415",
-    "order_detail:482",
-    "order_status:537",
-    "order_reassign:561",
-    "order_delete:580",
-    "_fabric_rows_from_post:598",
-    "_plain:610",
-    "_fabric_rows_from_item:619",
-    "_fabric_snapshot:631",
-    "_item_snapshot:635",
-    "_describe_changes:649",
-    "_validate_size_template:693",
-    "_can_manage_template:718",
-    "size_template_list:724",
-    "size_template_create:735",
-    "size_template_edit:783",
-    "size_template_delete:807",
-    "article_form:820",
-    "article_delete:1149",
-    "_xlsx_response:1170",
-    "_safe_name:1176",
-    "export_order_list:1181",
-    "export_fabric_order:1187"
+    "_max_len:90",
+    "manager_new_required:94",
+    "_get_order:106",
+    "_can_edit:114",
+    "_lock_message:118",
+    "_manager_allowed_targets:126",
+    "_manager_status_actions:173",
+    "_status_choices:180",
+    "_active_managers:187",
+    "_log:191",
+    "_log_parts:195",
+    "_fmt_num:210",
+    "_split_sizes:214",
+    "_parse_sizes:218",
+    "_size_key:226",
+    "_size_problems:230",
+    "_gtin_valid:249",
+    "_parse_int:258",
+    "_parse_decimal:274",
+    "_parse_date:304",
+    "_check_len:317",
+    "_delete_files:324",
+    "_delete_files_on_commit:332",
+    "_replace_image:338",
+    "_clear_image:346",
+    "_delete_item_files:352",
+    "_stash_image:359",
+    "_stash_entry:368",
+    "_stash_url:372",
+    "_load_stash:377",
+    "_drop_stash:388",
+    "_purge_stash:396",
+    "_full_article_code:414",
+    "_article_code_max:418",
+    "_has_production:423",
+    "_recount_total:430",
+    "order_list:436",
+    "order_form:471",
+    "order_detail:538",
+    "order_status:595",
+    "order_reassign:624",
+    "order_delete:643",
+    "_fabric_rows_from_post:661",
+    "_plain:673",
+    "_fabric_rows_from_item:682",
+    "_fabric_snapshot:694",
+    "_item_snapshot:698",
+    "_describe_changes:712",
+    "_validate_size_template:756",
+    "_can_manage_template:781",
+    "size_template_list:787",
+    "size_template_create:798",
+    "size_template_edit:846",
+    "size_template_delete:870",
+    "article_form:883",
+    "article_delete:1212",
+    "_xlsx_response:1233",
+    "_safe_name:1239",
+    "export_order_list:1244",
+    "export_fabric_order:1250"
    ]
   },
   "production/manager_urls.py": {
@@ -865,7 +868,7 @@
   "production/master_views.py": {
    "module": "production.master",
    "lines": 1558,
-   "sha256_16": "c22b0f1a920901db",
+   "sha256_16": "d5744eced7b94fd6",
    "symbols": [
     "_normalize_scanner_code:22",
     "_get_batch_boxes_q:36",
@@ -980,7 +983,7 @@
   "production/meto_flow_views.py": {
    "module": "production.meto",
    "lines": 1660,
-   "sha256_16": "b226f0c402bbb5d9",
+   "sha256_16": "7f7edecbf35bd4d0",
    "symbols": [
     "_can_view_section:125",
     "_allowed_sections:132",
@@ -1204,7 +1207,7 @@
   "production/norma_views.py": {
    "module": "production.norma",
    "lines": 1153,
-   "sha256_16": "992f4ba081642181",
+   "sha256_16": "ec6b9c4a75b4af6d",
    "symbols": [
     "norma_access_required:24",
     "norma_dashboard:44",
@@ -1282,7 +1285,7 @@
   "production/packing_views.py": {
    "module": "production.platform",
    "lines": 1000,
-   "sha256_16": "087cd424f2958c10",
+   "sha256_16": "911335e5b7e733fe",
    "symbols": [
     "_role_required:54",
     "_hub_url:71",
@@ -1344,7 +1347,7 @@
   "production/passport_bot_service.py": {
    "module": "production.passport",
    "lines": 1440,
-   "sha256_16": "2f9a932baad785d5",
+   "sha256_16": "55f9e812a16ddbbd",
    "symbols": [
     "decode_qr_from_image_bytes:34",
     "resolve_code_to_entity:102",
@@ -1455,8 +1458,8 @@
   },
   "production/sewing_statistics_views.py": {
    "module": "production.sewing_statistics",
-   "lines": 3710,
-   "sha256_16": "bdbe2911848d9e79",
+   "lines": 3712,
+   "sha256_16": "fffddb1dbef93a49",
    "symbols": [
     "manager_or_superadmin_required:28",
     "get_dazmol_operation_ids_for_article:46",
@@ -1469,17 +1472,17 @@
     "sewing_statistics_daily_view:667",
     "api_sewing_statistics_daily_operations:1562",
     "sewing_statistics_orders_view:1639",
-    "sewing_statistics_order_models_view:1817",
-    "sewing_statistics_model_detail_view:2160",
-    "api_sewing_statistics_size_boxes:2524",
-    "sewing_statistics_repairs_view:2795",
-    "api_send_telegram_daily_report_view:2960",
-    "_parse_nazoratchi_tag:3018",
-    "sewing_statistics_otk_view:3041",
-    "sewing_statistics_daily_report_view:3527",
-    "api_send_branch_daily_report:3599",
-    "sewing_statistics_daily_report_image_preview:3642",
-    "export_monthly_daily_report_excel:3680"
+    "sewing_statistics_order_models_view:1819",
+    "sewing_statistics_model_detail_view:2162",
+    "api_sewing_statistics_size_boxes:2526",
+    "sewing_statistics_repairs_view:2797",
+    "api_send_telegram_daily_report_view:2962",
+    "_parse_nazoratchi_tag:3020",
+    "sewing_statistics_otk_view:3043",
+    "sewing_statistics_daily_report_view:3529",
+    "api_send_branch_daily_report:3601",
+    "sewing_statistics_daily_report_image_preview:3644",
+    "export_monthly_daily_report_excel:3682"
    ]
   },
   "production/shifts.py": {
@@ -1592,7 +1595,7 @@
   "production/terminal_views.py": {
    "module": "production.terminal",
    "lines": 1031,
-   "sha256_16": "c72ebf1030879e83",
+   "sha256_16": "790a350ba6b69b84",
    "symbols": [
     "fix_cyrillic_layout:17",
     "_get_request_param:22",
@@ -1641,8 +1644,8 @@
   },
   "production/test_managers_new.py": {
    "module": "tests",
-   "lines": 669,
-   "sha256_16": "0f749d5e36476544",
+   "lines": 729,
+   "sha256_16": "9fb605a6691dd8b5",
    "symbols": [
     "image_upload:23",
     "ManagersNewTest:30"
@@ -1816,7 +1819,7 @@
   "production/test_terminal.py": {
    "module": "tests",
    "lines": 458,
-   "sha256_16": "d413aefb7c5003e8",
+   "sha256_16": "02e86418d534faf2",
    "symbols": [
     "MasterWebTerminalTest:10"
    ]
@@ -1863,12 +1866,12 @@
   "production/urls.py": {
    "module": "production.orders",
    "lines": 79,
-   "sha256_16": "d7652489abc495c5"
+   "sha256_16": "7549f583fb34264f"
   },
   "production/views.py": {
    "module": "production.orders",
    "lines": 1285,
-   "sha256_16": "3218995b09050919",
+   "sha256_16": "223729fc26a05d59",
    "symbols": [
     "dashboard_view:16",
     "order_list_view:68",
@@ -1897,7 +1900,7 @@
   "scratch_badges_pdf.py": {
    "module": "ops",
    "lines": 182,
-   "sha256_16": "728297f44230effa",
+   "sha256_16": "90a96ce263f2db37",
    "symbols": [
     "create_a4_pdf:9"
    ]
@@ -1981,8 +1984,8 @@
   },
   "templates/accounts/login.html": {
    "module": "templates",
-   "lines": 130,
-   "sha256_16": "14d712aea741897f"
+   "lines": 207,
+   "sha256_16": "0af48b5f2cad7fb2"
   },
   "templates/accounts/worker_badges_print.html": {
    "module": "templates",
@@ -1996,8 +1999,8 @@
   },
   "templates/base.html": {
    "module": "templates",
-   "lines": 287,
-   "sha256_16": "72ec779da61440d3"
+   "lines": 286,
+   "sha256_16": "b6e528afb77ed361"
   },
   "templates/control_v2/control_home.html": {
    "module": "templates",
@@ -2086,8 +2089,8 @@
   },
   "templates/managers_new/order_detail.html": {
    "module": "templates",
-   "lines": 243,
-   "sha256_16": "b959f7be281c9e73"
+   "lines": 253,
+   "sha256_16": "9c0d923b5bd14a52"
   },
   "templates/managers_new/order_form.html": {
    "module": "templates",
@@ -2106,8 +2109,8 @@
   },
   "templates/managers_new/partials/status_badge.html": {
    "module": "templates",
-   "lines": 9,
-   "sha256_16": "b1ef6ed8c2878619"
+   "lines": 10,
+   "sha256_16": "57bdd4b8d7e36832"
   },
   "templates/managers_new/size_templates.html": {
    "module": "templates",
@@ -2277,7 +2280,7 @@
   "templates/meto_hub/meto_tasnif_kiosk.html": {
    "module": "templates",
    "lines": 731,
-   "sha256_16": "b72e6eb7bb80b79f"
+   "sha256_16": "3f8ad36eaca1e448"
   },
   "templates/meto_hub/shipment_print.html": {
    "module": "templates",
@@ -2437,7 +2440,7 @@
   "templates/production/master_tablet.html": {
    "module": "templates",
    "lines": 2252,
-   "sha256_16": "224595f9e4d89a9d"
+   "sha256_16": "0c28b102a1205cc8"
   },
   "templates/production/order_detail.html": {
    "module": "templates",
@@ -2457,7 +2460,7 @@
   "templates/production/partials/size_boxes_pipeline.html": {
    "module": "templates",
    "lines": 438,
-   "sha256_16": "9499e3e194810b8f"
+   "sha256_16": "c8500f2ef4f0f7e3"
   },
   "templates/production/passport_checker.html": {
    "module": "templates",
@@ -2507,7 +2510,7 @@
   "templates/production/statistics_pipeline.html": {
    "module": "templates",
    "lines": 790,
-   "sha256_16": "50f8ab42e1b5910d"
+   "sha256_16": "1b35e9fca1a5c2c0"
   },
   "templates/screens/monitor.html": {
    "module": "templates",
@@ -2561,8 +2564,8 @@
   },
   "templates/superadmin/base_superadmin.html": {
    "module": "templates",
-   "lines": 392,
-   "sha256_16": "29f1d3615f4a4500"
+   "lines": 390,
+   "sha256_16": "9816eeae650a6376"
   },
   "templates/superadmin/dashboard.html": {
    "module": "templates",
@@ -2641,8 +2644,8 @@
   },
   "templates/terminal/index.html": {
    "module": "templates",
-   "lines": 2271,
-   "sha256_16": "ab509c16ef3135b9"
+   "lines": 2270,
+   "sha256_16": "203906c0cde37121"
   }
  }
 }

@@ -78,7 +78,7 @@ def create_worker_sticker_image(worker: Worker, font_bold_path: str, font_reg_pa
         img.paste(qr_res, (qr_x + qr_inner_pad, qr_y + qr_inner_pad))
 
     # QR ostidagi yozuv
-    qr_sub_text = "ZEBRA / TERMINAL QR"
+    qr_sub_text = "TERMINAL QR"
     draw.text((qr_x + 105, qr_y + qr_box_size + 8), qr_sub_text, fill=(100, 116, 139), font=font_small)
 
     # 4. Xodim ma'lumotlari (Chap ustun)

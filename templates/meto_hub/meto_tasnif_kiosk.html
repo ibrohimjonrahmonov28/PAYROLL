@@ -285,7 +285,7 @@
                 }
             });
 
-            // Avto-Enter (Zebra/Bluetooth skaner Enter yubormasa ham, to'liq 6 xonali UID yozilganda ham)
+            // Avto-Enter (USB/Bluetooth skaner Enter yubormasa ham, to'liq 6 xonali UID yozilganda ham)
             attachAutoEnter(input, (v) => /^(USER|WORKER|MASTER)\s*[:+\-]\s*\S{3,}$/i.test(v) || /^\d{6}$/.test(v));
 
             // Fokusni doim skaner maydonida saqlash

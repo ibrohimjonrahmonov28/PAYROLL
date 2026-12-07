@@ -21,7 +21,7 @@ from production.daily_dazmol import is_main_dazmol_operation
 
 def _normalize_scanner_code(raw_code: str) -> str:
     """
-    Zebra skaneridan kelgan matnni normallashtirish:
+    Skanerdan kelgan matnni normallashtirish:
     - '+' belgilarini ':' yoki '-' ga to'g'irlash
     """
     text = (raw_code or '').strip()

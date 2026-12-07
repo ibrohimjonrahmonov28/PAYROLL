@@ -79,7 +79,7 @@ def extract_ticket_code(text: str) -> str:
 
 def terminal_home_view(request):
     """
-    Zebra DS22 Skaner uskunasi uchun ixtisoslashgan Master Skanerlash Terminali sahifasi.
+    Skaner uskunasi uchun ixtisoslashgan Master Skanerlash Terminali sahifasi.
     """
     today = timezone.localdate()
     tz = timezone.get_current_timezone()
@@ -283,7 +283,7 @@ def find_ticket_fast(raw_code: str) -> int | None:
     Tezkor (<2ms) indeksli bilet qidirish.
     Barcha mumkin bo'lgan skanerlash formatlarini eng ehtimolli va tez tartibda qidiradi.
     HECH QANDAY og'ir JOIN qilmaydi, faqat ticket.id (int) qaytaradi.
-    1. Aniq ticket_code (Zebra DS22 QR kodi)
+    1. Aniq ticket_code (skaner o'qigan QR kodi)
     2. 8 xonali unikal stiker_code (#LTFVLFJP, LTFVLFJP, ST-LTFVLFJP)
     3. Raqamli Ticket ID (1042, #1042, ST-1042)
     4. Quti kodi va bilet xeshi (BN624PAP-3B6412)
@@ -304,7 +304,7 @@ def find_ticket_fast(raw_code: str) -> int | None:
 
     clean_upper = clean_code.upper()
 
-    # 1. Aniq ticket_code bo'yicha (Zebra DS22 QR kodi) - B-Tree Index Scan: ~0.1ms
+    # 1. Aniq ticket_code bo'yicha (skaner o'qigan QR kodi) - B-Tree Index Scan: ~0.1ms
     ticket_id = Ticket.objects.filter(ticket_code=clean_code).values_list('id', flat=True).first()
     if not ticket_id and clean_upper != clean_code:
         ticket_id = Ticket.objects.filter(ticket_code=clean_upper).values_list('id', flat=True).first()
@@ -394,7 +394,7 @@ def find_ticket_fast(raw_code: str) -> int | None:
 @require_POST
 def terminal_scan_ticket_api(request):
     """
-    Bilet shtrix-kodini (Zebra DS22 skaneri orqali) qabul qilish,
+    Bilet shtrix-kodini (skaner orqali) qabul qilish,
     dublikatdan himoya qilish va sessiyaga qo'shish.
     """
     raw_code = _get_request_param(request, 'ticket_code', 'code', 'scan_value')

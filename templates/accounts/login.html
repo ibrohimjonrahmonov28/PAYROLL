@@ -1,130 +1,206 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="uz">
-
+{% comment %}
+Login sahifasi — "Paxtadan tayyor mahsulotgacha" (3D, owner tanlagan 6-variant, 2026-12-07).
+- Ochiq sahifa: ichki ma'lumot yozilmaydi (skaner modeli, rol nomlari, login namunasi, kod formatlari yo'q).
+- 3D sahna: production/static/login/login_scene.js, three.js o'zimizda (static/vendor/three) — begona CDN'ga so'rov yo'q.
+  Sahna faqat bezak: yuklanmasa ham forma to'liq ishlaydi. Kuchsiz qurilmada yengil rejim, ?lite=1 bilan majburan.
+- Ranglar o'z CSS o'zgaruvchilarida (html.theme-light = Kun), Tailwind palitrasi rang uchun ishlatilmaydi.
+{% endcomment %}
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tizimga Kirish | Dona-bay Payroll</title>
+    <meta name="robots" content="noindex, nofollow">
+    <title>Tizimga kirish · Terry Jar</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    {% include 'includes/theme_head.html' with keep_font=True %}
     <style>
-        body {
-            font-family: 'Times New Roman', Times, serif;
+        :root {
+            --bg: #070a24; --bg2: #10154a;
+            --ink: #eef0ff; --muted: rgba(199, 210, 254, .62); --faint: rgba(199, 210, 254, .38);
+            --card: rgba(16, 21, 60, .82); --card-border: rgba(129, 140, 248, .18);
+            --field: rgba(7, 10, 36, .7); --field-border: rgba(129, 140, 248, .22); --field-focus: #818cf8;
+            --btn: #4f46e5; --btn-hover: #6366f1; --btn-ink: #ffffff;
+            --shadow: 0 30px 80px -30px rgba(0, 0, 0, .7);
+            --err-bg: rgba(244, 63, 94, .14); --err-ink: #fecdd3; --err-border: rgba(244, 63, 94, .4);
+            --ok-bg: rgba(16, 185, 129, .14); --ok-ink: #a7f3d0; --ok-border: rgba(16, 185, 129, .4);
+            --warn: #fbbf24;
         }
-
-        .digital-font {
-            font-family: 'Times New Roman', Times, serif;
+        html.theme-light {
+            --bg: #eef1fb; --bg2: #dfe5fb;
+            --ink: #040361; --muted: rgba(4, 3, 97, .55); --faint: rgba(4, 3, 97, .38);
+            --card: rgba(255, 255, 255, .92); --card-border: #ffffff;
+            --field: #f3f5fc; --field-border: transparent; --field-focus: #040361;
+            --btn: #040361; --btn-hover: #13128a; --btn-ink: #ffffff;
+            --shadow: 0 30px 70px -25px rgba(4, 3, 97, .35);
+            --err-bg: #fff1f2; --err-ink: #9f1239; --err-border: #fecdd3;
+            --ok-bg: #ecfdf5; --ok-ink: #065f46; --ok-border: #a7f3d0;
+            --warn: #b45309;
+        }
+        html, body { height: 100%; }
+        body.login-page {
+            margin: 0; color: var(--ink);
+            background: radial-gradient(ellipse at 30% 40%, var(--bg2), var(--bg) 65%);
+            font-family: Inter, "Segoe UI", Roboto, system-ui, -apple-system, Arial, sans-serif;
+            overflow-x: hidden;
+        }
+        #login-scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .8s ease; }
+        #login-scene.ready { opacity: 1; }
+        .lg-card {
+            background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow);
+            backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+        }
+        .lg-field {
+            display: flex; align-items: center; gap: .75rem; padding: 0 1rem; border-radius: 1rem;
+            background: var(--field); border: 2px solid var(--field-border); transition: border-color .15s, background .15s;
+        }
+        .lg-field:focus-within { border-color: var(--field-focus); }
+        .lg-field input {
+            flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--ink);
+            padding: .9rem 0; font-size: .95rem;
+        }
+        .lg-field input::placeholder { color: var(--faint); }
+        .lg-field > i, .lg-eye { color: var(--faint); }
+        .lg-eye { background: none; border: 0; cursor: pointer; padding: .25rem; }
+        .lg-eye:hover { color: var(--ink); }
+        .lg-btn {
+            width: 100%; padding: .95rem 1rem; border-radius: 1rem; border: 0; cursor: pointer;
+            background: var(--btn); color: var(--btn-ink); font-weight: 800; font-size: .95rem;
+            display: flex; align-items: center; justify-content: center; gap: .6rem; transition: background .15s, transform .1s;
+        }
+        .lg-btn:hover { background: var(--btn-hover); }
+        .lg-btn:active { transform: scale(.98); }
+        .lg-btn[disabled] { opacity: .75; cursor: progress; }
+        .lg-muted { color: var(--muted); }
+        .lg-faint { color: var(--faint); }
+        .lg-msg { border-radius: .9rem; padding: .8rem 1rem; font-size: .85rem; font-weight: 600; display: flex; gap: .6rem; align-items: center; border: 1px solid; }
+        .lg-msg.error { background: var(--err-bg); color: var(--err-ink); border-color: var(--err-border); }
+        .lg-msg.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-border); }
+        .lg-caps { color: var(--warn); font-size: .78rem; font-weight: 700; }
+        .lg-hero { color: var(--ink); }
+        .lg-spin { width: 1rem; height: 1rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: lgspin .7s linear infinite; }
+        @keyframes lgspin { to { transform: rotate(360deg); } }
+        @media (max-width: 1023px) {
+            #login-scene { height: 40vh; bottom: auto; }
+            .lg-main { padding-top: 34vh !important; }
         }
     </style>
-    {% include 'includes/theme_head.html' %}
 </head>
 
-<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4 relative">
-    <div class="absolute top-4 right-4">
+<body class="login-page min-h-screen">
+    <canvas id="login-scene" aria-hidden="true"></canvas>
+
+    <header class="fixed top-5 left-5 lg:top-7 lg:left-8 z-20 flex items-center gap-3">
+        <img src="{% static 'brand/terryjar-icon.svg' %}" class="w-11 h-11 rounded-xl shadow-md" alt="Terry Jar">
+        <div>
+            <div class="font-black tracking-[.25em] lg-hero">TERRY JAR</div>
+            <div class="text-[11px] font-semibold tracking-widest lg-faint">TEXTILE</div>
+        </div>
+    </header>
+    <div class="fixed top-5 right-5 lg:top-7 lg:right-8 z-20">
         {% include 'includes/theme_toggle.html' %}
     </div>
 
-    <div class="w-full max-w-md">
-        <!-- Brand Header -->
-        <div class="text-center mb-8">
-            <div
-                class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-950 text-3xl font-black shadow-xl shadow-amber-500/20 mb-4">
-                <i class="fa-solid fa-shirt"></i>
-            </div>
-            <h1 class="text-2xl md:text-3xl font-black text-white tracking-wide">TERRY JAR</h1>
-            <p class="text-sm text-slate-400 mt-1">Terry Jar Dona-bay Ish Haqi & Master Terminali</p>
-        </div>
+    <div class="fixed left-8 bottom-10 z-10 max-w-md pointer-events-none hidden lg:block">
+        <h2 class="text-5xl font-black leading-[1.05] lg-hero">Paxtadan<br>tayyor mahsulotgacha.</h2>
+        <p class="mt-3 lg-muted">Har bir bosqich, har bir dona va har bir ish haqi — bitta tizimda.</p>
+    </div>
 
-        <!-- Login Card -->
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl relative overflow-hidden">
-            <div
-                class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-500 via-emerald-500 to-cyan-500">
-            </div>
+    <main class="lg-main relative z-10 min-h-screen flex items-start lg:items-center justify-center lg:justify-end p-5 lg:pr-[7vw]">
+        <div class="lg-card w-full max-w-sm rounded-3xl p-7 sm:p-8">
+            <h1 class="text-2xl font-black">Tizimga kirish</h1>
+            <p class="text-sm mt-1 mb-6 lg-muted">Login va parolingizni kiriting</p>
 
-            <h2 class="text-lg font-bold text-white mb-2 flex items-center gap-2">
-                <i class="fa-solid fa-lock text-amber-400"></i>
-                <span>Tizimga Kirish</span>
-            </h2>
-            <p class="text-xs text-slate-400 mb-6">
-                Master, Admin yoki Rahbariyat hisobingiz orqali kiring.
-            </p>
-
-            <!-- Alerts -->
             {% if messages %}
-            <div class="space-y-2 mb-6">
+            <div class="space-y-2 mb-5" role="alert">
                 {% for message in messages %}
-                <div
-                    class="p-3.5 rounded-xl text-xs font-semibold flex items-center gap-3 {% if message.tags == 'error' %}bg-rose-500/20 text-rose-300 border border-rose-500/40{% else %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/40{% endif %}">
-                    <i
-                        class="fa-solid {% if message.tags == 'error' %}fa-triangle-exclamation{% else %}fa-circle-check{% endif %} text-base flex-shrink-0"></i>
+                <div class="lg-msg {% if message.tags == 'error' %}error{% else %}ok{% endif %}">
+                    <i class="fa-solid {% if message.tags == 'error' %}fa-triangle-exclamation{% else %}fa-circle-check{% endif %}"></i>
                     <span>{{ message }}</span>
                 </div>
                 {% endfor %}
             </div>
             {% endif %}
 
-            <form method="POST" action="" class="space-y-4">
+            <form method="POST" action="" class="space-y-4" id="login-form">
                 {% csrf_token %}
                 <input type="hidden" name="next" value="{{ next_url }}">
 
-                <!-- Username -->
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5"
-                        for="username">
-                        Foydalanuvchi Logini (Login / UID)
-                    </label>
-                    <div class="relative">
-                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
-                            <i class="fa-solid fa-user"></i>
-                        </span>
-                        <input type="text" name="username" id="username" required autofocus autocapitalize="none"
-                            autocorrect="off" spellcheck="false"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition"
-                            placeholder="Masalan: master_1 yoki 468626">
+                <label class="block">
+                    <span class="sr-only">Login yoki UID</span>
+                    <div class="lg-field">
+                        <i class="fa-regular fa-user"></i>
+                        <input type="text" name="username" id="username" required autofocus autocomplete="username"
+                            autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Login yoki UID"
+                            value="{{ request.POST.username|default:'' }}">
                     </div>
-                </div>
+                </label>
 
-                <!-- Password -->
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5"
-                        for="password">
-                        Maxfiy Parol
-                    </label>
-                    <div class="relative">
-                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
-                            <i class="fa-solid fa-key"></i>
-                        </span>
-                        <input type="password" name="password" id="password" required
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition"
-                            placeholder="••••••••">
+                <label class="block">
+                    <span class="sr-only">Parol</span>
+                    <div class="lg-field">
+                        <i class="fa-solid fa-lock"></i>
+                        <input type="password" name="password" id="password" required autocomplete="current-password" placeholder="Parol">
+                        <button type="button" class="lg-eye" id="toggle-password" aria-label="Parolni ko'rsatish" title="Parolni ko'rsatish">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
                     </div>
-                </div>
+                    <div class="lg-caps mt-1.5 hidden" id="caps-warning"><i class="fa-solid fa-triangle-exclamation"></i> Caps Lock yoqilgan</div>
+                </label>
 
-                <!-- Role Info Notice -->
-                <div
-                    class="p-3 bg-slate-950/60 border border-slate-800 rounded-xl text-[11px] text-slate-400 flex items-start gap-2.5">
-                    <i class="fa-solid fa-circle-info text-amber-400 text-sm mt-0.5 flex-shrink-0"></i>
-                    <span>
-                        <b>Eslatma:</b> Master hisobi bilan kirilganda tizim avtomatik ravishda <b>Master Skanerlash
-                            Terminali</b>ga yo'naltiriladi.
-                    </span>
-                </div>
-
-                <!-- Submit Button -->
-                <button type="submit"
-                    class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm tracking-wide shadow-lg shadow-amber-500/20 transition active:scale-[0.98] flex items-center justify-center gap-2">
-                    <span>Tizimga Kirish</span>
-                    <i class="fa-solid fa-arrow-right"></i>
+                <button type="submit" class="lg-btn" id="login-submit">
+                    <span>Kirish</span> <i class="fa-solid fa-arrow-right-long"></i>
                 </button>
             </form>
+
+            <p class="text-center text-[11px] mt-8 lg-faint">Terry Jar · Ish haqi va ishlab chiqarish tizimi &copy; 2026</p>
         </div>
+    </main>
 
-        <!-- Footer -->
-        <p class="text-center text-xs text-slate-600 mt-6">
-            Dona-bay Payroll & Zebra DS22 Skaner Terminali &copy; 2026
-        </p>
-    </div>
+    <script>
+        (function () {
+            var pw = document.getElementById('password');
+            var eye = document.getElementById('toggle-password');
+            eye.addEventListener('click', function () {
+                var show = pw.type === 'password';
+                pw.type = show ? 'text' : 'password';
+                eye.innerHTML = show ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
+                eye.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
+                pw.focus();
+            });
+            var caps = document.getElementById('caps-warning');
+            function checkCaps(e) { if (e.getModifierState) caps.classList.toggle('hidden', !e.getModifierState('CapsLock')); }
+            pw.addEventListener('keydown', checkCaps);
+            pw.addEventListener('keyup', checkCaps);
+            pw.addEventListener('blur', function () { caps.classList.add('hidden'); });
 
+            // Xato bo'lsa login saqlanadi, kursor parolga o'tadi
+            var user = document.getElementById('username');
+            if (user.value) pw.focus();
+
+            // Ikki marta bosilmasin
+            var form = document.getElementById('login-form'), btn = document.getElementById('login-submit');
+            form.addEventListener('submit', function () {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="lg-spin"></span><span>Kirilmoqda...</span>';
+            });
+            window.addEventListener('pageshow', function () {
+                btn.disabled = false;
+                btn.innerHTML = '<span>Kirish</span> <i class="fa-solid fa-arrow-right-long"></i>';
+            });
+        })();
+    </script>
+    <script type="module">
+        // 3D sahna — forma ishlashiga ta'sir qilmaydi; xato bo'lsa jim o'tkaziladi.
+        const canvas = document.getElementById('login-scene');
+        const params = new URLSearchParams(location.search);
+        const lite = params.has('lite') || (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2);
+        const boot = () => import("{% static 'login/login_scene.js' %}")
+            .then(m => { if (m.initLoginScene(canvas, { lite })) canvas.classList.add('ready'); })
+            .catch(() => { });
+        if ('requestIdleCallback' in window) requestIdleCallback(boot, { timeout: 800 }); else setTimeout(boot, 200);
+    </script>
 </body>
 
 </html>

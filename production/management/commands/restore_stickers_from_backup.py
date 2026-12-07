@@ -243,5 +243,5 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"   Jami {updated_count} ta biletning asl ticket_code va stiker_code lari tiklandi."))
         self.stdout.write(
             f"   Endi tikuvchilar qo'lidagi barcha chop etilgan qog'oz stikerlar "
-            f"Zebra skanerida darhol taniydi va hisob-kitob eng oxirgi narx bo'yicha amalga oshiriladi!\n"
+            f"skanerda darhol taniydi va hisob-kitob eng oxirgi narx bo'yicha amalga oshiriladi!\n"
         )

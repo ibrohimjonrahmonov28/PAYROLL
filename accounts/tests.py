@@ -2478,3 +2478,26 @@ class BrandFaviconTest(TestCase):
 
 
 
+
+
+class LoginPageTest(TestCase):
+    """Login sahifasi ochiq: ichki ma'lumot ko'rsatmaydi, forma va 3D sahna ulangan (2026-12-07)."""
+
+    def test_login_page_renders_without_internal_details(self):
+        res = self.client.get('/login/')
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+        self.assertIn('csrfmiddlewaretoken', html)
+        self.assertIn('name="username"', html)
+        self.assertIn('name="password"', html)
+        self.assertIn('login/login_scene.js', html)
+        for secret in ('Zebra', 'DS22', 'master_1', 'Master Skanerlash'):
+            self.assertNotIn(secret, html)
+        # 3D kutubxona o'zimizdan beriladi, begona CDN'dan emas
+        self.assertNotIn('cdn.jsdelivr.net/npm/three', html)
+
+    def test_wrong_password_shows_error_and_keeps_username(self):
+        User.objects.create_user(username='kirish_test', password='togri-parol', role=User.Role.ADMIN)
+        res = self.client.post('/login/', {'username': 'kirish_test', 'password': 'xato'})
+        self.assertContains(res, "Login yoki parol noto")
+        self.assertContains(res, 'value="kirish_test"')

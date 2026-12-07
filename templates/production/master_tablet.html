@@ -107,7 +107,7 @@
             <div>
                 <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">MASTER BEYDJIGINI SKANERLANG</h1>
                 <p class="text-sm text-slate-400 mt-2">
-                    Planshetga ulangan Zebra skaner orqali beydjigingizni skanerlang.
+                    Planshetga ulangan skaner orqali beydjigingizni skanerlang.
                     <br><span class="text-indigo-400 font-bold">Bino va patoklar avtomatik aniqlanadi.</span>
                 </p>
             </div>
@@ -797,7 +797,7 @@
             );
         }
 
-        // Always keep focus on the standby scanner input & support global Zebra scans
+        // Always keep focus on the standby scanner input & support global scanner input
         function initScannerInputFocus() {
             const input = document.getElementById('standby-scanner-input');
             if (input) {
@@ -831,7 +831,7 @@
                         identifyMasterFromBadge(val);
                         return;
                     }
-                    // Zebra scanner auto-submit if scanner has no Enter suffix configured
+                    // Scanner auto-submit if scanner has no Enter suffix configured
                     if (val.length >= 6 && /^(USER|WORKER|MASTER|ГЫУК|ЦЩКЛУК)[:;^Ж+]/i.test(val)) {
                         standbyDebounceTimer = setTimeout(() => {
                             const curr = input.value.trim();
@@ -844,7 +844,7 @@
                 });
             }
 
-            // Global keyboard listener for Zebra scanner:
+            // Global keyboard listener for the scanner:
             // 1) In standby mode if input lost focus, routes keystrokes to standby input
             // 2) In active Master mode, allows scanning another Master's badge OR scanning a Pastal Passport QR (PASTAL:12)
             document.addEventListener('keydown', (e) => {
@@ -912,7 +912,7 @@
             });
         }
 
-        // Handle Zebra scan while Master Screen is already open
+        // Handle a scan while Master Screen is already open
         async function handleActiveScreenScan(rawCode) {
             const clean = (rawCode || '').trim();
             if (!clean) return;
