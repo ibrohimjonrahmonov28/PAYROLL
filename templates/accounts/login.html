@@ -123,7 +123,7 @@
 </header>
 
 <div class="hero" id="hero">
-  <div class="hero__title">Ipdan — yuk mashinasigacha.</div>
+  <div class="hero__title">Every piece. Every person. One system.</div>
   <div class="hero__sub">Har bir bosqich, har bir dona va har bir ish haqi — bitta tizimda.</div>
 </div>
 
@@ -373,7 +373,7 @@
       </g>
       <rect x="${x0 + 12}" y="${R2 - 10}" width="${x1 - x0 - 24}" height="17" rx="4" fill="${C.screen}"/>
       <text id="rackN" x="${(x0 + x1) / 2}" y="${R2 - 1.5}" text-anchor="middle" dominant-baseline="central" font-size="9.5" font-weight="700"
-        letter-spacing="1" fill="#9AF0CF" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">RULON 0128</text>`;
+        letter-spacing="1" fill="#9AF0CF" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">ROLLS 0128</text>`;
   }
 
   // 06 · Kesim — kater apparati
@@ -593,10 +593,10 @@
 
   /* ---------------- Yorliqlar ---------------- */
   const LABELS = [
-    ['Ip', 80, 34], ["To'quv", 200, 34], ["Bo'yash", 460, 34], ['Nazorat', 610, 34],
-    ['Sklad', 814, 200], ['Kesim', 620, 200], ['Qutilash', 390, 200],
-    ['Tikuv patoki', 283, R3 - 90], ['Taxlash', 500, R3 - 90], ['Qadoqlash', 633, R3 - 90],
-    ["Jo'natish", 900, R3 + 34]
+    ['Yarn', 80, 34], ['Weaving', 200, 34], ['Dyeing', 460, 34], ['Inspection', 610, 34],
+    ['Warehouse', 814, 200], ['Cutting', 620, 200], ['Crating', 390, 200],
+    ['Sewing line', 283, R3 - 90], ['Folding', 500, R3 - 90], ['Boxing', 633, R3 - 90],
+    ['Shipping', 900, R3 + 34]
   ];
   function buildLabels(fs) {
     el.labels.textContent = '';
@@ -655,7 +655,7 @@
   }
   function spawnPop() {
     const g = mk('text', { 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 800, fill: C.goldD });
-    g.textContent = '+ish haqi'; el.fx.appendChild(g); pops.push({ g, t: 0 });
+    g.textContent = '+wage'; el.fx.appendChild(g); pops.push({ g, t: 0 });
   }
   function spawnTruck(slot, x) {
     const g = mk('g'); g.innerHTML = truckTpl(TRUCK_COLORS[truckNo % TRUCK_COLORS.length], truckNo); el.trucks.appendChild(g);
@@ -830,7 +830,7 @@
       for (let k = 0; k < stackN; k++) h += `<ellipse cy="${f1(-2 - k * 3.4)}" rx="8" ry="3" fill="${C.gold}" stroke="${C.goldD}"/>`;
       el.stack.innerHTML = h; stackDirty = false;
     }
-    if (rackDirty) { el.rackN.textContent = 'RULON ' + String(rackN).padStart(4, '0'); rackDirty = false; }
+    if (rackDirty) { el.rackN.textContent = 'ROLLS ' + String(rackN).padStart(4, '0'); rackDirty = false; }
 
     for (const tr of trucks) {
       tr.g.setAttribute('transform', `translate(${f1(tr.x)} ${GROUND})`);
