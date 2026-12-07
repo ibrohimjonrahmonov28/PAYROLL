@@ -175,8 +175,9 @@ class ManagersNewTest(TestCase):
         res = self.client.get(reverse('managers_new:export_order_list', args=[order.id]))
         ws = openpyxl.load_workbook(io.BytesIO(res.content)).active
         kids_row = next(r for r in range(4, ws.max_row + 1) if ws.cell(r, 2).value == 'TJ-KIDS-01')
-        self.assertEqual([ws.cell(kids_row, c).value for c in (6, 7, 8)], ['116', '122', 'Всего'])
-        self.assertEqual(ws.cell(kids_row + 1, 8).value, 100)
+        self.assertEqual([ws.cell(kids_row, c).value for c in (12, 13, 16)], ['116', '122', 'Всего'])
+        self.assertEqual((ws.cell(kids_row + 1, 12).value, ws.cell(kids_row + 1, 13).value), (60, 40))
+        self.assertEqual(ws.cell(kids_row + 1, 16).value, f'=SUM(L{kids_row + 1}:M{kids_row + 1})')
 
     def test_new_flow_orders_hidden_from_old_pages_and_manager_restricted(self):
         Order.objects.create(order_number='OLD-1', client_name='X5')
@@ -195,17 +196,17 @@ class ManagersNewTest(TestCase):
         res = self.client.get(reverse('managers_new:export_fabric_order', args=[order.id]))
         self.assertEqual(res.status_code, 200)
         ws = openpyxl.load_workbook(io.BytesIO(res.content)).active
-        self.assertEqual(ws['C2'].value, 'DM-46')
-        self.assertEqual((ws['B5'].value, ws['H5'].value, ws['L5'].value, ws['O5'].value), ('TJ-MS-SS27-01', '2 ип', 122.4, 420))
-        self.assertEqual((ws['P4'].value, ws['P5'].value), ("Просчет", 480))   # artikul sanasi ustuni yo'q
-        self.assertAlmostEqual(ws['Q5'].value, 0.8765)
-        self.assertEqual(ws['Q5'].number_format, '0.00%')
-        self.assertNotIn("Инспекция датаси", [c.value for c in ws[4]])
+        self.assertEqual(ws['H3'].value, 'DM-46')
+        self.assertEqual((ws['B6'].value, ws['H6'].value, ws['L6'].value, ws['O6'].value), ('TJ-MS-SS27-01', '2 ип', 122.4, 420))
+        self.assertEqual((ws['P5'].value, ws['P6'].value), ("Просчет", 480))   # artikul sanasi ustuni yo'q
+        self.assertAlmostEqual(ws['Q6'].value, 0.8765)
+        self.assertEqual(ws['Q6'].number_format, '0.00%')
+        self.assertNotIn("Инспекция датаси", [c.value for c in ws[5]])
 
         res = self.client.get(reverse('managers_new:export_order_list', args=[order.id]))
         ws = openpyxl.load_workbook(io.BytesIO(res.content)).active
-        self.assertEqual((ws['B2'].value, ws['B4'].value, ws['F4'].value), ('DM-46', 'TJ-MS-SS27-01', 'S (46)'))
-        self.assertEqual((ws['F5'].value, ws['I5'].value), (84, 420))
+        self.assertEqual((ws['D2'].value, ws['B4'].value, ws['L4'].value), ('DM-46', 'TJ-MS-SS27-01', 'S (46)'))
+        self.assertEqual((ws['L5'].value, ws['P5'].value), (84, '=SUM(L5:N5)'))
 
     def test_delete_draft_order_removes_its_articles(self):
         order = self.create_order()
@@ -313,7 +314,7 @@ class ManagersNewTest(TestCase):
         xls_res = self.client.get(reverse('managers_new:export_order_list', args=[order.id]))
         ws = openpyxl.load_workbook(io.BytesIO(xls_res.content)).active
         item_row = next(r for r in range(4, ws.max_row + 1) if ws.cell(r, 2).value == 'TJ-5TO4')
-        self.assertEqual([ws.cell(item_row, c).value for c in range(6, 11)], ['S', 'M', 'L', 'XL', 'Всего'])
+        self.assertEqual([ws.cell(item_row, c).value for c in range(12, 17)], ['S', 'M', 'L', 'XL', 'Всего'])
 
         # Tahrirlashga kirganda shablon rejimi va barcha 5 ta katak (4 tasi to'la, 5-si bo'sh) chiqadi
         edit_get = self.client.get(reverse('managers_new:article_edit', args=[order.id, item.id]))
@@ -403,3 +404,105 @@ class ManagersNewTest(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.size_list, ['S', 'M', 'L'])
         self.assertTrue(item.sizes.filter(size_name='M').exists())
+
+    def test_comment_size_codes_and_styled_excel_exports(self):
+        # Bo'sh zakaz (0 artikul) eksporti xatosiz ishlashi kerak
+        empty_order = self.create_order('DM-EMPTY')
+        for url_name in ('managers_new:export_order_list', 'managers_new:export_fabric_order'):
+            empty_res = self.client.get(reverse(url_name, args=[empty_order.id]))
+            self.assertEqual(empty_res.status_code, 200)
+            openpyxl.load_workbook(io.BytesIO(empty_res.content))
+
+        order = self.create_order('DM-STYLE')
+        comment_text = "Rezinka 3 sm tikiladi!\nOPP paketga alohida solinadi."
+        res = self.add_article(
+            order,
+            code='TJ-STY-01',
+            comment=comment_text,
+            print_image=image_upload('print.png'),
+            **{
+                'size-sub-0': 'TJ-STY-01', 'size-barcode-0': '4650736021600',
+                'size-sub-1': 'TJ-STY-01', 'size-barcode-1': '4650736021594',
+                'size-sub-2': 'TJ-STY-01', 'size-barcode-2': '4650736021587',
+            },
+        )
+        self.assertEqual(res.status_code, 302)
+        item = order.items.get(article_code='TJ-STY-01')
+        self.assertEqual(item.comment, comment_text.strip())
+        self.assertEqual(item.sizes.get(size_name='S (46)').sub_article, 'TJ-STY-01')
+        self.assertEqual(item.sizes.get(size_name='S (46)').barcode, '4650736021600')
+
+        # Tahrirlash sahifasi va order_detail da ko'rinishi
+        edit_get = self.client.get(reverse('managers_new:article_edit', args=[order.id, item.id]))
+        self.assertTrue(edit_get.context['has_size_codes'])
+        self.assertContains(edit_get, '4650736021600')
+        detail = self.client.get(reverse('managers_new:order_detail', args=[order.id]))
+        self.assertContains(detail, '4650736021600')
+        self.assertContains(detail, 'Rezinka 3 sm tikiladi!')
+
+        # Tahrirda saqlanib qolishi va yangilanishi
+        self.client.post(
+            reverse('managers_new:article_edit', args=[order.id, item.id]),
+            self.article_data(
+                code='TJ-STY-01',
+                comment='Yangilangan izoh',
+                **{
+                    'size-sub-0': 'TJ-STY-01-S', 'size-barcode-0': '4650736021601',
+                    'size-sub-1': 'TJ-STY-01-M', 'size-barcode-1': '4650736021594',
+                    'size-sub-2': 'TJ-STY-01-L', 'size-barcode-2': '4650736021587',
+                },
+            ),
+        )
+        item.refresh_from_db()
+        self.assertEqual(item.comment, 'Yangilangan izoh')
+        self.assertEqual(item.sizes.get(size_name='S (46)').sub_article, 'TJ-STY-01-S')
+        self.assertEqual(item.sizes.get(size_name='S (46)').barcode, '4650736021601')
+
+        # 1) Zakaz list Excel tekshiruvlari
+        order_xls = self.client.get(reverse('managers_new:export_order_list', args=[order.id]))
+        self.assertEqual(order_xls.status_code, 200)
+        ws_o = openpyxl.load_workbook(io.BytesIO(order_xls.content)).active
+        self.assertIn('A1:C1', [str(r) for r in ws_o.merged_cells.ranges])
+        self.assertEqual(ws_o['B4'].value, 'TJ-STY-01')
+        self.assertEqual(ws_o['B4'].alignment.textRotation, 90)
+        self.assertEqual(ws_o['B4'].fill.fgColor.rgb[-6:], '92D050')
+        # Merged katakning pastki kataklarida ham chegara bo'lishi kerak
+        self.assertEqual(ws_o['B5'].border.left.style, 'thin')
+        self.assertEqual(ws_o['B5'].border.right.style, 'thin')
+        # Mato jadvalida Просчет % ustuni va I5 da SUM formula
+        self.assertEqual(ws_o['E6'].value, 'Просчет %')
+        self.assertEqual(ws_o['I5'].value, '=SUM(I7:I8)')
+        # Rasmlar (model + pechat)
+        self.assertGreaterEqual(len(ws_o._images), 2)
+        # Kommentariy va Subartikul / ШК qatorlari
+        all_texts = [ws_o.cell(r, c).value for r in range(1, ws_o.max_row + 1) for c in range(1, ws_o.max_column + 1)]
+        self.assertIn('КОММЕНТАРИЙ', all_texts)
+        self.assertIn('Yangilangan izoh', all_texts)
+        sub_row = next(r for r in range(4, ws_o.max_row + 1) if ws_o.cell(r, 11).value == 'Артикул:')
+        bc_row = next(r for r in range(4, ws_o.max_row + 1) if ws_o.cell(r, 11).value == 'ШК:')
+        self.assertEqual(ws_o.cell(sub_row, 12).value, 'TJ-STY-01-S')
+        self.assertEqual(ws_o.cell(bc_row, 12).value, '4650736021601')
+        self.assertEqual(ws_o.cell(bc_row, 12).number_format, '@')
+        # Chop etish (A4 Landscape fitToWidth=1)
+        self.assertEqual(ws_o.page_setup.orientation, ws_o.ORIENTATION_LANDSCAPE)
+        self.assertTrue(ws_o.sheet_properties.pageSetUpPr.fitToPage)
+        self.assertEqual(ws_o.page_setup.fitToWidth, 1)
+
+        # 2) Mato zakazi Excel tekshiruvlari
+        fab_xls = self.client.get(reverse('managers_new:export_fabric_order', args=[order.id]))
+        self.assertEqual(fab_xls.status_code, 200)
+        ws_f = openpyxl.load_workbook(io.BytesIO(fab_xls.content)).active
+        self.assertIn('A1:R1', [str(r) for r in ws_f.merged_cells.ranges])
+        self.assertIn('DM-STYLE', ws_f['A1'].value)
+        self.assertEqual(ws_f.freeze_panes, 'A6')
+        self.assertNotIn("Инспекция датаси", [c.value for c in ws_f[5]])
+        # Merged B6:B7 pastki katagida hamda qator ostidagi kataklarda chegara bor
+        self.assertEqual(ws_f['B7'].border.left.style, 'thin')
+        self.assertEqual(ws_f['B7'].border.right.style, 'thin')
+        self.assertEqual(ws_f['H7'].border.bottom.style, 'medium')
+        # ИТОГО SUM qatori
+        itogo_row = next(r for r in range(6, ws_f.max_row + 1) if ws_f.cell(r, 1).value == 'ИТОГО:')
+        self.assertEqual(ws_f.cell(itogo_row, 12).value, '=SUM(L6:L7)')
+        self.assertEqual(ws_f.cell(itogo_row, 13).value, '=SUM(M6:M7)')
+        self.assertEqual(ws_f.page_setup.orientation, ws_f.ORIENTATION_LANDSCAPE)
+        self.assertEqual(ws_f.page_setup.fitToWidth, 1)

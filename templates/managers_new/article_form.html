@@ -34,7 +34,18 @@
             <input type="hidden" id="size-labels-hidden" name="size_labels" value="{{ values.size_labels }}">
 
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-slate-400 uppercase">Razmerlar va soni *</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-bold text-slate-400 uppercase">Razmerlar va soni *</span>
+                    <button type="button" id="toggle-size-codes-btn" onclick="toggleSizeCodes()"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition {% if has_size_codes %}bg-amber-500/20 border-amber-500/60 text-amber-300{% else %}bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-barcode mr-1"></i> + Subartikul / ШК
+                    </button>
+                    <button type="button" id="fill-subarticles-btn" onclick="fillSubArticlesFromMain()"
+                        class="{% if not has_size_codes %}hidden {% endif %}px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition"
+                        title="Bo'sh subartikullarga artikul kodini qo'yish">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Artikuldan to'ldirish
+                    </button>
+                </div>
                 <div class="inline-flex rounded-xl bg-slate-950 border border-slate-800 p-1 gap-1">
                     <button type="button" id="tab-size-template" onclick="switchSizeMode('template')"
                         class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition {% if size_mode == 'template' %}bg-emerald-500 text-slate-950{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
@@ -79,12 +90,18 @@
                 <div class="flex flex-wrap items-end gap-2">
                     <div id="template-size-inputs" class="contents">
                         {% if size_mode == 'template' %}
-                            {% for i, size, qty in size_rows %}
-                            <label class="w-24">
-                                <span class="block text-xs font-bold text-slate-300 text-center mb-1">{{ size }}</span>
-                                <input type="text" name="size-{{ i }}" value="{{ qty }}" data-size="{{ size }}" inputmode="numeric" placeholder="0"
-                                    class="tpl-qty-input w-full px-2 py-2 rounded-xl bg-slate-950 border {% if qty %}border-emerald-500{% else %}border-slate-700{% endif %} text-white text-center font-bold focus:outline-none focus:border-emerald-400">
-                            </label>
+                            {% for r in size_detail_rows %}
+                            <div class="tpl-size-box {% if has_size_codes %}w-36{% else %}w-24{% endif %} flex flex-col gap-1">
+                                <span class="block text-xs font-bold text-slate-300 text-center">{{ r.size }}</span>
+                                <input type="text" name="size-{{ r.idx }}" value="{{ r.qty }}" data-size="{{ r.size }}" inputmode="numeric" placeholder="0"
+                                    class="tpl-qty-input w-full px-2 py-2 rounded-xl bg-slate-950 border {% if r.qty %}border-emerald-500{% else %}border-slate-700{% endif %} text-white text-center font-bold focus:outline-none focus:border-emerald-400">
+                                <div class="size-codes-fields space-y-1 {% if not has_size_codes %}hidden{% endif %}">
+                                    <input type="text" name="size-sub-{{ r.idx }}" value="{{ r.sub_article }}" maxlength="64" placeholder="Subartikul"
+                                        class="tpl-sub-input w-full px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 text-center focus:outline-none focus:border-emerald-400">
+                                    <input type="text" name="size-barcode-{{ r.idx }}" value="{{ r.barcode }}" maxlength="64" placeholder="ШК" inputmode="numeric"
+                                        class="tpl-barcode-input w-full px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-mono text-amber-300 text-center focus:outline-none focus:border-emerald-400">
+                                </div>
+                            </div>
                             {% endfor %}
                         {% endif %}
                     </div>
@@ -99,7 +116,7 @@
             <div id="panel-manual" class="space-y-3 {% if size_mode != 'manual' %}hidden{% endif %}">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-[11px] text-slate-400">Har razmer nomi va sonini alohida kiriting (0 yoki bo'sh razmer saqlanmaydi).</span>
-                    <button type="button" onclick="addManualSizeRow('', '')"
+                    <button type="button" onclick="addManualSizeRow('', '', '', '')"
                         class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-emerald-300 border border-slate-700">
                         <i class="fa-solid fa-plus mr-1"></i> Razmer qo'shish
                     </button>
@@ -107,15 +124,23 @@
 
                 <div id="manual-size-rows" class="flex flex-wrap gap-2">
                     {% if size_mode == 'manual' %}
-                        {% for i, size, qty in size_rows %}
-                        <div class="manual-size-row flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl p-1.5">
-                            <input type="text" value="{{ size }}" placeholder="Razmer" maxlength="50"
-                                class="manual-name-input w-24 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white text-center focus:outline-none focus:border-emerald-500">
-                            <input type="text" name="size-{{ i }}" value="{{ qty }}" inputmode="numeric" placeholder="0"
-                                class="manual-qty-input w-20 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-emerald-500">
-                            <button type="button" onclick="removeManualSizeRow(this)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800" title="O'chirish">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
+                        {% for r in size_detail_rows %}
+                        <div class="manual-size-row flex flex-col gap-1.5 bg-slate-950 border border-slate-700 rounded-xl p-1.5">
+                            <div class="flex items-center gap-1.5">
+                                <input type="text" value="{{ r.size }}" placeholder="Razmer" maxlength="50"
+                                    class="manual-name-input w-24 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white text-center focus:outline-none focus:border-emerald-500">
+                                <input type="text" name="size-{{ r.idx }}" value="{{ r.qty }}" inputmode="numeric" placeholder="0"
+                                    class="manual-qty-input w-20 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-bold text-white text-center focus:outline-none focus:border-emerald-500">
+                                <button type="button" onclick="removeManualSizeRow(this)" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800" title="O'chirish">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div class="size-codes-fields grid grid-cols-2 gap-1 {% if not has_size_codes %}hidden{% endif %}">
+                                <input type="text" name="size-sub-{{ r.idx }}" value="{{ r.sub_article }}" maxlength="64" placeholder="Subartikul"
+                                    class="manual-sub-input px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 text-center focus:outline-none focus:border-emerald-500">
+                                <input type="text" name="size-barcode-{{ r.idx }}" value="{{ r.barcode }}" maxlength="64" placeholder="ШК" inputmode="numeric"
+                                    class="manual-barcode-input px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-mono text-amber-300 text-center focus:outline-none focus:border-emerald-500">
+                            </div>
                         </div>
                         {% endfor %}
                     {% endif %}
@@ -127,6 +152,16 @@
                     </div>
                 </div>
             </div>
+        </section>
+
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <label class="block">
+                <span class="block text-xs font-bold text-slate-400 uppercase mb-1.5">
+                    <i class="fa-solid fa-comment-dots text-sky-400 mr-1"></i> Kommentariy (texnik / qadoqlash izohi)
+                </span>
+                <textarea name="comment" rows="3" placeholder="Masalan: Rezinka 3 sm, jakard razmernik, ЧЗ, OPP/zip paket, vkladish..."
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-400">{{ values.comment }}</textarea>
+            </label>
         </section>
         </div>
 
@@ -258,6 +293,7 @@
     const sizeTemplates = {{ size_templates_json|safe }};
     let currentSizeMode = '{{ size_mode|escapejs }}' || 'template';
     let selectedTemplateId = {{ selected_template_id|default_if_none:'null' }};
+    let sizeCodesVisible = {{ has_size_codes|yesno:'true,false' }};
 
     function num(value) {
         const n = parseFloat(String(value || '').replace(/\s/g, '').replace(',', '.'));
@@ -294,9 +330,16 @@
             if (tplInput) tplInput.value = selectedTemplateId ? String(selectedTemplateId) : '';
 
             const labels = [];
-            tplPanel.querySelectorAll('.tpl-qty-input').forEach((inp, idx) => {
-                inp.name = `size-${idx}`;
-                labels.push(inp.dataset.size || '');
+            tplPanel.querySelectorAll('.tpl-size-box').forEach((box, idx) => {
+                const qtyInp = box.querySelector('.tpl-qty-input');
+                const subInp = box.querySelector('.tpl-sub-input');
+                const bcInp = box.querySelector('.tpl-barcode-input');
+                if (qtyInp) {
+                    qtyInp.name = `size-${idx}`;
+                    labels.push(qtyInp.dataset.size || '');
+                }
+                if (subInp) subInp.name = `size-sub-${idx}`;
+                if (bcInp) bcInp.name = `size-barcode-${idx}`;
             });
             if (labelsInput) labelsInput.value = labels.join(', ');
         } else {
@@ -310,16 +353,72 @@
             manualPanel.querySelectorAll('.manual-size-row').forEach(row => {
                 const nameInp = row.querySelector('.manual-name-input');
                 const qtyInp = row.querySelector('.manual-qty-input');
+                const subInp = row.querySelector('.manual-sub-input');
+                const bcInp = row.querySelector('.manual-barcode-input');
                 const sz = (nameInp ? nameInp.value : '').trim();
                 if (sz && !seen.has(sz)) {
                     seen.add(sz);
                     labels.push(sz);
-                    if (qtyInp) qtyInp.name = `size-${seq++}`;
-                } else if (qtyInp) {
-                    qtyInp.removeAttribute('name');
+                    const curIdx = seq++;
+                    if (qtyInp) qtyInp.name = `size-${curIdx}`;
+                    if (subInp) subInp.name = `size-sub-${curIdx}`;
+                    if (bcInp) bcInp.name = `size-barcode-${curIdx}`;
+                } else {
+                    if (qtyInp) qtyInp.removeAttribute('name');
+                    if (subInp) subInp.removeAttribute('name');
+                    if (bcInp) bcInp.removeAttribute('name');
                 }
             });
             if (labelsInput) labelsInput.value = labels.join(', ');
+        }
+    }
+
+    function applySizeCodesVisibility() {
+        document.querySelectorAll('.size-codes-fields').forEach(el => {
+            el.classList.toggle('hidden', !sizeCodesVisible);
+        });
+        document.querySelectorAll('#template-size-inputs .tpl-size-box').forEach(box => {
+            box.classList.toggle('w-36', sizeCodesVisible);
+            box.classList.toggle('w-24', !sizeCodesVisible);
+        });
+        const btn = document.getElementById('toggle-size-codes-btn');
+        if (btn) {
+            btn.classList.toggle('bg-amber-500/20', sizeCodesVisible);
+            btn.classList.toggle('border-amber-500/60', sizeCodesVisible);
+            btn.classList.toggle('text-amber-300', sizeCodesVisible);
+            btn.classList.toggle('bg-slate-950', !sizeCodesVisible);
+            btn.classList.toggle('border-slate-700', !sizeCodesVisible);
+            btn.classList.toggle('text-slate-300', !sizeCodesVisible);
+        }
+        const fillBtn = document.getElementById('fill-subarticles-btn');
+        if (fillBtn) fillBtn.classList.toggle('hidden', !sizeCodesVisible);
+    }
+
+    function toggleSizeCodes() {
+        sizeCodesVisible = !sizeCodesVisible;
+        applySizeCodesVisibility();
+    }
+
+    function fillSubArticlesFromMain() {
+        const codeInput = document.querySelector('#article-form input[name="article_code"]');
+        const mainCode = (codeInput?.value || '').trim();
+        if (!mainCode) {
+            codeInput?.focus();
+            return;
+        }
+        if (currentSizeMode === 'template') {
+            document.querySelectorAll('#template-size-inputs .tpl-size-box').forEach(box => {
+                const qty = Math.floor(num(box.querySelector('.tpl-qty-input')?.value));
+                const subInp = box.querySelector('.tpl-sub-input');
+                if (qty > 0 && subInp && !subInp.value.trim()) subInp.value = mainCode;
+            });
+        } else {
+            document.querySelectorAll('#manual-size-rows .manual-size-row').forEach(row => {
+                const sz = (row.querySelector('.manual-name-input')?.value || '').trim();
+                const qty = Math.floor(num(row.querySelector('.manual-qty-input')?.value));
+                const subInp = row.querySelector('.manual-sub-input');
+                if (sz && qty > 0 && subInp && !subInp.value.trim()) subInp.value = mainCode;
+            });
         }
     }
 
@@ -391,12 +490,16 @@
         const box = document.getElementById('template-size-inputs');
         box.innerHTML = '';
         (sizes || []).forEach((size, i) => {
-            const val = preservedValues && preservedValues[size] ? preservedValues[size] : '';
-            const label = document.createElement('label');
-            label.className = 'w-24';
+            const prev = preservedValues && preservedValues[size];
+            const val = typeof prev === 'object' && prev !== null ? (prev.qty || '') : (prev || '');
+            const subVal = typeof prev === 'object' && prev !== null ? (prev.sub || '') : '';
+            const bcVal = typeof prev === 'object' && prev !== null ? (prev.barcode || '') : '';
+
+            const wrap = document.createElement('div');
+            wrap.className = `tpl-size-box ${sizeCodesVisible ? 'w-36' : 'w-24'} flex flex-col gap-1`;
 
             const title = document.createElement('span');
-            title.className = 'block text-xs font-bold text-slate-300 text-center mb-1';
+            title.className = 'block text-xs font-bold text-slate-300 text-center';
             title.textContent = size;
 
             const input = document.createElement('input');
@@ -408,8 +511,29 @@
             input.placeholder = '0';
             input.className = 'tpl-qty-input w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-center font-bold focus:outline-none focus:border-emerald-400';
 
-            label.append(title, input);
-            box.append(label);
+            const codesWrap = document.createElement('div');
+            codesWrap.className = `size-codes-fields space-y-1 ${sizeCodesVisible ? '' : 'hidden'}`;
+
+            const subInp = document.createElement('input');
+            subInp.type = 'text';
+            subInp.name = `size-sub-${i}`;
+            subInp.value = subVal;
+            subInp.maxLength = 64;
+            subInp.placeholder = 'Subartikul';
+            subInp.className = 'tpl-sub-input w-full px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 text-center focus:outline-none focus:border-emerald-400';
+
+            const bcInp = document.createElement('input');
+            bcInp.type = 'text';
+            bcInp.name = `size-barcode-${i}`;
+            bcInp.value = bcVal;
+            bcInp.maxLength = 64;
+            bcInp.inputMode = 'numeric';
+            bcInp.placeholder = 'ШК';
+            bcInp.className = 'tpl-barcode-input w-full px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-mono text-amber-300 text-center focus:outline-none focus:border-emerald-400';
+
+            codesWrap.append(subInp, bcInp);
+            wrap.append(title, input, codesWrap);
+            box.append(wrap);
         });
         recalc();
     }
@@ -418,17 +542,26 @@
         const tpl = sizeTemplates.find(t => Number(t.id) === Number(tplId));
         if (!tpl) return;
         const old = {};
-        document.querySelectorAll('#template-size-inputs .tpl-qty-input').forEach(inp => {
-            if (inp.value.trim()) old[inp.dataset.size] = inp.value.trim();
+        document.querySelectorAll('#template-size-inputs .tpl-size-box').forEach(box => {
+            const qtyInp = box.querySelector('.tpl-qty-input');
+            const sz = qtyInp?.dataset.size;
+            if (!sz) return;
+            const qty = qtyInp.value.trim();
+            const sub = (box.querySelector('.tpl-sub-input')?.value || '').trim();
+            const barcode = (box.querySelector('.tpl-barcode-input')?.value || '').trim();
+            if (qty || sub || barcode) old[sz] = { qty, sub, barcode };
         });
         selectedTemplateId = tpl.id;
         updateTemplateButtonsHighlight();
         renderTemplateSizes(tpl.sizes, old);
     }
 
-    function createManualSizeRowElement(sizeName, qtyVal) {
+    function createManualSizeRowElement(sizeName, qtyVal, subVal, bcVal) {
         const row = document.createElement('div');
-        row.className = 'manual-size-row flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl p-1.5';
+        row.className = 'manual-size-row flex flex-col gap-1.5 bg-slate-950 border border-slate-700 rounded-xl p-1.5';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center gap-1.5';
 
         const nameInp = document.createElement('input');
         nameInp.type = 'text';
@@ -451,13 +584,34 @@
         delBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
         delBtn.onclick = function () { removeManualSizeRow(delBtn); };
 
-        row.append(nameInp, qtyInp, delBtn);
+        topRow.append(nameInp, qtyInp, delBtn);
+
+        const codesWrap = document.createElement('div');
+        codesWrap.className = `size-codes-fields grid grid-cols-2 gap-1 ${sizeCodesVisible ? '' : 'hidden'}`;
+
+        const subInp = document.createElement('input');
+        subInp.type = 'text';
+        subInp.value = subVal || '';
+        subInp.maxLength = 64;
+        subInp.placeholder = 'Subartikul';
+        subInp.className = 'manual-sub-input px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 text-center focus:outline-none focus:border-emerald-500';
+
+        const bcInp = document.createElement('input');
+        bcInp.type = 'text';
+        bcInp.value = bcVal || '';
+        bcInp.maxLength = 64;
+        bcInp.inputMode = 'numeric';
+        bcInp.placeholder = 'ШК';
+        bcInp.className = 'manual-barcode-input px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-mono text-amber-300 text-center focus:outline-none focus:border-emerald-500';
+
+        codesWrap.append(subInp, bcInp);
+        row.append(topRow, codesWrap);
         return row;
     }
 
-    function addManualSizeRow(sizeName, qtyVal) {
+    function addManualSizeRow(sizeName, qtyVal, subVal, bcVal) {
         const container = document.getElementById('manual-size-rows');
-        container.appendChild(createManualSizeRowElement(sizeName, qtyVal));
+        container.appendChild(createManualSizeRowElement(sizeName, qtyVal, subVal, bcVal));
         recalc();
     }
 
@@ -465,7 +619,7 @@
         const row = btn.closest('.manual-size-row');
         if (row) row.remove();
         if (!document.querySelector('#manual-size-rows .manual-size-row')) {
-            addManualSizeRow('', '');
+            addManualSizeRow('', '', '', '');
         } else {
             recalc();
         }
@@ -479,28 +633,33 @@
             // Shablon -> Qo'lda: to'ldirilgan razmerlarni (yoki hech biri to'ldirilmagan bo'lsa barchasini) ko'chiramiz
             const filled = [];
             const all = [];
-            document.querySelectorAll('#template-size-inputs .tpl-qty-input').forEach(inp => {
-                const sz = (inp.dataset.size || '').trim();
-                const val = inp.value.trim();
+            document.querySelectorAll('#template-size-inputs .tpl-size-box').forEach(box => {
+                const inp = box.querySelector('.tpl-qty-input');
+                const sz = (inp?.dataset.size || '').trim();
+                const val = (inp?.value || '').trim();
+                const sub = (box.querySelector('.tpl-sub-input')?.value || '').trim();
+                const bc = (box.querySelector('.tpl-barcode-input')?.value || '').trim();
                 if (!sz) return;
-                all.push([sz, val]);
-                if (Math.floor(num(val)) > 0) filled.push([sz, val]);
+                all.push([sz, val, sub, bc]);
+                if (Math.floor(num(val)) > 0 || sub || bc) filled.push([sz, val, sub, bc]);
             });
             const source = filled.length ? filled : all;
             if (source.length) {
                 const container = document.getElementById('manual-size-rows');
                 container.innerHTML = '';
-                source.forEach(([sz, val]) => container.appendChild(createManualSizeRowElement(sz, val)));
+                source.forEach(([sz, val, sub, bc]) => container.appendChild(createManualSizeRowElement(sz, val, sub, bc)));
             } else if (!document.querySelector('#manual-size-rows .manual-size-row')) {
-                addManualSizeRow('', '');
+                addManualSizeRow('', '', '', '');
             }
         } else {
             // Qo'lda -> Shablon: kiritilgan sonlarni nomi mos shablon razmerlariga o'tkazamiz
             const old = {};
             document.querySelectorAll('#manual-size-rows .manual-size-row').forEach(row => {
                 const sz = (row.querySelector('.manual-name-input')?.value || '').trim();
-                const val = (row.querySelector('.manual-qty-input')?.value || '').trim();
-                if (sz && val) old[sz] = val;
+                const qty = (row.querySelector('.manual-qty-input')?.value || '').trim();
+                const sub = (row.querySelector('.manual-sub-input')?.value || '').trim();
+                const barcode = (row.querySelector('.manual-barcode-input')?.value || '').trim();
+                if (sz && (qty || sub || barcode)) old[sz] = { qty, sub, barcode };
             });
             if (!selectedTemplateId && sizeTemplates.length) {
                 selectedTemplateId = sizeTemplates[0].id;
@@ -633,8 +792,9 @@
     document.getElementById('modal-tpl-labels')?.addEventListener('input', renderModalChips);
     document.getElementById('article-form')?.addEventListener('submit', syncHiddenSizes);
     if (currentSizeMode === 'manual' && !document.querySelector('#manual-size-rows .manual-size-row')) {
-        addManualSizeRow('', '');
+        addManualSizeRow('', '', '', '');
     }
+    applySizeCodesVisibility();
     if (!document.querySelector('#fabric-rows .fabric-row')) addFabricRow();
     recalc();
 </script>

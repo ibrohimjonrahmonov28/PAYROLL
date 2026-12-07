@@ -680,6 +680,7 @@ class OrderItem(models.Model):
         related_name='order_items',
         verbose_name="Razmer shabloni",
     )
+    comment = models.TextField(blank=True, default='', verbose_name="Kommentariy (izoh)")
 
     class Meta:
         verbose_name = "Zakaz Modeli"
@@ -777,6 +778,8 @@ class OrderItemSize(models.Model):
     )
     size_name = models.CharField(max_length=50, verbose_name="Razmer (O'lcham)", help_text="Masalan: S, M, L, XL, 38, 40...")
     planned_quantity = models.PositiveIntegerField(default=0, verbose_name="Zakaz Reja Soni")
+    sub_article = models.CharField(max_length=64, blank=True, default='', verbose_name="Subartikul")
+    barcode = models.CharField(max_length=64, blank=True, default='', verbose_name="Shtrix-kod (ШК)")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

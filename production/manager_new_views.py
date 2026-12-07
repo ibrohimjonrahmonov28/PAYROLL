@@ -250,12 +250,30 @@ def order_detail(request, order_id):
     by_model = OrderedDict()
     totals = {'qty': 0, 'prosjyot': 0, 'finished_kg': Decimal('0'), 'raw_kg': Decimal('0')}
     for item in order.items.select_related('article').prefetch_related('sizes', 'fabrics').order_by('id'):
-        size_map = {s.size_name: s.planned_quantity for s in item.sizes.all()}
+        size_obj_map = {s.size_name: s for s in item.sizes.all()}
+        size_map = {s: obj.planned_quantity for s, obj in size_obj_map.items()}
+        size_details = [
+            {
+                'size': s,
+                'qty': size_obj_map[s].planned_quantity if s in size_obj_map else 0,
+                'sub_article': size_obj_map[s].sub_article if s in size_obj_map else '',
+                'barcode': size_obj_map[s].barcode if s in size_obj_map else '',
+            }
+            for s in item.size_list
+        ]
         fabrics = list(item.fabrics.all())
         finished = sum((f.finished_kg for f in fabrics), Decimal('0'))
         raw = sum((f.raw_kg for f in fabrics), Decimal('0'))
-        rows.append({'item': item, 'sizes': [(s, size_map.get(s, 0)) for s in item.size_list], 'fabrics': fabrics,
-                     'finished_kg': finished, 'raw_kg': raw})
+        rows.append({
+            'item': item,
+            'sizes': [(s, size_map.get(s, 0)) for s in item.size_list],
+            'size_details': size_details,
+            'has_sub_articles': any(d['sub_article'] for d in size_details),
+            'has_barcodes': any(d['barcode'] for d in size_details),
+            'fabrics': fabrics,
+            'finished_kg': finished,
+            'raw_kg': raw,
+        })
         name = item.article.name
         by_model[name] = by_model.get(name, 0) + item.quantity
         totals['qty'] += item.quantity
@@ -480,7 +498,8 @@ def article_form(request, order_id, item_id=None):
     size_templates = list(SizeTemplate.objects.order_by('sort_order', 'id'))
     size_templates_by_id = {t.id: t for t in size_templates}
 
-    size_map = {s.size_name: s.planned_quantity for s in item.sizes.all()} if item else {}
+    size_obj_map = {s.size_name: s for s in item.sizes.all()} if item else {}
+    size_map = {s: obj.planned_quantity for s, obj in size_obj_map.items()}
     if item:
         if item.size_template_id and item.size_template_id in size_templates_by_id:
             size_mode = 'template'
@@ -492,6 +511,8 @@ def article_form(request, order_id, item_id=None):
             selected_template_id = None
             sizes = list(item.size_list)
         size_values = [str(size_map[s]) if size_map.get(s, 0) > 0 else '' for s in sizes]
+        size_sub_articles = [size_obj_map[s].sub_article if s in size_obj_map else '' for s in sizes]
+        size_barcodes = [size_obj_map[s].barcode if s in size_obj_map else '' for s in sizes]
     else:
         last_item = order.items.select_related('size_template').exclude(size_labels='').order_by('-id').first()
         if last_item and last_item.size_template_id and last_item.size_template_id in size_templates_by_id:
@@ -511,12 +532,15 @@ def article_form(request, order_id, item_id=None):
             selected_template_id = None
             sizes = []
         size_values = [''] * len(sizes)
+        size_sub_articles = [''] * len(sizes)
+        size_barcodes = [''] * len(sizes)
 
     values = {
         'article_code': item.article_code if item else '',
         'model_name': item.article.name if item else '',
         'prosjyot': str(item.prosjyot or '') if item else '',
         'size_labels': ', '.join(sizes),
+        'comment': item.comment if item else '',
     }
     fabric_rows = _fabric_rows_from_item(item) if item else []
 
@@ -533,6 +557,8 @@ def article_form(request, order_id, item_id=None):
         else:
             sizes = _parse_sizes(values['size_labels'])
         size_values = [(request.POST.get(f'size-{i}') or '').strip() for i in range(len(sizes))]
+        size_sub_articles = [(request.POST.get(f'size-sub-{i}') or '').strip() for i in range(len(sizes))]
+        size_barcodes = [(request.POST.get(f'size-barcode-{i}') or '').strip() for i in range(len(sizes))]
         fabric_rows = _fabric_rows_from_post(request)
         existing_fabrics = {str(f.id): f for f in item.fabrics.all()} if item else {}
         for row in fabric_rows:
@@ -554,9 +580,18 @@ def article_form(request, order_id, item_id=None):
             errors.append("Model nomini yozing")
 
         quantities = [_parse_int(v, f"{s} soni", errors) or 0 for s, v in zip(sizes, size_values)]
-        active_pairs = [(s, q) for s, q in zip(sizes, quantities) if q > 0]
-        active_sizes = [s for s, _ in active_pairs]
-        total = sum(q for _, q in active_pairs)
+        for s, sub, bc in zip(sizes, size_sub_articles, size_barcodes):
+            if len(sub) > 64:
+                errors.append(f"{s} subartikuli 64 belgidan oshmasin")
+            if len(bc) > 64:
+                errors.append(f"{s} shtrix-kodi (ШК) 64 belgidan oshmasin")
+        active_entries = [
+            (s, q, sub, bc)
+            for s, q, sub, bc in zip(sizes, quantities, size_sub_articles, size_barcodes)
+            if q > 0
+        ]
+        active_sizes = [s for s, _, _, _ in active_entries]
+        total = sum(q for _, q, _, _ in active_entries)
 
         if size_mode == 'template' and selected_template is None and not sizes:
             errors.append("Razmer shablonini tanlang")
@@ -641,14 +676,19 @@ def article_form(request, order_id, item_id=None):
                 item.prosjyot = prosjyot
                 item.size_labels = ', '.join(active_sizes)
                 item.size_template = selected_template if size_mode == 'template' else None
+                item.comment = values['comment']
                 if 'print' in images:
                     _replace_image(item.print_image, images['print'], 'print')
                 elif request.POST.get('remove_print') == '1' and item.print_image:
                     item.print_image.delete(save=False)
                 item.save()
 
-                for size, qty in active_pairs:
-                    OrderItemSize.objects.update_or_create(order_item=item, size_name=size, defaults={'planned_quantity': qty})
+                for size, qty, sub, bc in active_entries:
+                    OrderItemSize.objects.update_or_create(
+                        order_item=item,
+                        size_name=size,
+                        defaults={'planned_quantity': qty, 'sub_article': sub, 'barcode': bc},
+                    )
                 item.sizes.exclude(size_name__in=active_sizes).filter(cutting_items__isnull=True).delete()
 
                 keep_ids = []
@@ -694,6 +734,11 @@ def article_form(request, order_id, item_id=None):
         'size_templates': size_templates,
         'size_templates_json': size_templates_json,
         'size_rows': list(zip(range(len(sizes)), sizes, size_values)),
+        'size_detail_rows': [
+            {'idx': i, 'size': s, 'qty': q, 'sub_article': sub, 'barcode': bc}
+            for i, (s, q, sub, bc) in enumerate(zip(sizes, size_values, size_sub_articles, size_barcodes))
+        ],
+        'has_size_codes': any(sub or bc for sub, bc in zip(size_sub_articles, size_barcodes)),
         'size_presets': SIZE_PRESETS,
         'fabric_rows': fabric_rows,
     })
