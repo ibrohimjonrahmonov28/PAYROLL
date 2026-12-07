@@ -193,7 +193,7 @@ def _tab_badges(allowed_keys):
         badges['upakovka'] = (PackingScan.objects.filter(SENT_SCANS, beta_box_q(), is_cancelled=False)
                               .aggregate(s=Sum('quantity'))['s'] or 0)
     if 'zakazlar' in allowed_keys:
-        badges['zakazlar'] = (Order.objects.exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
+        badges['zakazlar'] = (Order.objects.exclude(status__in=[Order.Status.DRAFT, Order.Status.ARCHIVED, Order.Status.CANCELLED])
                               .filter(packing_beta=True).count())
     return badges
 
@@ -332,7 +332,7 @@ def _zakazlar_context(request):
     filter_mode = request.GET.get('filter', 'all')
     if filter_mode not in ('all', 'beta', 'off'):
         filter_mode = 'all'
-    base = Order.objects.exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
+    base = Order.objects.exclude(status__in=[Order.Status.DRAFT, Order.Status.ARCHIVED, Order.Status.CANCELLED])
     if search:
         base = base.filter(Q(order_number__icontains=search) | Q(client_name__icontains=search))
     beta_count = base.filter(packing_beta=True).count()

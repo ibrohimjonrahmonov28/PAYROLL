@@ -122,38 +122,61 @@ class ManagersNewTest(TestCase):
     def test_cutting_status_locks_editing_for_manager(self):
         order = self.create_order()
         self.add_article(order)
-        # Kroy statusini menejer qo'ya olmaydi, faqat superadmin
-        self.assertEqual(self.set_status(order, 'IN_CUTTING'), Order.Status.DRAFT)
-        self.client.force_login(self.admin)
-        self.assertEqual(self.set_status(order, 'IN_CUTTING'), Order.Status.IN_CUTTING)
 
-        self.client.force_login(self.manager)
+        # Menejer Kroyda / Tikuvda / Tasdiqlandi / Tugatildi / Arxiv statuslarini qoralamadan to'g'ridan-to'g'ri qo'ya olmaydi
+        for forbidden in ('IN_CUTTING', 'IN_SEWING', 'CONFIRMED', 'COMPLETED', 'ARCHIVED'):
+            self.assertEqual(self.set_status(order, forbidden), Order.Status.DRAFT)
+
+        # Qoralama -> Tasdiqlash (Jarayonda): ruxsat etiladi, keyin tahrir va orqaga qaytarish qulflanadi
+        self.assertEqual(self.set_status(order, Order.Status.IN_PROGRESS), Order.Status.IN_PROGRESS)
         self.add_article(order, article_code='TJ-02')
         self.assertEqual(order.items.count(), 1)
-        self.assertEqual(self.set_status(order, 'ARCHIVED'), Order.Status.IN_CUTTING)    # arxivni faqat superadmin
-        # Qulfni aylanib o'tib bo'lmaydi: menejer "Qoralama"ga qaytara olmaydi va o'chira olmaydi
-        self.assertEqual(self.set_status(order, 'DRAFT'), Order.Status.IN_CUTTING)
-        self.assertEqual(self.set_status(order, 'CANCELLED'), Order.Status.IN_CUTTING)
+        self.assertEqual(self.set_status(order, Order.Status.DRAFT), Order.Status.IN_PROGRESS)
+        self.assertEqual(self.set_status(order, Order.Status.CANCELLED), Order.Status.IN_PROGRESS)
+        self.assertEqual(self.set_status(order, Order.Status.ARCHIVED), Order.Status.IN_PROGRESS)
         self.client.post(reverse('managers_new:order_delete', args=[order.id]))
         self.assertTrue(Order.objects.filter(id=order.id).exists())
         detail = self.client.get(reverse('managers_new:order_detail', args=[order.id]))
-        self.assertEqual(detail.context['status_choices'], [])
+        self.assertEqual(detail.context['status_choices'], [(Order.Status.COMPLETED, "Tugatildi")])
+        self.assertEqual([a['status'] for a in detail.context['manager_actions']], [Order.Status.COMPLETED])
 
+        # Jarayonda -> Tugatildi (faqat Tugatildi ga o'tadi, qulflanganicha qoladi)
+        self.assertEqual(self.set_status(order, Order.Status.COMPLETED), Order.Status.COMPLETED)
+        self.add_article(order, article_code='TJ-02')
+        self.assertEqual(order.items.count(), 1)
+        self.assertEqual(self.set_status(order, Order.Status.IN_PROGRESS), Order.Status.COMPLETED)
+        self.assertEqual(self.set_status(order, Order.Status.DRAFT), Order.Status.COMPLETED)
+
+        # Tugatildi -> Arxivga joylash
+        self.assertEqual(self.set_status(order, Order.Status.ARCHIVED), Order.Status.ARCHIVED)
+        detail = self.client.get(reverse('managers_new:order_detail', args=[order.id]))
+        self.assertEqual(detail.context['status_choices'], [])
+        self.assertEqual(detail.context['manager_actions'], [])
+        self.assertEqual(self.set_status(order, Order.Status.COMPLETED), Order.Status.ARCHIVED)
+
+        # Superadmin arxivdan ham tahrirlay oladi va Qoralamaga qaytara oladi
         self.client.force_login(self.admin)
         self.add_article(order, article_code='TJ-02')
         self.assertEqual(order.items.count(), 2)
-        self.assertEqual(self.set_status(order, 'DRAFT'), Order.Status.DRAFT)   # superadmin qaytara oladi
+        self.assertEqual(self.set_status(order, Order.Status.DRAFT), Order.Status.DRAFT)
 
     def test_cancelled_order_is_locked_until_returned_to_draft(self):
         order = self.create_order()
         self.add_article(order)
-        self.assertEqual(self.set_status(order, 'CONFIRMED'), Order.Status.CONFIRMED)
-        self.assertEqual(self.set_status(order, 'CANCELLED'), Order.Status.CANCELLED)
+        self.assertEqual(self.set_status(order, Order.Status.CANCELLED), Order.Status.CANCELLED)
         self.add_article(order, article_code='TJ-02')
         self.assertEqual(order.items.count(), 1)                       # bekor qilingan zakaz tahrirlanmaydi
-        self.assertEqual(self.set_status(order, 'DRAFT'), Order.Status.DRAFT)
+        self.assertEqual(self.set_status(order, Order.Status.DRAFT), Order.Status.DRAFT)
         self.add_article(order, article_code='TJ-02')
         self.assertEqual(order.items.count(), 2)
+
+        # Kesim (pastal) bor bekor qilingan zakazni menejer Qoralamaga qaytara olmaydi
+        item = order.items.first()
+        size = item.sizes.first()
+        batch = CuttingBatch.objects.create(order_item=item, batch_number=1)
+        CuttingBatchItem.objects.create(batch=batch, order_item_size=size, quantity=5)
+        self.assertEqual(self.set_status(order, Order.Status.CANCELLED), Order.Status.CANCELLED)
+        self.assertEqual(self.set_status(order, Order.Status.DRAFT), Order.Status.CANCELLED)
 
     def test_auto_prosjyot_follows_quantity(self):
         order = self.create_order()
@@ -293,7 +316,7 @@ class ManagersNewTest(TestCase):
 
     def test_confirm_needs_article_and_superadmin_reassigns(self):
         order = self.create_order()
-        self.client.post(reverse('managers_new:order_status', args=[order.id]), {'status': 'CONFIRMED'})
+        self.client.post(reverse('managers_new:order_status', args=[order.id]), {'status': Order.Status.IN_PROGRESS})
         order.refresh_from_db()
         self.assertEqual(order.status, Order.Status.DRAFT)
 
@@ -341,14 +364,51 @@ class ManagersNewTest(TestCase):
 
     def test_new_flow_orders_hidden_from_old_pages_and_manager_restricted(self):
         Order.objects.create(order_number='OLD-1', client_name='X5')
-        self.create_order()
+        order = self.create_order()
+        self.add_article(order)
         self.assertRedirects(self.client.get(reverse('production:order_list')), reverse('managers_new:order_list'),
                              fetch_redirect_response=False)
+
+        # Qoralama (DRAFT) zakaz boshqa bo'limlarda ko'rinmaydi
         self.client.force_login(self.admin)
-        for url in (reverse('production:order_list'), reverse('manager_dashboard'), reverse('superadmin_orders_list')):
+        for url in (reverse('production:order_list'), reverse('superadmin_orders_list')):
             page = self.client.get(url)
-            self.assertContains(page, 'OLD-1')
-            self.assertNotContains(page, 'DM-46')
+            self.assertNotIn(order.id, [o.id for o in page.context['orders']], msg=f"DRAFT ko'rinmasin: {url}")
+        for url in (
+            reverse('manager_dashboard'),
+            reverse('cutting_dashboard'),
+            reverse('norma_canvas'),
+            reverse('production:sewing_statistics_orders'),
+            reverse('meto_hub_flow_zakazlar'),
+            f"{reverse('packing:hub')}?tab=zakazlar",
+        ):
+            page = self.client.get(url)
+            self.assertNotContains(page, 'DM-46', msg_prefix=f"DRAFT ko'rinmasin: {url}")
+        self.assertContains(self.client.get(reverse('production:order_list')), 'OLD-1')
+        self.assertContains(self.client.get(reverse('manager_dashboard')), 'OLD-1')
+        self.assertContains(self.client.get(reverse('superadmin_orders_list')), 'OLD-1')
+
+        # Menejer tasdiqlab Jarayonga (IN_PROGRESS) o'tkazgach, Kroy va boshqa bo'limlarda avtomatik ochiladi
+        self.client.force_login(self.manager)
+        self.assertEqual(self.set_status(order, Order.Status.IN_PROGRESS), Order.Status.IN_PROGRESS)
+
+        self.client.force_login(self.admin)
+        for url in (reverse('production:order_list'), reverse('superadmin_orders_list')):
+            page = self.client.get(url)
+            self.assertIn(order.id, [o.id for o in page.context['orders']], msg=f"IN_PROGRESS ko'rinsin: {url}")
+        for url in (
+            reverse('cutting_dashboard'),
+            reverse('norma_canvas'),
+            reverse('superadmin_orders_list'),
+            reverse('production:order_list'),
+            reverse('production:sewing_statistics_orders'),
+            reverse('meto_hub_flow_zakazlar'),
+            f"{reverse('packing:hub')}?tab=zakazlar",
+        ):
+            page = self.client.get(url)
+            self.assertContains(page, 'DM-46', msg_prefix=f"IN_PROGRESS ko'rinsin: {url}")
+        # Eski /managers/ bo'limida esa baribir ko'rinmaydi
+        self.assertNotContains(self.client.get(reverse('manager_dashboard')), 'DM-46')
 
     def test_excel_exports(self):
         order = self.create_order()

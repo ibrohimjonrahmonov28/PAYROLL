@@ -427,7 +427,7 @@ def _ctx_meto(request):
         's2_done_qty': s2_done_qty,
     }
     orders_filter = Order.objects.filter(meto_beta=True).exclude(
-        status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED]
+        status__in=[Order.Status.DRAFT, Order.Status.ARCHIVED, Order.Status.CANCELLED]
     ).order_by('-created_at')[:100]
 
     return {
@@ -551,7 +551,7 @@ def _ctx_tasnif(request):
         's2_done_qty': s2_done_qty,
     }
     orders_filter = Order.objects.filter(meto_beta=True).exclude(
-        status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED]
+        status__in=[Order.Status.DRAFT, Order.Status.ARCHIVED, Order.Status.CANCELLED]
     ).order_by('-created_at')[:100]
 
     return {
@@ -744,7 +744,7 @@ def _ctx_yukxat(request):
 
 def _ctx_zakazlar(request):
     search = request.GET.get('q', '').strip()
-    orders = Order.objects.exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
+    orders = Order.objects.exclude(status__in=[Order.Status.DRAFT, Order.Status.ARCHIVED, Order.Status.CANCELLED])
     if search:
         orders = orders.filter(Q(order_number__icontains=search) | Q(client_name__icontains=search))
     return {'orders': orders.order_by('-meto_beta', '-created_at')[:200], 'search': search}
@@ -815,7 +815,7 @@ def _hub_stats(allowed_keys, can_containers):
         total_ship = Shipment.objects.count()
         stats['yukxat'] = (open_ship, "yo'lda", [("Yo'lda", open_ship, 'sky'), ('Jami', total_ship, 'slate')])
     if 'zakazlar' in allowed_keys:
-        active_orders = Order.objects.exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
+        active_orders = Order.objects.exclude(status__in=[Order.Status.DRAFT, Order.Status.ARCHIVED, Order.Status.CANCELLED])
         new_cnt = active_orders.filter(meto_beta=True).count()
         old_cnt = active_orders.filter(meto_beta=False).count()
         pills = [('Yangi oqim', new_cnt, 'emerald')]

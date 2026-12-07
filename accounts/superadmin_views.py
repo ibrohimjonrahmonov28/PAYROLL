@@ -79,11 +79,11 @@ def superadmin_dashboard(request):
     all_time_paid = WorkerPayout.objects.aggregate(s=Sum('amount'))['s'] or Decimal('0')
     all_time_balance = all_time_earned - all_time_paid
 
-    # 2. Ishlab chiqarish buyurtmalari
-    old_flow_orders = Order.objects.filter(is_new_flow=False)   # Managerlar NEW zakazlari test davrida hisoblanmaydi
-    orders_count = old_flow_orders.count()
-    active_orders = old_flow_orders.filter(status=Order.Status.IN_PROGRESS).count()
-    completed_orders = old_flow_orders.filter(status=Order.Status.COMPLETED).count()
+    # 2. Ishlab chiqarish buyurtmalari (qoralama/bekor yangi zakazlardan tashqari)
+    visible_orders = Order.objects.exclude(is_new_flow=True, status__in=[Order.Status.DRAFT, Order.Status.CANCELLED])
+    orders_count = visible_orders.count()
+    active_orders = visible_orders.filter(status=Order.Status.IN_PROGRESS).count()
+    completed_orders = visible_orders.filter(status=Order.Status.COMPLETED).count()
 
     # 3. Foydalanuvchilar soni
     masters_count = User.objects.filter(role=User.Role.MASTER).count()
@@ -2698,7 +2698,7 @@ def superadmin_orders_list(request):
                 messages.error(request, f"Xatolik yuz berdi: {str(e)}")
 
     search_q = request.GET.get('q', '').strip()
-    orders = Order.objects.filter(is_new_flow=False).annotate(   # Managerlar NEW zakazlari test davrida ko'rinmaydi
+    orders = Order.objects.exclude(is_new_flow=True, status__in=[Order.Status.DRAFT, Order.Status.CANCELLED]).annotate(
         annotated_completed_tickets=Count('boxes__tickets', filter=Q(boxes__tickets__status=Ticket.Status.SCANNED), distinct=True),
         annotated_total_tickets=Count('boxes__tickets', distinct=True),
         annotated_total_boxes_qty=Sum('boxes__quantity', distinct=True)
@@ -4275,7 +4275,9 @@ def superadmin_orders_balance(request):
     search_query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
 
-    orders_qs = Order.objects.filter(is_new_flow=False).select_related('customer', 'article__model').prefetch_related(   # Managerlar NEW test davrida ko'rinmaydi
+    orders_qs = Order.objects.exclude(
+        is_new_flow=True, status__in=[Order.Status.DRAFT, Order.Status.CANCELLED]
+    ).select_related('customer', 'article__model').prefetch_related(
         'items__article__model'
     ).order_by('-created_at')
 
@@ -4311,7 +4313,9 @@ def superadmin_orders_balance_export_excel(request):
     search_query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
 
-    orders_qs = Order.objects.filter(is_new_flow=False).select_related('customer', 'article__model').prefetch_related(   # Managerlar NEW test davrida ko'rinmaydi
+    orders_qs = Order.objects.exclude(
+        is_new_flow=True, status__in=[Order.Status.DRAFT, Order.Status.CANCELLED]
+    ).select_related('customer', 'article__model').prefetch_related(
         'items__article__model'
     ).order_by('-created_at')
 

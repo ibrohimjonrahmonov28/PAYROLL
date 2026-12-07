@@ -36,7 +36,7 @@
 
     <!-- Status, menejer, o'chirish -->
     <div class="flex flex-wrap items-center gap-3">
-        {% if status_choices %}
+        {% if is_superadmin %}
         <form method="POST" action="{% url 'managers_new:order_status' order.id %}" class="flex items-center gap-2">
             {% csrf_token %}
             <select name="status" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
@@ -46,6 +46,16 @@
             </select>
             <button class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white">Statusni qo'yish</button>
         </form>
+        {% elif manager_actions %}
+        {% for act in manager_actions %}
+        <form method="POST" action="{% url 'managers_new:order_status' order.id %}"{% if act.confirm %} onsubmit="return confirm('{{ act.confirm|escapejs }}');"{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="status" value="{{ act.status }}">
+            <button class="px-4 py-2 rounded-xl {{ act.btn_class }} text-sm font-bold">
+                <i class="fa-solid {{ act.icon }} mr-1"></i> {{ act.label }}
+            </button>
+        </form>
+        {% endfor %}
         {% else %}
         <span class="text-xs text-slate-400"><i class="fa-solid fa-lock mr-1"></i> Bu holatdagi zakaz statusini faqat superadmin o'zgartiradi.</span>
         {% endif %}

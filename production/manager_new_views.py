@@ -2,13 +2,13 @@
 Managerlar NEW (/managers-new/, egasi talabi 2026-11-11): menejer zakaz list va mato zakazini kiritadi.
 - Menejer faqat o'zi ochgan zakazni ko'radi va tahrirlaydi. Superadmin hammasini qiladi: zakazni boshqa menejerga
   o'tkazadi, arxivlaydi.
-- Status: menejer faqat Qoralama / Tasdiqlandi / Bekor qilindi orasida o'zgartiradi. Kroyda, Tikuvda, Tugadi, Arxiv
-  statuslarini va ulardan orqaga qaytarishni faqat superadmin qiladi (aks holda menejer "Qoralama"ga qaytarib
-  kroy qulfini aylanib o'tardi).
+- Status: menejer oddiy zanjirda yuradi: Qoralama → Tasdiqlash (Jarayonda, shunda avtomatik Kroy va boshqa bo'limlarda
+  ochiladi va tahrirlash qulflanadi) → Tugatildi → Arxiv (1-2 oydan keyin), hamda Qoralamadan Bekor qilindi.
+  "Kroyda" / "Tikuvda" qo'lda qo'yilmaydi. Superadmin barcha 5 ta status orasida o'zgartira oladi.
 - Har artikul yangi yaratiladi: Article.code = "<menejer yozgan kod> · <zakaz raqami>" (kod butun tizimda takrorlanmas,
   eski artikullar menejerga ko'rsatilmaydi).
 - Razmerlar har artikulda alohida (OrderItem.size_labels): bir zakazda kattalar va bolalar artikuli bo'lishi mumkin.
-- Kroy boshlangach (Kroyda, Tikuvda, Tugadi, Arxiv) va bekor qilingan zakazni tahrirni faqat superadmin qiladi;
+- Kroy ochilgach (Jarayonda, Tugatildi, Arxiv) va bekor qilingan zakazni tahrirni faqat superadmin qiladi;
   o'zgarishlar OrderChangeLog'da batafsil (razmer, mato, rasm).
 - Formada xato chiqsa yuklangan rasmlar vaqtinchalik saqlanadi (sessiya tokeni), qayta tanlash shart emas.
 - Test davrida bu zakazlar (Order.is_new_flow) eski sahifalarda ko'rinmaydi. Sklad va kroy keyingi bosqichlarda.
@@ -45,19 +45,21 @@ SIZE_PRESETS = (
 )
 STATUS_LABELS = OrderedDict([
     (Order.Status.DRAFT, "Qoralama"),
-    (Order.Status.CONFIRMED, "Tasdiqlandi"),
-    (Order.Status.IN_CUTTING, "Kroyda"),
-    (Order.Status.IN_SEWING, "Tikuvda"),
-    (Order.Status.COMPLETED, "Tugadi"),
+    (Order.Status.IN_PROGRESS, "Jarayonda"),
+    (Order.Status.COMPLETED, "Tugatildi"),
     (Order.Status.CANCELLED, "Bekor qilindi"),
     (Order.Status.ARCHIVED, "Arxiv"),
 ])
-# Kroy boshlangan: tahrir ham, status ham faqat superadmin
-LOCKED_STATUSES = {Order.Status.IN_CUTTING, Order.Status.IN_SEWING, Order.Status.COMPLETED, Order.Status.ARCHIVED}
+# Tasdiqlangan (Jarayonda) va undan keyingi bosqichlar: tahrir va orqaga qaytarish faqat superadmin
+LOCKED_STATUSES = {
+    Order.Status.IN_PROGRESS,
+    Order.Status.IN_CUTTING,
+    Order.Status.IN_SEWING,
+    Order.Status.COMPLETED,
+    Order.Status.ARCHIVED,
+}
 # Bekor qilingan zakaz ham tahrirlanmaydi (menejer avval "Qoralama"ga qaytaradi)
 EDIT_LOCKED_STATUSES = LOCKED_STATUSES | {Order.Status.CANCELLED}
-# Menejer qo'ya oladigan statuslar (faqat shu statuslardagi zakazda)
-MANAGER_STATUSES = (Order.Status.DRAFT, Order.Status.CONFIRMED, Order.Status.CANCELLED)
 FABRIC_FIELDS = ('id', 'name', 'composition', 'width_cm', 'density_gsm', 'color', 'factory_color_code',
                  'kg_per_piece', 'prosjyot_percent', 'raw_percent', 'export_date')
 FABRIC_LABELS = {
@@ -116,16 +118,70 @@ def _can_edit(user, order):
 def _lock_message(order):
     if order.status == Order.Status.CANCELLED:
         return "Bekor qilingan zakazni tahrirlash uchun avval statusni «Qoralama»ga qaytaring."
-    return "Kroy boshlangan zakazni faqat superadmin o'zgartira oladi."
+    if order.status in (Order.Status.IN_PROGRESS, Order.Status.IN_CUTTING, Order.Status.IN_SEWING):
+        return "Tasdiqlangan (jarayondagi) zakaz kroy va boshqa bo'limlarda ochiq — uni faqat superadmin o'zgartira oladi."
+    return "Tugatilgan yoki arxivlangan zakazni faqat superadmin o'zgartira oladi."
+
+
+def _manager_allowed_targets(order):
+    """Menejer joriy statusdan qaysi keyingi statuslarga o'tkaza olishini qaytaradi."""
+    if order.status in (Order.Status.DRAFT, Order.Status.CONFIRMED):
+        return [Order.Status.IN_PROGRESS, Order.Status.CANCELLED]
+    if order.status in (Order.Status.IN_PROGRESS, Order.Status.IN_CUTTING, Order.Status.IN_SEWING):
+        return [Order.Status.COMPLETED]
+    if order.status == Order.Status.COMPLETED:
+        return [Order.Status.ARCHIVED]
+    if order.status == Order.Status.CANCELLED:
+        return [Order.Status.DRAFT] if not _has_production(order) else []
+    return []
+
+
+_MANAGER_ACTION_SPECS = {
+    Order.Status.IN_PROGRESS: {
+        'label': "Tasdiqlash (Jarayonga)",
+        'icon': 'fa-check',
+        'btn_class': 'bg-emerald-600 hover:bg-emerald-500 text-white',
+        'confirm': "Zakaz tasdiqlansinmi? Tasdiqlangach avtomatik Kroy va boshqa bo'limlarda ochiladi va tahrirlash qulflanadi.",
+    },
+    Order.Status.COMPLETED: {
+        'label': "Tugatildi",
+        'icon': 'fa-flag-checkered',
+        'btn_class': 'bg-emerald-600 hover:bg-emerald-500 text-white',
+        'confirm': "Zakaz to'liq bitdimi? Tugatildi holatiga o'tkazilsinmi?",
+    },
+    Order.Status.ARCHIVED: {
+        'label': "Arxivga joylash",
+        'icon': 'fa-box-archive',
+        'btn_class': 'bg-slate-700 hover:bg-slate-600 text-white',
+        'confirm': "Zakaz arxivga joylansinmi?",
+    },
+    Order.Status.CANCELLED: {
+        'label': "Bekor qilish",
+        'icon': 'fa-ban',
+        'btn_class': 'bg-rose-500/10 hover:bg-rose-600 hover:text-white border border-rose-500/40 text-rose-400',
+        'confirm': "Zakaz bekor qilinsinmi?",
+    },
+    Order.Status.DRAFT: {
+        'label': "Qoralamaga qaytarish",
+        'icon': 'fa-rotate-left',
+        'btn_class': 'bg-sky-600/20 hover:bg-sky-600 hover:text-white border border-sky-500/40 text-sky-300',
+        'confirm': "",
+    },
+}
+
+
+def _manager_status_actions(order):
+    return [
+        {'status': st, **_MANAGER_ACTION_SPECS[st]}
+        for st in _manager_allowed_targets(order)
+    ]
 
 
 def _status_choices(user, order):
     """Shu foydalanuvchi shu zakazga qo'ya oladigan statuslar (bo'sh ro'yxat — statusni o'zgartira olmaydi)."""
     if user.is_superadmin():
         return list(STATUS_LABELS.items())
-    if order.status not in MANAGER_STATUSES:
-        return []
-    return [(key, STATUS_LABELS[key]) for key in MANAGER_STATUSES]
+    return [(key, STATUS_LABELS[key]) for key in _manager_allowed_targets(order)]
 
 
 def _active_managers():
@@ -527,6 +583,8 @@ def order_detail(request, order_id):
         'lock_message': _lock_message(order),
         'status_label': STATUS_LABELS.get(order.status, order.get_status_display()),
         'status_choices': _status_choices(request.user, order),
+        'is_superadmin': is_super,
+        'manager_actions': [] if is_super else _manager_status_actions(order),
         'managers': managers,
         'manager_in_list': any(m.id == order.manager_id for m in managers),
         'logs': order.change_logs.select_related('user')[:50],
@@ -542,18 +600,23 @@ def order_status(request, order_id):
     allowed = dict(_status_choices(request.user, order))
     if new_status not in allowed:
         if not allowed:
-            messages.error(request, f"«{STATUS_LABELS.get(order.status, order.status)}» holatidagi zakaz statusini "
+            messages.error(request, f"«{STATUS_LABELS.get(order.status, order.get_status_display())}» holatidagi zakaz statusini "
                                     f"faqat superadmin o'zgartiradi.")
         else:
-            messages.error(request, "Bu statusni faqat superadmin qo'yadi.")
+            messages.error(request, "Bu holatga o'tkazib bo'lmaydi (faqat ruxsat etilgan bosqichga yoki superadmin orqali o'tiladi).")
     elif new_status not in (Order.Status.DRAFT, Order.Status.CANCELLED) and not order.items.exists():
         messages.error(request, "Avval kamida bitta artikul qo'shing.")
     elif new_status != order.status:
-        old_label = STATUS_LABELS.get(order.status, order.status)
+        old_status = order.status
+        old_label = STATUS_LABELS.get(old_status, order.get_status_display())
         order.status = new_status
         order.save(update_fields=['status'])
-        _log(order, request.user, f"Status: {old_label} → {STATUS_LABELS[new_status]}")
-        messages.success(request, f"Status: {STATUS_LABELS[new_status]}.")
+        if old_status == Order.Status.DRAFT and new_status == Order.Status.IN_PROGRESS:
+            _log(order, request.user, "Status: Qoralama → Jarayonda (tasdiqlandi, bo'limlarda ochildi)")
+            messages.success(request, "Zakaz tasdiqlandi va Jarayonga o'tkazildi — Kroy va boshqa bo'limlarda avtomatik ochildi.")
+        else:
+            _log(order, request.user, f"Status: {old_label} → {STATUS_LABELS[new_status]}")
+            messages.success(request, f"Status: {STATUS_LABELS[new_status]}.")
     return redirect('managers_new:order_detail', order_id=order.id)
 
 
