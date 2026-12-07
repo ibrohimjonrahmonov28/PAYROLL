@@ -1879,14 +1879,19 @@
                     qtyHint.classList.remove('hidden');
                 }
             } else {
+                const origQty = b.quantity || 50;
+                const minAllowed = Math.max(1, origQty - 2);
+                const maxAllowed = origQty + 2;
                 if (qtyTitle) {
                     qtyTitle.innerText = "Qutidagi son";
                     qtyTitle.className = "text-xs sm:text-sm font-black uppercase text-indigo-400 tracking-widest block";
                 }
-                qtyInput.value = b.quantity || 50;
-                qtyInput.removeAttribute('max');
+                qtyInput.value = origQty;
+                qtyInput.min = minAllowed;
+                qtyInput.max = maxAllowed;
                 if (qtyHint) {
-                    qtyHint.classList.add('hidden');
+                    qtyHint.innerText = `Ruxsat: ${minAllowed}–${maxAllowed} dona (±2)`;
+                    qtyHint.classList.remove('hidden');
                 }
             }
 
@@ -1908,14 +1913,23 @@
             }
         }
 
-        // 1-qadamda sonni oshirish / kamaytirish
+        function getAllowedQtyBounds() {
+            if (currentBox && currentBox.mode === 'REPAIR_RETURN') {
+                return { min: 1, max: currentBox.controlled_repair_qty || 999 };
+            }
+            const orig = (currentBox && currentBox.quantity) ? currentBox.quantity : 50;
+            return { min: Math.max(1, orig - 2), max: orig + 2 };
+        }
+
+        // 1-qadamda sonni oshirish / kamaytirish (qat'iy ±2 cheklov bilan)
         function adjustBoxQty(delta) {
             const input = document.getElementById('input-box-qty');
-            let val = (parseInt(input.value) || 0) + delta;
-            if (val < 1) val = 1;
-            if (currentBox && currentBox.mode === 'REPAIR_RETURN') {
-                const maxVal = currentBox.controlled_repair_qty || 999;
-                if (val > maxVal) val = maxVal;
+            const bounds = getAllowedQtyBounds();
+            let val = (parseInt(input.value) || bounds.min) + delta;
+            if (val < bounds.min || val > bounds.max) {
+                playSound('error');
+                input.value = Math.min(bounds.max, Math.max(bounds.min, val));
+                return;
             }
             input.value = val;
             playSound('beep');
@@ -1923,12 +1937,10 @@
 
         function validateQtyInput() {
             const input = document.getElementById('input-box-qty');
-            let val = parseInt(input.value) || 1;
-            if (val < 1) val = 1;
-            if (currentBox && currentBox.mode === 'REPAIR_RETURN') {
-                const maxVal = currentBox.controlled_repair_qty || 999;
-                if (val > maxVal) val = maxVal;
-            }
+            const bounds = getAllowedQtyBounds();
+            let val = parseInt(input.value) || bounds.min;
+            if (val < bounds.min) val = bounds.min;
+            if (val > bounds.max) val = bounds.max;
             input.value = val;
         }
 
@@ -1950,11 +1962,15 @@
                 }
             }
 
-            // 2. Step 1 dagi kiritilgan sonni tasdiqlash
+            // 2. Step 1 dagi kiritilgan sonni tasdiqlash (qat'iy ±2 tekshiruvi)
             const defaultQty = isRepair ? (currentBox.controlled_repair_qty || 1) : (currentBox.quantity || 50);
-            currentVerifiedQty = parseInt(document.getElementById('input-box-qty').value) || defaultQty;
-            if (currentVerifiedQty < 1) {
-                alert("Son kamida 1 dona bo'lishi shart!");
+            const rawVal = parseInt(document.getElementById('input-box-qty').value);
+            currentVerifiedQty = isNaN(rawVal) ? defaultQty : rawVal;
+            const bounds = getAllowedQtyBounds();
+            if (currentVerifiedQty < bounds.min || currentVerifiedQty > bounds.max) {
+                playSound('error');
+                alert(`Qutidagi asl son (${defaultQty} dona) dan faqat ±2 dona (${bounds.min}–${bounds.max} oralig'ida) kiritish mumkin!`);
+                document.getElementById('input-box-qty').value = Math.min(bounds.max, Math.max(bounds.min, currentVerifiedQty));
                 return;
             }
 

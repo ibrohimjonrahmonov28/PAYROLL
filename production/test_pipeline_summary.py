@@ -206,8 +206,9 @@ class PipelineIdentityTest(TestCase):
         self._check(res.context['factory_totals'])
 
     def test_otk_overcount_shows_in_control_variance_not_dazmol(self):
-        """OTK 45 talik qutini 90 ta va 55 talik qutini 109 ta (3 ta'mir) desa:
-        box.quantity (va Dazmol) asl stiker sonida (45+55=100) qoladi, +99 farq esa OTK control_variance da ko'rinadi."""
+        """Qat'iy OTK ±2 cheklovi (egasi 2026-12-07) + box.quantity / Dazmol buzilmasligi:
+        ±2 dan tashqari sonlar (42, 48, 90) 400 bilan rad etiladi; ruxsatli +2 (45->47, 55->57)
+        esa box.quantity va Dazmolni asl stiker sonida (45+55=100) qoldirib, +4 farqni OTKda ko'rsatadi."""
         import json
         art = Article.objects.create(code='VAR-A', name='Futbolka Var')
         sew = ArticleOperation.objects.create(article=art, operation=Operation.objects.create(code='V-SEW', name='TIKISH'),
@@ -232,11 +233,23 @@ class PipelineIdentityTest(TestCase):
         otk = User.objects.create_user(username='otk_var', password='x', role=User.Role.CONTROL, assigned_screen=9)
         self.client.force_login(otk)
         submit_url = reverse('control:api_submit')
+
+        # ±2 dan tashqari barcha urinishlar qat'iy rad etiladi (45 uchun faqat 43..47 ruxsat)
+        for bad_qty in (42, 48, 90):
+            r_bad = self.client.post(submit_url, json.dumps({
+                'box_id': b_closed.id, 'mode': 'INITIAL', 'total_qty': bad_qty, 'second_sort_qty': 0, 'repair_qty': 0,
+            }), content_type='application/json')
+            self.assertEqual(r_bad.status_code, 400, f"bad_qty={bad_qty}")
+            self.assertIn('±2', r_bad.json()['message'])
+        b_closed.refresh_from_db()
+        self.assertFalse(b_closed.is_controlled)
+
+        # Ruxsatli +2 chegarasi (45 -> 47 yopilgan, 55 -> 57 ta'mirda 3 dona bilan)
         r1 = self.client.post(submit_url, json.dumps({
-            'box_id': b_closed.id, 'mode': 'INITIAL', 'total_qty': 90, 'second_sort_qty': 0, 'repair_qty': 0,
+            'box_id': b_closed.id, 'mode': 'INITIAL', 'total_qty': 47, 'second_sort_qty': 0, 'repair_qty': 0,
         }), content_type='application/json')
         r2 = self.client.post(submit_url, json.dumps({
-            'box_id': b_repair.id, 'mode': 'INITIAL', 'total_qty': 109, 'second_sort_qty': 0, 'repair_qty': 3,
+            'box_id': b_repair.id, 'mode': 'INITIAL', 'total_qty': 57, 'second_sort_qty': 0, 'repair_qty': 3,
         }), content_type='application/json')
         self.assertEqual((r1.status_code, r2.status_code), (200, 200))
 
@@ -254,9 +267,9 @@ class PipelineIdentityTest(TestCase):
         for totals in (model_totals, order_totals):
             self.assertEqual(totals['boxed'], 100)
             self.assertEqual(totals['dazmol_total'], 100)
-            self.assertEqual(totals['first_sort_total'], 196)
+            self.assertEqual(totals['first_sort_total'], 101)
             self.assertEqual(totals['in_repair'], 3)
-            self.assertEqual(totals['control_variance'], 99)
+            self.assertEqual(totals['control_variance'], 4)
             self.assertEqual(
                 totals['dazmol_total'] + totals['control_variance'],
                 totals['waiting_control'] + totals['in_repair'] + totals['first_sort_total'] + totals['second_sort_total'],

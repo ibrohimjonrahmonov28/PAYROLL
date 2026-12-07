@@ -238,9 +238,16 @@ Ta'mir bo'lsa chek (QR "TAMIR1:<quti kodi>", qayta ta'mirda TAMIR2:...) shu komp
         return parseInt(document.getElementById('otk-total').value, 10) || 0;
     }
 
+    function totalBounds() {
+        const orig = (otkBox && otkBox.quantity) ? otkBox.quantity : 1;
+        return { min: Math.max(1, orig - 2), max: orig + 2 };
+    }
+
     function stepTotal(delta) {
         const inp = document.getElementById('otk-total');
-        inp.value = Math.max(1, (parseInt(inp.value, 10) || 1) + delta);
+        const { min, max } = totalBounds();
+        const next = (parseInt(inp.value, 10) || min) + delta;
+        inp.value = Math.min(max, Math.max(min, next));
         renderPieces();
     }
 
@@ -315,7 +322,10 @@ Ta'mir bo'lsa chek (QR "TAMIR1:<quti kodi>", qayta ta'mirda TAMIR2:...) shu komp
         }
 
         document.getElementById('otk-total-wrap').classList.toggle('hidden', repair);
-        document.getElementById('otk-total').value = b.quantity;
+        const totalInp = document.getElementById('otk-total');
+        totalInp.value = b.quantity;
+        totalInp.min = Math.max(1, b.quantity - 2);
+        totalInp.max = b.quantity + 2;
         document.getElementById('otk-first-label').textContent = repair ? 'Tuzaldi → 1-sort' : '1-sort';
         document.getElementById('otk-defect-label').textContent = repair ? 'Brak → 2-sort' : '2-sort';
         document.getElementById('otk-repair-label').textContent = repair ? "Qayta ta'mir" : "Ta'mir";
@@ -556,9 +566,14 @@ Ta'mir bo'lsa chek (QR "TAMIR1:<quti kodi>", qayta ta'mirda TAMIR2:...) shu komp
     async function saveOtk() {
         if (!otkBox) return;
         const base = baseQty();
-        if (!isRepairMode() && base < 1) {
-            otkAlert(false, 'Qutidagi sonni kiriting.');
-            return;
+        if (!isRepairMode()) {
+            const { min, max } = totalBounds();
+            if (base < min || base > max) {
+                otkAlert(false, `Qutidagi asl son (${otkBox.quantity} dona) dan faqat ±2 dona (${min}–${max} oralig'ida) kiritish mumkin!`);
+                document.getElementById('otk-total').value = Math.min(max, Math.max(min, base || min));
+                renderPieces();
+                return;
+            }
         }
         if (otkDefects.length + otkRepairs.length > base) {
             otkAlert(false, "2-sort va ta'mir jami sondan oshib ketdi.");
@@ -597,7 +612,15 @@ Ta'mir bo'lsa chek (QR "TAMIR1:<quti kodi>", qayta ta'mirda TAMIR2:...) shu komp
         otkInput.value = '';
         if (code) lookupOtk(code);
     });
-    document.getElementById('otk-total').addEventListener('input', renderPieces);
+    const otkTotalEl = document.getElementById('otk-total');
+    otkTotalEl.addEventListener('input', renderPieces);
+    otkTotalEl.addEventListener('change', () => {
+        if (!otkBox || isRepairMode()) return;
+        const { min, max } = totalBounds();
+        const v = parseInt(otkTotalEl.value, 10) || min;
+        otkTotalEl.value = Math.min(max, Math.max(min, v));
+        renderPieces();
+    });
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && pieceKind) closePiece();
     });

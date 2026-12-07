@@ -597,6 +597,18 @@ def control_submit_inspection_api(request):
 
         if total_qty < 1:
             return JsonResponse({'status': 'ERROR', 'message': "Qutidagi umumiy son kamida 1 dona bo'lishi shart!"}, status=400)
+        # Qat'iy OTK cheklovi (egasi talabi 2026-12-07): qutining asl sonidan faqat ±2 dona oralig'ida ruxsat
+        min_allowed = max(1, box.quantity - 2)
+        max_allowed = box.quantity + 2
+        if total_qty < min_allowed or total_qty > max_allowed:
+            return JsonResponse({
+                'status': 'ERROR',
+                'message': (
+                    f"Qutidagi asl son ({box.quantity} dona) dan faqat ±2 dona "
+                    f"({min_allowed}–{max_allowed} oralig'ida) kiritish mumkin! "
+                    f"Kiritilgan son: {total_qty} dona."
+                )
+            }, status=400)
         if second_sort < 0 or repair_qty < 0:
             return JsonResponse({'status': 'ERROR', 'message': "Sort yoki ta'mir soni manfiy bo'lishi mumkin emas!"}, status=400)
         if second_sort + repair_qty > total_qty:
