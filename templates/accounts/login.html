@@ -188,7 +188,11 @@
   pw.addEventListener('blur', () => caps.classList.remove('on'));
   if (form.username.value) pw.focus();
   // Orqaga qaytilganda tugma "yuklanmoqda" holatida qolib ketmasin
-  window.addEventListener('pageshow', () => { btn.classList.remove('loading'); btn.removeAttribute('aria-busy'); });
+  window.addEventListener('pageshow', e => {
+    // Brauzer/planshet sahifani xotiradan (bfcache) tiklasa — CSRF tokeni eskirgan bo'lishi mumkin: yangisini olamiz
+    if (e.persisted) { location.reload(); return; }
+    btn.classList.remove('loading'); btn.removeAttribute('aria-busy');
+  });
 
   form.addEventListener('submit', e => {
     const u = form.username.value.trim(), p = form.password.value;

@@ -62,6 +62,9 @@ if csrf_env:
             CSRF_TRUSTED_ORIGINS.append(origin)
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# CSRF xatosida quruq 403 o'rniga: login — qayta ochiladi, API — JSON xabar (accounts.views.csrf_failure)
+CSRF_FAILURE_VIEW = 'accounts.views.csrf_failure'
 USE_X_FORWARDED_HOST = True
 
 

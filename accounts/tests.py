@@ -2626,3 +2626,51 @@ class LoginPageTest(TestCase):
         res = self.client.post('/login/', {'username': 'kirish_test', 'password': 'xato'})
         self.assertContains(res, "Login yoki parol noto")
         self.assertContains(res, 'value="kirish_test"')
+
+
+class LoginCsrfFailureTest(TestCase):
+    """Eskirgan login sahifasi (CSRF token mos emas) — quruq 403 emas, login qayta ochiladi (2026-12-07)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='csrf_user', password='togri-parol', role=User.Role.ADMIN)
+        self.client = Client(enforce_csrf_checks=True)
+
+    def test_login_page_is_not_cached(self):
+        res = self.client.get('/login/')
+        self.assertIn('no-cache', res['Cache-Control'])
+        self.assertIn('no-store', res['Cache-Control'])
+
+    def test_stale_token_redirects_back_to_login_with_message(self):
+        self.client.get('/login/')
+        res = self.client.post('/login/', {
+            'csrfmiddlewaretoken': 'x' * 64, 'username': 'csrf_user', 'password': 'togri-parol',
+            'next': '/superadmin/payroll/',
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res['Location'], '/login/?next=%2Fsuperadmin%2Fpayroll%2F')
+        page = self.client.get(res['Location'])
+        self.assertContains(page, 'Sahifa eskirgan edi')
+        # Yangi sahifadagi token bilan kirish ishlaydi
+        import re
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', page.content.decode()).group(1)
+        ok = self.client.post('/login/', {'csrfmiddlewaretoken': token, 'username': 'csrf_user', 'password': 'togri-parol'})
+        self.assertEqual(ok.status_code, 302)
+        self.assertNotIn('/login/', ok['Location'])
+
+    def test_stale_token_external_next_is_dropped(self):
+        self.client.get('/login/')
+        res = self.client.post('/accounts/login/', {'csrfmiddlewaretoken': 'x' * 64, 'next': 'https://evil.example/'})
+        self.assertEqual(res['Location'], '/accounts/login/')
+
+    def test_already_logged_in_elsewhere_goes_to_own_page(self):
+        self.client.force_login(self.user)
+        res = self.client.post('/login/', {'csrfmiddlewaretoken': 'x' * 64, 'username': 'a', 'password': 'b'})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res['Location'], '/login/')
+
+    def test_api_gets_json_message(self):
+        sklad = User.objects.create_user(username='csrf_sklad', password='x', role=User.Role.METO_SKLAD)
+        self.client.force_login(sklad)
+        res = self.client.post('/tayyorlov/api/unlink-all/', data='{}', content_type='application/json')
+        self.assertEqual(res.status_code, 403)
+        self.assertIn('Sahifa eskirgan', res.json()['message'])

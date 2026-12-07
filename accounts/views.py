@@ -1,9 +1,43 @@
+from urllib.parse import urlencode
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
+from django.http import JsonResponse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.csrf import csrf_failure as django_csrf_failure
+from django.views.decorators.cache import never_cache
 from .models import Worker, User
 
+LOGIN_PATHS = ('/login/', '/accounts/login/')
 
+
+def csrf_failure(request, reason=''):
+    """CSRF xatosi (settings.CSRF_FAILURE_VIEW). Ko'pincha sahifa eskirgan: brauzer/planshet login sahifasini
+    keshdan tiklagan yoki boshqa oynada kirilib token yangilangan (server logida «CSRF token from POST incorrect»).
+    Login sahifasida quruq 403 o'rniga qaytadan ochiladi (yoki allaqachon kirgan bo'lsa — o'z sahifasiga),
+    API so'rovlariga tushunarli JSON xabar beriladi, qolganida — Django'ning standart 403 sahifasi."""
+    path = request.path_info
+    if path in LOGIN_PATHS:
+        if request.user.is_authenticated:
+            return redirect('root_login')          # login_view rolga qarab o'z sahifasiga yo'naltiradi
+        messages.warning(request, "Sahifa eskirgan edi — login va parolni qayta kiriting.")
+        next_url = request.POST.get('next', '')
+        query = ''
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                                        require_https=request.is_secure()):
+            query = '?' + urlencode({'next': next_url})
+        return redirect(path + query)
+    if '/api/' in path or request.content_type == 'application/json' \
+            or request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({
+            'status': 'ERROR',
+            'message': "Sahifa eskirgan (xavfsizlik tokeni mos emas) — sahifani yangilab, qayta urinib ko'ring.",
+        }, status=403)
+    return django_csrf_failure(request, reason=reason)
+
+
+@never_cache
 def login_view(request):
     """
     Foydalanuvchi tizimga kirish sahifasi.
