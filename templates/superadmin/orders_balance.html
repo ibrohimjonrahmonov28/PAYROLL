@@ -9,18 +9,21 @@
     <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
         <div>
             <div class="flex items-center gap-3">
-                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-950 flex items-center justify-center font-black text-2xl shadow-lg shadow-amber-500/20">
+                <div
+                    class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-950 flex items-center justify-center font-black text-2xl shadow-lg shadow-amber-500/20">
                     <i class="fa-solid fa-scale-balanced"></i>
                 </div>
                 <div>
                     <h1 class="text-xl md:text-2xl font-black tracking-wide text-white flex items-center gap-2.5">
                         ZAKAZLAR BALANSI
-                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        <span
+                            class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                             Ishlab Chiqarish & Sdelshina
                         </span>
                     </h1>
                     <p class="text-xs text-slate-400 mt-0.5">
-                        Har bir model kesimida: nechta kesilgani, patokda hali dazmol bo'lmagan qutilar soni, dazmoldan o'tgan tayyor soni, 1 ta ish narxi va chevarlarga sarflangan umumiy summa
+                        Har bir model kesimida: nechta kesilgani, patokda hali dazmol bo'lmagan qutilar soni, dazmoldan
+                        o'tgan tayyor soni, 1 ta ish narxi va chevarlarga sarflangan umumiy summa
                     </p>
                 </div>
             </div>
@@ -28,7 +31,8 @@
 
         <!-- ACTION BUTTONS -->
         <div class="flex items-center gap-2.5">
-            <a href="{% url 'superadmin_orders_balance_export_excel' %}{% if search_query %}?q={{ search_query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}"
+                <a
+                href="{% url 'superadmin_orders_balance_export_excel' %}{% if export_query_string %}?{{ export_query_string }}{% endif %}"
                 class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-emerald-950/40">
                 <i class="fa-solid fa-file-excel text-sm"></i> Excelga Yuklash
             </a>
@@ -39,84 +43,168 @@
         </div>
     </div>
 
+    <!-- OYLAR KESIMI (oy tanlash paneli) -->
+    <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                <i class="fa-solid fa-calendar-days text-cyan-400"></i>
+                <span>Oylar kesimi</span>
+                <span class="text-[11px] font-normal normal-case text-slate-400">
+                    — tanlangan oyda sarflangan pul qaysi modellarga ketganini ko'rish
+                </span>
+            </div>
+            {% if is_monthly %}
+            <span
+                class="text-xs font-bold px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                Faol oy: {{ selected_month_label }}
+            </span>
+            {% endif %}
+        </div>
+        <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            <a href="{% url 'superadmin_orders_balance' %}{% if base_filter_query %}?{{ base_filter_query }}{% endif %}"
+                class="flex-shrink-0 px-3.5 py-2 rounded-xl border text-xs transition flex flex-col justify-center {% if not is_monthly %}bg-amber-500 text-slate-950 border-amber-400 font-black shadow-lg shadow-amber-500/20{% else %}bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-600 font-bold{% endif %}">
+                <span>Barcha vaqt</span>
+                <span
+                    class="text-[10px] {% if not is_monthly %}text-slate-900/80{% else %}text-slate-500{% endif %}">Umumiy
+                    balans</span>
+            </a>
+            {% for m in available_months %}
+            <a href="{% url 'superadmin_orders_balance' %}?month={{ m.value }}{% if base_filter_query %}&{{ base_filter_query }}{% endif %}"
+                class="flex-shrink-0 px-3.5 py-2 rounded-xl border text-xs transition flex flex-col justify-center {% if selected_month == m.value %}bg-cyan-500/20 border-cyan-400 text-white font-black shadow-lg shadow-cyan-500/10{% else %}bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-600 font-bold{% endif %}">
+                <span class="flex items-center gap-1.5">
+                    <span>{{ m.label }}</span>
+                    <span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-800/80 text-slate-400 font-semibold">{{
+                        m.orders_cnt }} zakaz</span>
+                </span>
+                <span
+                    class="text-[11px] digital-font {% if selected_month == m.value %}text-cyan-300{% else %}text-emerald-400/90{% endif %}">
+                    {{ m.total_money_fmt }} UZS
+                </span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
     <!-- SUMMARY KPI STATS -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- 1. Jami Kesilgan -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
+        <div
+            class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
             <div>
                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Jami Kesilgan</span>
-                <span class="text-2xl font-black text-white digital-font mt-1 block">{{ grand_cut_total_fmt }} <span class="text-xs font-normal text-slate-400">dona</span></span>
+                <span class="text-2xl font-black text-white digital-font mt-1 block">{{ grand_cut_total_fmt }} <span
+                        class="text-xs font-normal text-slate-400">dona</span></span>
                 <span class="text-[11px] text-slate-500">{{ total_orders_count }} ta buyurtma bo'yicha</span>
             </div>
-            <div class="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center justify-center text-xl">
+            <div
+                class="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center justify-center text-xl">
                 <i class="fa-solid fa-scissors"></i>
             </div>
         </div>
 
         <!-- 2. Patokdagi Son (Dazmol bo'lmagan) -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
+        <div
+            class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
             <div>
                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Patokdagi Son</span>
-                <span class="text-2xl font-black text-amber-400 digital-font mt-1 block">{{ grand_patok_total_fmt }} <span class="text-xs font-normal text-slate-400">dona</span></span>
+                <span class="text-2xl font-black text-amber-400 digital-font mt-1 block">{{ grand_patok_total_fmt }}
+                    <span class="text-xs font-normal text-slate-400">dona</span></span>
                 <span class="text-[11px] text-amber-400/80">Patokda hali dazmol bo'lmagan qutilar</span>
             </div>
-            <div class="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center text-xl">
+            <div
+                class="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center text-xl">
                 <i class="fa-solid fa-boxes-stacked"></i>
             </div>
         </div>
 
         <!-- 3. Dazmoldan O'tgan (Tayyor) -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
+        <div
+            class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
             <div>
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Dazmoldan O'tgan Son</span>
-                <span class="text-2xl font-black text-emerald-400 digital-font mt-1 block">{{ grand_dazmol_total_fmt }} <span class="text-xs font-normal text-slate-400">dona</span></span>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">{% if is_monthly %}Shu
+                    Oyda Dazmol{% else %}Dazmoldan O'tgan Son{% endif %}</span>
+                <span class="text-2xl font-black text-emerald-400 digital-font mt-1 block">{{ grand_dazmol_total_fmt }}
+                    <span class="text-xs font-normal text-slate-400">dona</span></span>
+                {% if is_monthly %}
+                <span class="text-[11px] text-emerald-400/90">{{ selected_month_label }} · Umumiy: {{
+                    grand_all_time_dazmol_fmt }} dona</span>
+                {% else %}
                 <span class="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
-                    <i class="fa-solid fa-circle-check text-[10px]"></i> {{ grand_progress_pct }}% kesimga nisbatan tayyor
+                    <i class="fa-solid fa-circle-check text-[10px]"></i> {{ grand_progress_pct }}% kesimga nisbatan
+                    tayyor
                 </span>
+                {% endif %}
             </div>
-            <div class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center text-xl">
+            <div
+                class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center text-xl">
                 <i class="fa-solid fa-shirt"></i>
             </div>
         </div>
 
         <!-- 4. Chevarlarga Sarflangan Pul -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
+        <div
+            class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between shadow-lg">
             <div>
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Sarflangan Summa</span>
-                <span class="text-2xl font-black text-cyan-300 digital-font mt-1 block">{{ grand_sum_total_fmt }} <span class="text-xs font-normal text-slate-400">UZS</span></span>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">{% if is_monthly %}Shu
+                    Oyda Sarflangan{% else %}Sarflangan Summa{% endif %}</span>
+                <span class="text-2xl font-black text-cyan-300 digital-font mt-1 block">{{ grand_sum_total_fmt }} <span
+                        class="text-xs font-normal text-slate-400">UZS</span></span>
+                {% if is_monthly %}
+                <span class="text-[11px] text-cyan-400/90">{{ selected_month_label }} · {{ models_breakdown|length }} ta
+                    modelga ketgan</span>
+                {% else %}
                 <span class="text-[11px] text-cyan-400/80">Chevarlarga sarflangan jami pul</span>
+                {% endif %}
             </div>
-            <div class="w-12 h-12 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 flex items-center justify-center text-xl">
+            <div
+                class="w-12 h-12 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 flex items-center justify-center text-xl">
                 <i class="fa-solid fa-coins"></i>
             </div>
         </div>
     </div>
 
     <!-- FILTER TOOLBAR -->
-    <form method="get" class="bg-slate-900/70 border border-slate-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+    <form method="get"
+        class="bg-slate-900/70 border border-slate-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
             <!-- Qidiruv -->
             <div class="relative flex-1 max-w-md">
-                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-                <input type="text" name="q" value="{{ search_query }}" placeholder="Zakaz raqami, mijoz yoki artikul kodi bo'yicha qidirish..."
+                <i
+                    class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                <input type="text" name="q" value="{{ search_query }}"
+                    placeholder="Zakaz raqami, mijoz yoki artikul kodi bo'yicha qidirish..."
                     class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3.5 py-2 text-xs font-medium text-slate-200 outline-none focus:border-amber-500 transition">
             </div>
+
+            <!-- Oy filtri -->
+            <select name="month" onchange="this.form.submit()"
+                class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-semibold text-cyan-300 outline-none focus:border-cyan-500 cursor-pointer">
+                <option value="">Barcha vaqt (Oylar bo'yicha emas)</option>
+                {% for m in available_months %}
+                <option value="{{ m.value }}" {% if selected_month==m.value %}selected{% endif %}>{{ m.label }} ({{
+                    m.total_money_fmt }} UZS)</option>
+                {% endfor %}
+            </select>
 
             <!-- Holati filtri -->
             <select name="status" onchange="this.form.submit()"
                 class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 outline-none focus:border-amber-500 cursor-pointer">
                 <option value="">Barcha Holatlar</option>
-                <option value="IN_PROGRESS" {% if status_filter == 'IN_PROGRESS' %}selected{% endif %}>Jarayonda (Tikilmoqda)</option>
-                <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Yakunlangan</option>
-                <option value="NEW" {% if status_filter == 'NEW' %}selected{% endif %}>Yangi</option>
+                <option value="IN_PROGRESS" {% if status_filter=='IN_PROGRESS' %}selected{% endif %}>Jarayonda
+                    (Tikilmoqda)</option>
+                <option value="COMPLETED" {% if status_filter=='COMPLETED' %}selected{% endif %}>Yakunlangan</option>
+                <option value="ARCHIVED" {% if status_filter=='ARCHIVED' %}selected{% endif %}>Arxivlangan</option>
+                <option value="NEW" {% if status_filter=='NEW' %}selected{% endif %}>Yangi</option>
             </select>
 
-            <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition">
+            <button type="submit"
+                class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition">
                 Filtrlash
             </button>
 
-            {% if search_query or status_filter %}
-            <a href="{% url 'superadmin_orders_balance' %}" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition">
+            {% if search_query or status_filter or selected_month %}
+            <a href="{% url 'superadmin_orders_balance' %}"
+                class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition">
                 Tozalash
             </a>
             {% endif %}
@@ -127,12 +215,100 @@
         </div>
     </form>
 
+    {% if is_monthly %}
+    <!-- SHU OYDA SARFLANGAN PUL MODELLAR KESIMIDA -->
+    <div class="bg-slate-900/90 border border-cyan-500/30 rounded-2xl overflow-hidden shadow-xl">
+        <div
+            class="px-4 py-3 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span
+                    class="w-8 h-8 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 flex items-center justify-center">
+                    <i class="fa-solid fa-layer-group text-sm"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-black text-white">
+                        {{ selected_month_label }} — Sarflangan pul modellar kesimida
+                    </h2>
+                    <p class="text-[11px] text-slate-400">
+                        Shu oyda chevarlarga sarflangan {{ grand_sum_total_fmt }} UZS qaysi modellarga ketgani (kamayish
+                        tartibida)
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 text-xs">
+                <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">
+                    {{ models_breakdown|length }} ta model
+                </span>
+                <span
+                    class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold digital-font">
+                    {{ grand_dazmol_total_fmt }} dona dazmol
+                </span>
+                <span
+                    class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-black digital-font">
+                    {{ grand_sum_total_fmt }} UZS
+                </span>
+            </div>
+        </div>
+
+        {% if models_breakdown %}
+        <div class="divide-y divide-slate-800/80">
+            {% for m in models_breakdown %}
+            <div class="px-4 py-3 hover:bg-slate-800/30 transition flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-[220px] flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span
+                            class="w-6 h-6 rounded-md bg-slate-800 text-amber-400 font-black text-[11px] flex items-center justify-center digital-font">
+                            {{ forloop.counter }}
+                        </span>
+                        <span class="font-black text-white text-sm">{{ m.model_label }}</span>
+                        <span class="text-[11px] text-slate-400 font-semibold">({{ m.articles_count }} ta
+                            artikul)</span>
+                        {% for ord_num in m.orders_list %}
+                        <span
+                            class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">{{
+                            ord_num }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mt-2 w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
+                        <div class="bg-gradient-to-r from-cyan-500 to-emerald-400 h-full rounded-full"
+                            style="width: {{ m.bar_pct }}%;"></div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-5 text-right">
+                    <div>
+                        <span class="block text-[10px] text-slate-400 uppercase font-bold">Shu oyda dazmol</span>
+                        <span class="text-xs font-black text-emerald-400 digital-font">{{ m.dazmol_qty_fmt }}
+                            dona</span>
+                    </div>
+                    <div class="min-w-[140px]">
+                        <span class="block text-[10px] text-slate-400 uppercase font-bold">Shu oyda ketgan pul</span>
+                        <span class="text-sm font-black text-cyan-300 digital-font">{{ m.money_sum_fmt }} UZS</span>
+                    </div>
+                    <div class="min-w-[58px]">
+                        <span
+                            class="px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-black text-xs digital-font">
+                            {{ m.share_pct }}%
+                        </span>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="py-8 text-center text-xs text-slate-400">
+            {{ selected_month_label }} oyida chevarlarga sarflangan summa topilmadi.
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
     <!-- MASTER TABLE -->
     <div class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-slate-950/95 border-b border-slate-800 text-slate-400 text-xs uppercase tracking-wider font-extrabold">
+                    <tr
+                        class="bg-slate-950/95 border-b border-slate-800 text-slate-400 text-xs uppercase tracking-wider font-extrabold">
                         <th class="py-3.5 px-3 text-center w-14 border-r border-slate-800/80">NOMER</th>
                         <th class="py-3.5 px-4 min-w-[200px] border-r border-slate-800/80">ZAKAZ + NOMERI</th>
                         <th class="py-3.5 px-4 min-w-[210px] border-r border-slate-800/80">MODEL / ARTIKUL</th>
@@ -142,170 +318,255 @@
                         </th>
                         <th class="py-3.5 px-4 text-right min-w-[165px] border-r border-slate-800/80">
                             PATOKDAGI SON
-                            <span class="block text-[9px] font-normal text-amber-400/80 normal-case">Hali dazmol bo'lmagan</span>
+                            <span class="block text-[9px] font-normal text-amber-400/80 normal-case">Hali dazmol
+                                bo'lmagan</span>
                         </th>
                         <th class="py-3.5 px-4 text-right min-w-[165px] border-r border-slate-800/80">
-                            DAZMOLDAN O'TGAN
-                            <span class="block text-[9px] font-normal text-emerald-400/80 normal-case">Umumiy tayyor son</span>
+                            {% if is_monthly %}SHU OYDA DAZMOL{% else %}DAZMOLDAN O'TGAN{% endif %}
+                            <span class="block text-[9px] font-normal text-emerald-400/80 normal-case">{% if is_monthly
+                                %}{{ selected_month_label }}{% else %}Umumiy tayyor son{% endif %}</span>
                         </th>
-                        <th class="py-3.5 px-4 text-right min-w-[145px] border-r border-slate-800/80">1 TA ISH SUMMASI</th>
+                        <th class="py-3.5 px-4 text-right min-w-[145px] border-r border-slate-800/80">1 TA ISH SUMMASI
+                        </th>
                         <th class="py-3.5 px-4 text-right min-w-[180px] border-r border-slate-800/80">
-                            SARFLANGAN PUL
-                            <span class="block text-[9px] font-normal text-cyan-400/80 normal-case">Chevarlarga ketgan summa</span>
+                            {% if is_monthly %}SHU OYDA SARFLANGAN{% else %}SARFLANGAN PUL{% endif %}
+                            <span class="block text-[9px] font-normal text-cyan-400/80 normal-case">{% if is_monthly
+                                %}{{ selected_month_label }} (+ jami){% else %}Chevarlarga ketgan summa{% endif
+                                %}</span>
                         </th>
-                        <th class="py-3.5 px-3 text-center w-24">FOIZ</th>
+                        <th class="py-3.5 px-3 text-center w-24">{% if is_monthly %}OYLIK ULUSH{% else %}FOIZ{% endif %}
+                        </th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 text-xs text-slate-300">
 
                     {% for o in orders_data %}
-                        {% if o.first_row %}
-                        <!-- 1-QATOR (First article of the order with Rowspan for NOMER & ZAKAZ) -->
-                        <tr class="hover:bg-slate-800/30 transition">
-                            <!-- NOMER (Rowspan) -->
-                            <td rowspan="{{ o.rowspan }}" class="py-3 px-2 text-center font-black text-amber-400 digital-font text-base border-r border-slate-800 bg-slate-950/40 align-middle">
-                                {{ o.index }}
-                            </td>
+                    {% if o.first_row %}
+                    <!-- 1-QATOR (First article of the order with Rowspan for NOMER & ZAKAZ) -->
+                    <tr class="hover:bg-slate-800/30 transition">
+                        <!-- NOMER (Rowspan) -->
+                        <td rowspan="{{ o.rowspan }}"
+                            class="py-3 px-2 text-center font-black text-amber-400 digital-font text-base border-r border-slate-800 bg-slate-950/40 align-middle">
+                            {{ o.index }}
+                        </td>
 
-                            <!-- ZAKAZ + NOMERI (Rowspan) -->
-                            <td rowspan="{{ o.rowspan }}" class="py-3 px-4 border-r border-slate-800 bg-slate-950/40 align-middle">
-                                <div class="flex flex-col">
-                                    <a href="{% url 'superadmin_order_detail' o.order.id %}" target="_blank"
-                                        class="font-black text-white text-sm tracking-wide hover:text-amber-400 transition flex items-center gap-2 group">
-                                        <i class="fa-solid fa-cube text-amber-400 text-xs group-hover:scale-110 transition"></i>
-                                        #{{ o.order.order_number }}
-                                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-500 group-hover:text-amber-400"></i>
-                                    </a>
-                                    <span class="text-slate-400 text-[11px] font-semibold mt-0.5">
-                                        {{ o.client_display }}
+                        <!-- ZAKAZ + NOMERI (Rowspan) -->
+                        <td rowspan="{{ o.rowspan }}"
+                            class="py-3 px-4 border-r border-slate-800 bg-slate-950/40 align-middle">
+                            <div class="flex flex-col">
+                                <a href="{% url 'superadmin_order_detail' o.order.id %}" target="_blank"
+                                    class="font-black text-white text-sm tracking-wide hover:text-amber-400 transition flex items-center gap-2 group">
+                                    <i
+                                        class="fa-solid fa-cube text-amber-400 text-xs group-hover:scale-110 transition"></i>
+                                    #{{ o.order.order_number }}
+                                    <i
+                                        class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-500 group-hover:text-amber-400"></i>
+                                </a>
+                                <span class="text-slate-400 text-[11px] font-semibold mt-0.5">
+                                    {{ o.client_display }}
+                                </span>
+                                <div class="mt-2 flex items-center gap-1.5">
+                                    {% if o.order.status == 'COMPLETED' %}
+                                    <span
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
+                                        <i class="fa-solid fa-check text-[9px]"></i> Yakunlandi
                                     </span>
-                                    <div class="mt-2 flex items-center gap-1.5">
-                                        {% if o.order.status == 'COMPLETED' %}
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
-                                            <i class="fa-solid fa-check text-[9px]"></i> Yakunlandi
-                                        </span>
-                                        {% elif o.order.status == 'IN_PROGRESS' %}
-                                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 text-[10px] font-bold">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping"></span> Jarayonda
-                                        </span>
-                                        {% else %}
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700 text-[10px] font-semibold">
-                                            {{ o.order.get_status_display }}
-                                        </span>
-                                        {% endif %}
-                                    </div>
+                                    {% elif o.order.status == 'IN_PROGRESS' %}
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 text-[10px] font-bold">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping"></span>
+                                        Jarayonda
+                                    </span>
+                                    {% else %}
+                                    <span
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700 text-[10px] font-semibold">
+                                        {{ o.order.get_status_display }}
+                                    </span>
+                                    {% endif %}
                                 </div>
-                            </td>
+                            </div>
+                        </td>
 
-                            <!-- ARTIKUL 1 -->
-                            <td class="py-2.5 px-4 border-r border-slate-800/60 font-bold text-white">
-                                <span class="text-cyan-400 font-mono text-[11px] block">{{ o.first_row.article_code }}</span>
-                                {{ o.first_row.article_name }}
-                                {% if o.first_row.model_name %}
-                                <span class="text-[10px] text-slate-400 block font-normal">Model: {{ o.first_row.model_name }}</span>
-                                {% endif %}
-                            </td>
+                        <!-- ARTIKUL 1 -->
+                        <td class="py-2.5 px-4 border-r border-slate-800/60 font-bold text-white">
+                            <span class="text-cyan-400 font-mono text-[11px] block">{{ o.first_row.article_code
+                                }}</span>
+                            {{ o.first_row.article_name }}
+                            {% if o.first_row.model_name %}
+                            <span class="text-[10px] text-slate-400 block font-normal">Model: {{ o.first_row.model_name
+                                }}</span>
+                            {% endif %}
+                        </td>
 
-                            <!-- KESILDI -->
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-blue-300">
-                                {{ o.first_row.cut_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
-                            </td>
+                        <!-- KESILDI -->
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-blue-300">
+                            {{ o.first_row.cut_qty_fmt }} <span
+                                class="text-[10px] font-normal text-slate-500">dona</span>
+                        </td>
 
-                            <!-- PATOKDAGI SON (HALI DAZMOL BO'LMAGAN) -->
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-amber-300">
-                                {{ o.first_row.patok_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
-                            </td>
+                        <!-- PATOKDAGI SON (HALI DAZMOL BO'LMAGAN) -->
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-amber-300">
+                            {{ o.first_row.patok_qty_fmt }} <span
+                                class="text-[10px] font-normal text-slate-500">dona</span>
+                        </td>
 
-                            <!-- DAZMOLDAN O'TGAN SON -->
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-emerald-400">
-                                {{ o.first_row.dazmol_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
-                            </td>
+                        <!-- DAZMOLDAN O'TGAN SON -->
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-emerald-400">
+                            {{ o.first_row.dazmol_qty_fmt }} <span
+                                class="text-[10px] font-normal text-slate-500">dona</span>
+                            {% if is_monthly %}
+                            <span class="block text-[10px] font-normal text-slate-400">Jami: {{
+                                o.first_row.all_time_dazmol_qty_fmt }}</span>
+                            {% endif %}
+                        </td>
 
-                            <!-- 1 TA ISH SUMMASI -->
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-slate-300">
-                                {{ o.first_row.unit_price_fmt }} <span class="text-[10px] font-normal text-slate-500">UZS</span>
-                            </td>
+                        <!-- 1 TA ISH SUMMASI -->
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-slate-300">
+                            {{ o.first_row.unit_price_fmt }} <span
+                                class="text-[10px] font-normal text-slate-500">UZS</span>
+                        </td>
 
-                            <!-- SARFLANGAN PUL -->
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-cyan-300">
-                                {{ o.first_row.total_sum_fmt }} <span class="text-[10px] font-normal text-slate-500">UZS</span>
-                            </td>
+                        <!-- SARFLANGAN PUL -->
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-cyan-300">
+                            {{ o.first_row.total_sum_fmt }} <span
+                                class="text-[10px] font-normal text-slate-500">UZS</span>
+                            {% if is_monthly %}
+                            <span class="block text-[10px] font-normal text-slate-400">Jami: {{
+                                o.first_row.all_time_sum_fmt }}</span>
+                            {% endif %}
+                        </td>
 
-                            <!-- FOIZ -->
-                            <td class="py-2.5 px-3 text-center">
-                                <span class="px-2 py-0.5 rounded font-black digital-font text-[11px] {% if o.first_row.progress_pct >= 100 %}bg-cyan-500/20 text-cyan-300 border border-cyan-500/30{% elif o.first_row.progress_pct >= 85 %}bg-emerald-500/20 text-emerald-400 border border-emerald-500/30{% elif o.first_row.progress_pct >= 60 %}bg-amber-500/20 text-amber-400 border border-amber-500/30{% else %}bg-rose-500/20 text-rose-400 border border-rose-500/30{% endif %}">
-                                    {{ o.first_row.progress_pct }}%
-                                </span>
-                            </td>
-                        </tr>
+                        <!-- FOIZ / OYLIK ULUSH -->
+                        <td class="py-2.5 px-3 text-center">
+                            {% if is_monthly %}
+                            <span
+                                class="px-2 py-0.5 rounded font-black digital-font text-[11px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                                {{ o.first_row.share_pct }}%
+                            </span>
+                            {% else %}
+                            <span
+                                class="px-2 py-0.5 rounded font-black digital-font text-[11px] {% if o.first_row.progress_pct >= 100 %}bg-cyan-500/20 text-cyan-300 border border-cyan-500/30{% elif o.first_row.progress_pct >= 85 %}bg-emerald-500/20 text-emerald-400 border border-emerald-500/30{% elif o.first_row.progress_pct >= 60 %}bg-amber-500/20 text-amber-400 border border-amber-500/30{% else %}bg-rose-500/20 text-rose-400 border border-rose-500/30{% endif %}">
+                                {{ o.first_row.progress_pct }}%
+                            </span>
+                            {% endif %}
+                        </td>
+                    </tr>
 
-                        <!-- QOLGAN ARTIKULLAR (Other articles of the same order) -->
-                        {% for row in o.other_rows %}
-                        <tr class="hover:bg-slate-800/30 transition">
-                            <td class="py-2.5 px-4 border-r border-slate-800/60 font-bold text-white">
-                                <span class="text-cyan-400 font-mono text-[11px] block">{{ row.article_code }}</span>
-                                {{ row.article_name }}
-                                {% if row.model_name %}
-                                <span class="text-[10px] text-slate-400 block font-normal">Model: {{ row.model_name }}</span>
-                                {% endif %}
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-blue-300">
-                                {{ row.cut_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-amber-300">
-                                {{ row.patok_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-emerald-400">
-                                {{ row.dazmol_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-slate-300">
-                                {{ row.unit_price_fmt }} <span class="text-[10px] font-normal text-slate-500">UZS</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-cyan-300">
-                                {{ row.total_sum_fmt }} <span class="text-[10px] font-normal text-slate-500">UZS</span>
-                            </td>
-                            <td class="py-2.5 px-3 text-center">
-                                <span class="px-2 py-0.5 rounded font-black digital-font text-[11px] {% if row.progress_pct >= 100 %}bg-cyan-500/20 text-cyan-300 border border-cyan-500/30{% elif row.progress_pct >= 85 %}bg-emerald-500/20 text-emerald-400 border border-emerald-500/30{% elif row.progress_pct >= 60 %}bg-amber-500/20 text-amber-400 border border-amber-500/30{% else %}bg-rose-500/20 text-rose-400 border border-rose-500/30{% endif %}">
-                                    {{ row.progress_pct }}%
-                                </span>
-                            </td>
-                        </tr>
-                        {% endfor %}
+                    <!-- QOLGAN ARTIKULLAR (Other articles of the same order) -->
+                    {% for row in o.other_rows %}
+                    <tr class="hover:bg-slate-800/30 transition">
+                        <td class="py-2.5 px-4 border-r border-slate-800/60 font-bold text-white">
+                            <span class="text-cyan-400 font-mono text-[11px] block">{{ row.article_code }}</span>
+                            {{ row.article_name }}
+                            {% if row.model_name %}
+                            <span class="text-[10px] text-slate-400 block font-normal">Model: {{ row.model_name
+                                }}</span>
+                            {% endif %}
+                        </td>
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-blue-300">
+                            {{ row.cut_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
+                        </td>
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-amber-300">
+                            {{ row.patok_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
+                        </td>
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-emerald-400">
+                            {{ row.dazmol_qty_fmt }} <span class="text-[10px] font-normal text-slate-500">dona</span>
+                            {% if is_monthly %}
+                            <span class="block text-[10px] font-normal text-slate-400">Jami: {{
+                                row.all_time_dazmol_qty_fmt }}</span>
+                            {% endif %}
+                        </td>
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-bold text-slate-300">
+                            {{ row.unit_price_fmt }} <span class="text-[10px] font-normal text-slate-500">UZS</span>
+                        </td>
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800/60 digital-font font-black text-cyan-300">
+                            {{ row.total_sum_fmt }} <span class="text-[10px] font-normal text-slate-500">UZS</span>
+                            {% if is_monthly %}
+                            <span class="block text-[10px] font-normal text-slate-400">Jami: {{ row.all_time_sum_fmt
+                                }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-center">
+                            {% if is_monthly %}
+                            <span
+                                class="px-2 py-0.5 rounded font-black digital-font text-[11px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                                {{ row.share_pct }}%
+                            </span>
+                            {% else %}
+                            <span
+                                class="px-2 py-0.5 rounded font-black digital-font text-[11px] {% if row.progress_pct >= 100 %}bg-cyan-500/20 text-cyan-300 border border-cyan-500/30{% elif row.progress_pct >= 85 %}bg-emerald-500/20 text-emerald-400 border border-emerald-500/30{% elif row.progress_pct >= 60 %}bg-amber-500/20 text-amber-400 border border-amber-500/30{% else %}bg-rose-500/20 text-rose-400 border border-rose-500/30{% endif %}">
+                                {{ row.progress_pct }}%
+                            </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
 
-                        <!-- ORDER SUBTOTAL ROW (Buyurtma Jami) -->
-                        <tr class="bg-amber-500/5 border-b-2 border-slate-700 font-black text-xs">
-                            <td class="py-2.5 px-4 border-r border-slate-800 text-amber-400 uppercase tracking-wider font-extrabold">
-                                #{{ o.order.order_number }} JAMI:
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-blue-200">
-                                {{ o.order_cut_sum_fmt }} <span class="text-[10px] font-normal text-slate-400">dona</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-amber-300">
-                                {{ o.order_patok_sum_fmt }} <span class="text-[10px] font-normal text-slate-400">dona</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-emerald-300 text-sm">
-                                {{ o.order_dazmol_sum_fmt }} <span class="text-[10px] font-normal text-slate-400">dona</span>
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-slate-500 text-[11px]">
-                                —
-                            </td>
-                            <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-cyan-300 text-sm">
-                                {{ o.order_money_sum_fmt }} <span class="text-[10px] font-normal text-slate-400">UZS</span>
-                            </td>
-                            <td class="py-2.5 px-3 text-center">
-                                <span class="px-2.5 py-0.5 rounded-full font-black digital-font text-xs {% if o.order_progress_pct >= 100 %}bg-cyan-500/20 text-cyan-300 border border-cyan-500/40{% elif o.order_progress_pct >= 85 %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/40{% elif o.order_progress_pct >= 60 %}bg-amber-500/20 text-amber-300 border border-amber-500/40{% else %}bg-rose-500/20 text-rose-300 border border-rose-500/40{% endif %}">
-                                    {{ o.order_progress_pct }}%
-                                </span>
-                            </td>
-                        </tr>
-                        {% endif %}
+                    <!-- ORDER SUBTOTAL ROW (Buyurtma Jami) -->
+                    <tr class="bg-amber-500/5 border-b-2 border-slate-700 font-black text-xs">
+                        <td
+                            class="py-2.5 px-4 border-r border-slate-800 text-amber-400 uppercase tracking-wider font-extrabold">
+                            #{{ o.order.order_number }} JAMI:
+                        </td>
+                        <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-blue-200">
+                            {{ o.order_cut_sum_fmt }} <span class="text-[10px] font-normal text-slate-400">dona</span>
+                        </td>
+                        <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-amber-300">
+                            {{ o.order_patok_sum_fmt }} <span class="text-[10px] font-normal text-slate-400">dona</span>
+                        </td>
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-emerald-300 text-sm">
+                            {{ o.order_dazmol_sum_fmt }} <span
+                                class="text-[10px] font-normal text-slate-400">dona</span>
+                            {% if is_monthly %}
+                            <span class="block text-[10px] font-normal text-slate-400">Jami: {{
+                                o.order_all_time_dazmol_sum_fmt }}</span>
+                            {% endif %}
+                        </td>
+                        <td
+                            class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-slate-500 text-[11px]">
+                            —
+                        </td>
+                        <td class="py-2.5 px-4 text-right border-r border-slate-800 digital-font text-cyan-300 text-sm">
+                            {{ o.order_money_sum_fmt }} <span class="text-[10px] font-normal text-slate-400">UZS</span>
+                            {% if is_monthly %}
+                            <span class="block text-[10px] font-normal text-slate-400">Jami: {{
+                                o.order_all_time_money_sum_fmt }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-center">
+                            {% if is_monthly %}
+                            <span
+                                class="px-2.5 py-0.5 rounded-full font-black digital-font text-xs bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                                {{ o.order_share_pct }}%
+                            </span>
+                            {% else %}
+                            <span
+                                class="px-2.5 py-0.5 rounded-full font-black digital-font text-xs {% if o.order_progress_pct >= 100 %}bg-cyan-500/20 text-cyan-300 border border-cyan-500/40{% elif o.order_progress_pct >= 85 %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/40{% elif o.order_progress_pct >= 60 %}bg-amber-500/20 text-amber-300 border border-amber-500/40{% else %}bg-rose-500/20 text-rose-300 border border-rose-500/40{% endif %}">
+                                {{ o.order_progress_pct }}%
+                            </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
 
                     {% empty %}
                     <tr>
                         <td colspan="9" class="py-16 text-center text-slate-500">
                             <i class="fa-solid fa-boxes-packing text-5xl mb-3 block text-slate-700"></i>
                             <span class="text-lg font-bold block text-slate-400">Hech qanday buyurtma topilmadi</span>
-                            <span class="text-xs text-slate-600 mt-1 block">Qidiruv parametrlarini o'zgartirib qayta urinib ko'ring.</span>
+                            <span class="text-xs text-slate-600 mt-1 block">Qidiruv parametrlarini o'zgartirib qayta
+                                urinib ko'ring.</span>
                         </td>
                     </tr>
                     {% endfor %}
@@ -315,8 +576,10 @@
                 <!-- FOOTER: UMUMIY FABRIKA JAMI -->
                 {% if orders_data %}
                 <tfoot>
-                    <tr class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white font-black text-sm border-t-2 border-amber-500">
-                        <td colspan="3" class="py-4 px-4 text-amber-400 uppercase tracking-wider border-r border-slate-800">
+                    <tr
+                        class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white font-black text-sm border-t-2 border-amber-500">
+                        <td colspan="3"
+                            class="py-4 px-4 text-amber-400 uppercase tracking-wider border-r border-slate-800">
                             <i class="fa-solid fa-chart-simple mr-2"></i> UMUMIY BARCHA ZAKAZLAR BO'YICHA JAMI:
                         </td>
                         <td class="py-4 px-4 text-right digital-font text-blue-300 border-r border-slate-800">
@@ -325,7 +588,8 @@
                         <td class="py-4 px-4 text-right digital-font text-amber-300 border-r border-slate-800">
                             {{ grand_patok_total_fmt }} <span class="text-xs font-normal text-slate-400">dona</span>
                         </td>
-                        <td class="py-4 px-4 text-right digital-font text-emerald-400 text-base border-r border-slate-800">
+                        <td
+                            class="py-4 px-4 text-right digital-font text-emerald-400 text-base border-r border-slate-800">
                             {{ grand_dazmol_total_fmt }} <span class="text-xs font-normal text-slate-400">dona</span>
                         </td>
                         <td class="py-4 px-4 text-right digital-font text-slate-500 text-xs border-r border-slate-800">
@@ -335,9 +599,17 @@
                             {{ grand_sum_total_fmt }} <span class="text-xs font-normal text-slate-400">UZS</span>
                         </td>
                         <td class="py-4 px-3 text-center">
-                            <span class="px-3 py-1 rounded-full font-black digital-font text-xs bg-emerald-500/30 text-emerald-300 border border-emerald-400">
+                            {% if is_monthly %}
+                            <span
+                                class="px-3 py-1 rounded-full font-black digital-font text-xs bg-cyan-500/30 text-cyan-300 border border-cyan-400">
+                                100%
+                            </span>
+                            {% else %}
+                            <span
+                                class="px-3 py-1 rounded-full font-black digital-font text-xs bg-emerald-500/30 text-emerald-300 border border-emerald-400">
                                 {{ grand_progress_pct }}%
                             </span>
+                            {% endif %}
                         </td>
                     </tr>
                 </tfoot>

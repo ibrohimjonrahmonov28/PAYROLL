@@ -4,12 +4,13 @@ import csv
 import json
 import datetime
 from decimal import Decimal
+from urllib.parse import urlencode
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse, JsonResponse, Http404
 from django.contrib import messages
 from django.utils import timezone
 from django.db.models import Sum, Count, Q, F, FloatField, ExpressionWrapper, Value, Max, ProtectedError
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, TruncMonth
 from django.contrib.auth.decorators import user_passes_test
 from django.db import transaction
 from django.urls import reverse
@@ -3990,16 +3991,115 @@ def superadmin_defect_reason_seed_defaults(request):
     return redirect('superadmin_defect_reasons')
 
 
-def _build_orders_balance_data(orders_qs):
+_UZ_MONTHS = {
+    1: "Yanvar", 2: "Fevral", 3: "Mart", 4: "Aprel", 5: "May", 6: "Iyun",
+    7: "Iyul", 8: "Avgust", 9: "Sentabr", 10: "Oktabr", 11: "Noyabr", 12: "Dekabr",
+}
+
+
+def _parse_balance_month(raw_value):
+    val = (raw_value or '').strip()
+    if not val or val == 'all':
+        return None
+    parts = val.split('-')
+    if len(parts) != 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+        return None
+    year, month = int(parts[0]), int(parts[1])
+    if 2020 <= year <= 2100 and 1 <= month <= 12:
+        return (year, month)
+    return None
+
+
+def _format_uz_month(year, month):
+    return f"{_UZ_MONTHS.get(month, month)} {year}"
+
+
+def _get_balance_available_months():
+    """Skanerlangan biletlar mavjud bo'lgan oylar va ularning umumiy sarflangan summasi (yangi -> eski)."""
+    tz = timezone.get_current_timezone()
+    rows = (
+        Ticket.objects.filter(status=Ticket.Status.SCANNED, scanned_at__isnull=False)
+        .exclude(box__status=Box.Status.CANCELLED)
+        .exclude(box__order__is_new_flow=True, box__order__status__in=[Order.Status.DRAFT, Order.Status.CANCELLED])
+        .order_by()
+        .annotate(month_dt=TruncMonth('scanned_at', tzinfo=tz))
+        .values('month_dt')
+        .annotate(
+            total_money=Sum('total_amount'),
+            orders_cnt=Count('box__order_id', distinct=True),
+        )
+        .order_by('-month_dt')
+    )
+    by_ym = {}
+    for row in rows:
+        m_dt = row['month_dt']
+        if not m_dt:
+            continue
+        if hasattr(m_dt, 'tzinfo') and m_dt.tzinfo is not None:
+            m_dt = timezone.localtime(m_dt, tz)
+        ym = (m_dt.year, m_dt.month)
+        prev = by_ym.get(ym)
+        money_val = float(row['total_money'] or 0.0)
+        cnt_val = int(row['orders_cnt'] or 0)
+        if prev:
+            prev['total_money'] += money_val
+            prev['orders_cnt'] += cnt_val
+        else:
+            by_ym[ym] = {'total_money': money_val, 'orders_cnt': cnt_val}
+
+    today = timezone.localdate()
+    by_ym.setdefault((today.year, today.month), {'total_money': 0.0, 'orders_cnt': 0})
+
+    result = []
+    for (year, month) in sorted(by_ym.keys(), reverse=True):
+        info = by_ym[(year, month)]
+        money_round = round(info['total_money'])
+        result.append({
+            'value': f"{year:04d}-{month:02d}",
+            'label': _format_uz_month(year, month),
+            'total_money': money_round,
+            'total_money_fmt': f"{money_round:,.0f}".replace(",", " "),
+            'orders_cnt': info['orders_cnt'],
+        })
+    return result
+
+
+def _build_orders_balance_data(orders_qs, month_tuple=None):
     """
     Zakazlar va ularning har bir modeli (Artikul) kesimida balans hisob-kitobi:
     1. cut_qty: Shu modelga jami nechta kesildi (CuttingBatchItem real/effective soni yoki faol qutilar soni)
     2. patok_qty: Patokdagi qutilardan hali dazmol bo'lmaganlarining soni
-    3. dazmol_qty: Dazmoldan o'tgan shu modelning umumiy soni
+    3. dazmol_qty: Dazmoldan o'tgan shu modelning umumiy (yoki tanlangan oydagi) soni
     4. unit_price: 1 ta ish summasi (modelning faol operatsiyalari narxi yig'indisi)
-    5. total_sum: Shu patokka kirgan hamma ishga qancha pul sarflandi (skanerlangan biletlar summasi)
+    5. total_sum: Shu patokka kirgan hamma ishga qancha pul sarflandi (skanerlangan biletlar summasi — umumiy yoki tanlangan oy)
     """
+    is_monthly = month_tuple is not None
+    selected_month = ""
+    selected_month_label = "Barcha vaqt"
+    month_start = month_end = None
+
     order_ids = list(orders_qs.values_list('id', flat=True))
+
+    if is_monthly:
+        sel_year, sel_month = month_tuple
+        selected_month = f"{sel_year:04d}-{sel_month:02d}"
+        selected_month_label = _format_uz_month(sel_year, sel_month)
+        from accounts.freeze_services import month_bounds
+        month_start, month_end = month_bounds(sel_year, sel_month)
+        if order_ids:
+            order_ids = list(
+                Ticket.objects.filter(
+                    box__order_id__in=order_ids,
+                    status=Ticket.Status.SCANNED,
+                    scanned_at__gte=month_start,
+                    scanned_at__lt=month_end,
+                )
+                .exclude(box__status=Box.Status.CANCELLED)
+                .order_by()
+                .values_list('box__order_id', flat=True)
+                .distinct()
+            )
+            orders_qs = orders_qs.filter(id__in=order_ids) if order_ids else orders_qs.none()
 
     # 1. Dazmol operatsiyalari ID lari
     from production.daily_dazmol import main_dazmol_operation_ids
@@ -4020,6 +4120,7 @@ def _build_orders_balance_data(orders_qs):
     # 3. Kamida 1 ta bileti skanerlangan faol qutilar va Dazmoldan o'tgan faol qutilar
     scanned_box_ids = set()
     dazmol_box_ids = set()
+    month_dazmol_box_ids = set()
     box_ticket_art_map = {}
 
     if order_ids:
@@ -4041,6 +4142,18 @@ def _build_orders_balance_data(orders_qs):
                 .exclude(box__status=Box.Status.CANCELLED)
                 .values_list('box_id', flat=True)
             )
+            if is_monthly:
+                month_dazmol_box_ids = set(
+                    Ticket.objects.filter(
+                        box__order_id__in=order_ids,
+                        status=Ticket.Status.SCANNED,
+                        article_operation__operation_id__in=dazmol_op_ids,
+                        scanned_at__gte=month_start,
+                        scanned_at__lt=month_end,
+                    )
+                    .exclude(box__status=Box.Status.CANCELLED)
+                    .values_list('box_id', flat=True)
+                )
         for row in (
             Ticket.objects.filter(
                 box__order_id__in=order_ids,
@@ -4057,10 +4170,11 @@ def _build_orders_balance_data(orders_qs):
     # 4. Faol qutilar bo'yicha:
     # - active_box_map: jami faol qutilardagi son
     # - patok_box_map: patokka kirgan, lekin HALI DAZMOL BO'LMAGAN qutilardagi son
-    # - dazmol_map: dazmoldan o'tgan qutilardagi umumiy son
+    # - dazmol_map / month_dazmol_map: dazmoldan o'tgan qutilardagi son
     active_box_map = {}
     patok_box_map = {}
     dazmol_map = {}
+    month_dazmol_map = {}
 
     if order_ids:
         active_boxes = (
@@ -4096,9 +4210,12 @@ def _build_orders_balance_data(orders_qs):
                 )
                 if in_patok:
                     patok_box_map[key] = patok_box_map.get(key, 0) + qty
+            if is_monthly and box_id in month_dazmol_box_ids:
+                month_dazmol_map[key] = month_dazmol_map.get(key, 0) + qty
 
     # 5. Har bir buyurtma va artikul bo'yicha chevarlarga sarflangan jami summa (order_id, article_id)
     earned_money_map = {}
+    month_money_map = {}
     if order_ids:
         for row in (
             Ticket.objects.filter(
@@ -4106,10 +4223,26 @@ def _build_orders_balance_data(orders_qs):
                 status=Ticket.Status.SCANNED,
             )
             .exclude(box__status=Box.Status.CANCELLED)
+            .order_by()
             .values('box__order_id', 'article_operation__article_id')
             .annotate(s=Sum('total_amount'))
         ):
             earned_money_map[(row['box__order_id'], row['article_operation__article_id'])] = float(row['s'] or 0.0)
+
+        if is_monthly:
+            for row in (
+                Ticket.objects.filter(
+                    box__order_id__in=order_ids,
+                    status=Ticket.Status.SCANNED,
+                    scanned_at__gte=month_start,
+                    scanned_at__lt=month_end,
+                )
+                .exclude(box__status=Box.Status.CANCELLED)
+                .order_by()
+                .values('box__order_id', 'article_operation__article_id')
+                .annotate(s=Sum('total_amount'))
+            ):
+                month_money_map[(row['box__order_id'], row['article_operation__article_id'])] = float(row['s'] or 0.0)
 
     # 6. 1 dona mahsulotning sdelshina narxi (barcha faol operatsiyalar summasi)
     unit_price_map = {}
@@ -4120,7 +4253,9 @@ def _build_orders_balance_data(orders_qs):
     grand_cut_total = 0
     grand_patok_total = 0
     grand_dazmol_total = 0
+    grand_all_time_dazmol = 0
     grand_sum_total = 0
+    grand_all_time_sum = 0
 
     for idx, order in enumerate(orders_qs, start=1):
         articles_data = []
@@ -4178,7 +4313,9 @@ def _build_orders_balance_data(orders_qs):
         order_cut_sum = 0
         order_patok_sum = 0
         order_dazmol_sum = 0
+        order_all_time_dazmol_sum = 0
         order_money_sum = 0
+        order_all_time_money_sum = 0
 
         rows = []
         for a in articles_data:
@@ -4186,17 +4323,27 @@ def _build_orders_balance_data(orders_qs):
             key = (order.id, art_id)
             cut_qty = max(cut_batch_map.get(key, 0), active_box_map.get(key, 0)) if art_id else 0
             patok_qty = patok_box_map.get(key, 0) if art_id else 0
-            dazmol_qty = dazmol_map.get(key, 0) if art_id else 0
+            all_time_dazmol_qty = dazmol_map.get(key, 0) if art_id else 0
             unit_price = unit_price_map.get(art_id, 0.0) if art_id else 0.0
+            all_time_sum = round(earned_money_map.get(key, 0.0)) if art_id else 0
 
-            # Shu patokka kirgan hamma ishga chevarlarga sarflangan haqiqiy summa
-            total_sum = round(earned_money_map.get(key, 0.0)) if art_id else 0
-            progress_pct = round((dazmol_qty / cut_qty) * 100, 1) if cut_qty > 0 else (100.0 if dazmol_qty > 0 else 0.0)
+            if is_monthly:
+                dazmol_qty = month_dazmol_map.get(key, 0) if art_id else 0
+                total_sum = round(month_money_map.get(key, 0.0)) if art_id else 0
+                if total_sum == 0 and dazmol_qty == 0:
+                    continue
+            else:
+                dazmol_qty = all_time_dazmol_qty
+                total_sum = all_time_sum
+
+            progress_pct = round((all_time_dazmol_qty / cut_qty) * 100, 1) if cut_qty > 0 else (100.0 if all_time_dazmol_qty > 0 else 0.0)
 
             order_cut_sum += cut_qty
             order_patok_sum += patok_qty
             order_dazmol_sum += dazmol_qty
+            order_all_time_dazmol_sum += all_time_dazmol_qty
             order_money_sum += total_sum
+            order_all_time_money_sum += all_time_sum
 
             rows.append({
                 'article_code': a['article_code'],
@@ -4208,19 +4355,32 @@ def _build_orders_balance_data(orders_qs):
                 'patok_qty_fmt': f"{patok_qty:,}".replace(",", " "),
                 'dazmol_qty': dazmol_qty,
                 'dazmol_qty_fmt': f"{dazmol_qty:,}".replace(",", " "),
+                'all_time_dazmol_qty': all_time_dazmol_qty,
+                'all_time_dazmol_qty_fmt': f"{all_time_dazmol_qty:,}".replace(",", " "),
                 'unit_price': unit_price,
                 'unit_price_fmt': f"{unit_price:,.0f}".replace(",", " "),
                 'total_sum': total_sum,
                 'total_sum_fmt': f"{total_sum:,.0f}".replace(",", " "),
+                'all_time_sum': all_time_sum,
+                'all_time_sum_fmt': f"{all_time_sum:,.0f}".replace(",", " "),
                 'progress_pct': progress_pct,
+                'share_pct': 0.0,
             })
 
-        order_progress_pct = round((order_dazmol_sum / order_cut_sum) * 100, 1) if order_cut_sum > 0 else 0.0
+        if is_monthly and not rows:
+            continue
+
+        if is_monthly:
+            rows.sort(key=lambda r: (r['total_sum'], r['dazmol_qty']), reverse=True)
+
+        order_progress_pct = round((order_all_time_dazmol_sum / order_cut_sum) * 100, 1) if order_cut_sum > 0 else 0.0
 
         grand_cut_total += order_cut_sum
         grand_patok_total += order_patok_sum
         grand_dazmol_total += order_dazmol_sum
+        grand_all_time_dazmol += order_all_time_dazmol_sum
         grand_sum_total += order_money_sum
+        grand_all_time_sum += order_all_time_money_sum
 
         client_display = order.client_name or (order.customer.name if order.customer else "") or "Buyurtmachi ko'rsatilmagan"
 
@@ -4239,23 +4399,81 @@ def _build_orders_balance_data(orders_qs):
             'order_patok_sum_fmt': f"{order_patok_sum:,}".replace(",", " "),
             'order_dazmol_sum': order_dazmol_sum,
             'order_dazmol_sum_fmt': f"{order_dazmol_sum:,}".replace(",", " "),
+            'order_all_time_dazmol_sum': order_all_time_dazmol_sum,
+            'order_all_time_dazmol_sum_fmt': f"{order_all_time_dazmol_sum:,}".replace(",", " "),
             'order_money_sum': order_money_sum,
             'order_money_sum_fmt': f"{order_money_sum:,.0f}".replace(",", " "),
+            'order_all_time_money_sum': order_all_time_money_sum,
+            'order_all_time_money_sum_fmt': f"{order_all_time_money_sum:,.0f}".replace(",", " "),
             'order_progress_pct': order_progress_pct,
+            'order_share_pct': 0.0,
         })
 
-    grand_progress_pct = round((grand_dazmol_total / grand_cut_total) * 100, 1) if grand_cut_total > 0 else 0.0
+    if is_monthly:
+        orders_data.sort(key=lambda o: (o['order_money_sum'], o['order_dazmol_sum']), reverse=True)
+        for new_idx, o in enumerate(orders_data, start=1):
+            o['index'] = new_idx
+            o['first_row'] = o['all_rows'][0] if o['all_rows'] else None
+            o['other_rows'] = o['all_rows'][1:] if len(o['all_rows']) > 1 else []
+            o['rowspan'] = len(o['all_rows']) + 1
+
+    models_agg = {}
+    for o in orders_data:
+        o['order_share_pct'] = round((o['order_money_sum'] / grand_sum_total) * 100, 1) if grand_sum_total > 0 else 0.0
+        ord_num = f"#{o['order'].order_number}"
+        for r in o['all_rows']:
+            r['share_pct'] = round((r['total_sum'] / grand_sum_total) * 100, 1) if grand_sum_total > 0 else 0.0
+            if is_monthly and r['total_sum'] == 0 and r['dazmol_qty'] == 0:
+                continue
+            label = r['model_name'] or r['article_name']
+            entry = models_agg.setdefault(label, {
+                'model_label': label,
+                'money_sum': 0,
+                'all_time_money_sum': 0,
+                'dazmol_qty': 0,
+                'articles_count': 0,
+                'orders_list': [],
+            })
+            entry['money_sum'] += r['total_sum']
+            entry['all_time_money_sum'] += r['all_time_sum']
+            entry['dazmol_qty'] += r['dazmol_qty']
+            entry['articles_count'] += 1
+            if ord_num not in entry['orders_list']:
+                entry['orders_list'].append(ord_num)
+
+    models_breakdown = sorted(
+        models_agg.values(),
+        key=lambda m: (m['money_sum'], m['dazmol_qty']),
+        reverse=True,
+    )
+    max_model_money = max((m['money_sum'] for m in models_breakdown), default=0)
+    for m in models_breakdown:
+        m['money_sum_fmt'] = f"{m['money_sum']:,.0f}".replace(",", " ")
+        m['all_time_money_sum_fmt'] = f"{m['all_time_money_sum']:,.0f}".replace(",", " ")
+        m['dazmol_qty_fmt'] = f"{m['dazmol_qty']:,}".replace(",", " ")
+        m['share_pct'] = round((m['money_sum'] / grand_sum_total) * 100, 1) if grand_sum_total > 0 else 0.0
+        m['bar_pct'] = round((m['money_sum'] / max_model_money) * 100, 1) if max_model_money > 0 else 0.0
+
+    grand_progress_pct = round((grand_all_time_dazmol / grand_cut_total) * 100, 1) if grand_cut_total > 0 else 0.0
 
     return {
         'orders_data': orders_data,
+        'models_breakdown': models_breakdown,
+        'is_monthly': is_monthly,
+        'selected_month': selected_month,
+        'selected_month_label': selected_month_label,
         'grand_cut_total': grand_cut_total,
         'grand_cut_total_fmt': f"{grand_cut_total:,}".replace(",", " "),
         'grand_patok_total': grand_patok_total,
         'grand_patok_total_fmt': f"{grand_patok_total:,}".replace(",", " "),
         'grand_dazmol_total': grand_dazmol_total,
         'grand_dazmol_total_fmt': f"{grand_dazmol_total:,}".replace(",", " "),
+        'grand_all_time_dazmol': grand_all_time_dazmol,
+        'grand_all_time_dazmol_fmt': f"{grand_all_time_dazmol:,}".replace(",", " "),
         'grand_sum_total': grand_sum_total,
         'grand_sum_total_fmt': f"{grand_sum_total:,.0f}".replace(",", " "),
+        'grand_all_time_sum': grand_all_time_sum,
+        'grand_all_time_sum_fmt': f"{grand_all_time_sum:,.0f}".replace(",", " "),
         'grand_progress_pct': grand_progress_pct,
         'total_orders_count': len(orders_data),
     }
@@ -4268,12 +4486,13 @@ def superadmin_orders_balance(request):
     Har bir buyurtma va undagi modellar (artikullar) kesimida:
     - Kesildi (Shu modelga nechta kesilgani)
     - Patokdagi son (Patokdagi qutilardan hali dazmol bo'lmaganlari soni)
-    - Dazmoldan o'tgan son (Dazmoldan o'tgan shu modelning umumiy soni)
+    - Dazmoldan o'tgan son (Dazmoldan o'tgan shu modelning umumiy yoki oylik soni)
     - 1 ta ish summasi (To'liq tikuv sdelshina summasi)
     - Sarflangan summa (Shu patokka kirgan hamma ishga chevarlar uchun qancha pul sarflangani)
     """
     search_query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
+    month_tuple = _parse_balance_month(request.GET.get('month', ''))
 
     orders_qs = Order.objects.exclude(
         is_new_flow=True, status__in=[Order.Status.DRAFT, Order.Status.CANCELLED]
@@ -4295,16 +4514,31 @@ def superadmin_orders_balance(request):
     if status_filter:
         orders_qs = orders_qs.filter(status=status_filter)
 
-    context = _build_orders_balance_data(orders_qs)
-    context['search_query'] = search_query
-    context['status_filter'] = status_filter
+    context = _build_orders_balance_data(orders_qs, month_tuple=month_tuple)
+    available_months = _get_balance_available_months()
+    base_params = {}
+    if search_query:
+        base_params['q'] = search_query
+    if status_filter:
+        base_params['status'] = status_filter
+    export_params = dict(base_params)
+    if context['selected_month']:
+        export_params['month'] = context['selected_month']
+
+    context.update({
+        'search_query': search_query,
+        'status_filter': status_filter,
+        'available_months': available_months,
+        'base_filter_query': urlencode(base_params),
+        'export_query_string': urlencode(export_params),
+    })
     return render(request, 'superadmin/orders_balance.html', context)
 
 
 @superadmin_required
 def superadmin_orders_balance_export_excel(request):
     """
-    Zakazlar Balansi jadvalini Excel (.xlsx) formatida eksport qilish
+    Zakazlar Balansi jadvalini Excel (.xlsx) formatida eksport qilish (oylik va modellar kesimi bilan)
     """
     import openpyxl
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -4312,6 +4546,7 @@ def superadmin_orders_balance_export_excel(request):
 
     search_query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
+    month_tuple = _parse_balance_month(request.GET.get('month', ''))
 
     orders_qs = Order.objects.exclude(
         is_new_flow=True, status__in=[Order.Status.DRAFT, Order.Status.CANCELLED]
@@ -4333,8 +4568,9 @@ def superadmin_orders_balance_export_excel(request):
     if status_filter:
         orders_qs = orders_qs.filter(status=status_filter)
 
-    balance_data = _build_orders_balance_data(orders_qs)
+    balance_data = _build_orders_balance_data(orders_qs, month_tuple=month_tuple)
     orders_data = balance_data['orders_data']
+    is_monthly = balance_data['is_monthly']
 
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -4355,21 +4591,36 @@ def superadmin_orders_balance_export_excel(request):
         bottom=Side(style='thin', color='CBD5E1')
     )
 
-    ws.merge_cells("A1:I1")
-    ws["A1"] = "TERRY JAR — ZAKAZLAR BALANSI VA ISHLAB CHIQARISH HISOBOTI"
+    if is_monthly:
+        last_col_letter = "J"
+        total_cols = 10
+        title_text = f"TERRY JAR — ZAKAZLAR BALANSI (OYLIK KESIM: {balance_data['selected_month_label'].upper()})"
+        headers = [
+            "№", "ZAKAZ + NOMERI", "MODEL / ARTIKUL", "KESILDI (DONA)",
+            "PATOKDAGI SON (DAZMOL BO'LMAGAN)", "SHU OYDA DAZMOL",
+            "1 TA ISH SUMMASI (UZS)", "SHU OYDA SARFLANGAN (UZS)",
+            "UMUMIY SARFLANGAN (UZS)", "OYLIK ULUSH (%)",
+        ]
+    else:
+        last_col_letter = "I"
+        total_cols = 9
+        title_text = "TERRY JAR — ZAKAZLAR BALANSI VA ISHLAB CHIQARISH HISOBOTI"
+        headers = [
+            "№", "ZAKAZ + NOMERI", "MODEL / ARTIKUL", "KESILDI (DONA)",
+            "PATOKDAGI SON (DAZMOL BO'LMAGAN)", "DAZMOLDAN O'TGAN SON",
+            "1 TA ISH SUMMASI (UZS)", "SARFLANGAN SUMMA (UZS)", "BAJARILISH (%)",
+        ]
+
+    ws.merge_cells(f"A1:{last_col_letter}1")
+    ws["A1"] = title_text
     ws["A1"].font = title_font
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
 
-    ws.merge_cells("A2:I2")
+    ws.merge_cells(f"A2:{last_col_letter}2")
     ws["A2"] = f"Eksport qilingan vaqt: {timezone.localtime().strftime('%d.%m.%Y %H:%M')}"
     ws["A2"].font = subtitle_font
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
 
-    headers = [
-        "№", "ZAKAZ + NOMERI", "MODEL / ARTIKUL", "KESILDI (DONA)",
-        "PATOKDAGI SON (DAZMOL BO'LMAGAN)", "DAZMOLDAN O'TGAN SON",
-        "1 TA ISH SUMMASI (UZS)", "SARFLANGAN SUMMA (UZS)", "BAJARILISH (%)"
-    ]
     ws.row_dimensions[4].height = 28
     for col_idx, h_text in enumerate(headers, start=1):
         cell = ws.cell(row=4, column=col_idx, value=h_text)
@@ -4391,14 +4642,15 @@ def superadmin_orders_balance_export_excel(request):
             ws.cell(row=current_row, column=6, value=row['dazmol_qty']).border = thin_border
             ws.cell(row=current_row, column=7, value=row['unit_price']).border = thin_border
             ws.cell(row=current_row, column=8, value=row['total_sum']).border = thin_border
-            ws.cell(row=current_row, column=9, value=f"{row['progress_pct']}%").border = thin_border
+            if is_monthly:
+                ws.cell(row=current_row, column=9, value=row['all_time_sum']).border = thin_border
+                ws.cell(row=current_row, column=10, value=f"{row['share_pct']}%").border = thin_border
+            else:
+                ws.cell(row=current_row, column=9, value=f"{row['progress_pct']}%").border = thin_border
 
-            ws.cell(row=current_row, column=4).number_format = '#,##0'
-            ws.cell(row=current_row, column=5).number_format = '#,##0'
-            ws.cell(row=current_row, column=6).number_format = '#,##0'
-            ws.cell(row=current_row, column=7).number_format = '#,##0'
-            ws.cell(row=current_row, column=8).number_format = '#,##0'
-            ws.cell(row=current_row, column=9).alignment = Alignment(horizontal="center")
+            for num_col in ([4, 5, 6, 7, 8, 9] if is_monthly else [4, 5, 6, 7, 8]):
+                ws.cell(row=current_row, column=num_col).number_format = '#,##0'
+            ws.cell(row=current_row, column=total_cols).alignment = Alignment(horizontal="center")
 
             current_row += 1
 
@@ -4420,15 +4672,19 @@ def superadmin_orders_balance_export_excel(request):
         ws.cell(row=current_row, column=6, value=o['order_dazmol_sum']).border = thin_border
         ws.cell(row=current_row, column=7, value="").border = thin_border
         ws.cell(row=current_row, column=8, value=o['order_money_sum']).border = thin_border
-        ws.cell(row=current_row, column=9, value=f"{o['order_progress_pct']}%").border = thin_border
+        if is_monthly:
+            ws.cell(row=current_row, column=9, value=o['order_all_time_money_sum']).border = thin_border
+            ws.cell(row=current_row, column=10, value=f"{o['order_share_pct']}%").border = thin_border
+        else:
+            ws.cell(row=current_row, column=9, value=f"{o['order_progress_pct']}%").border = thin_border
 
-        for c_idx in range(1, 10):
+        for c_idx in range(1, total_cols + 1):
             c = ws.cell(row=current_row, column=c_idx)
             c.font = subtotal_font
             c.fill = subtotal_fill
-            if c_idx in [4, 5, 6, 8]:
+            if c_idx in ([4, 5, 6, 8, 9] if is_monthly else [4, 5, 6, 8]):
                 c.number_format = '#,##0'
-            if c_idx == 9:
+            if c_idx == total_cols:
                 c.alignment = Alignment(horizontal="center")
 
         current_row += 1
@@ -4442,15 +4698,19 @@ def superadmin_orders_balance_export_excel(request):
     ws.cell(row=current_row, column=6, value=balance_data['grand_dazmol_total']).border = thin_border
     ws.cell(row=current_row, column=7, value="—").border = thin_border
     ws.cell(row=current_row, column=8, value=balance_data['grand_sum_total']).border = thin_border
-    ws.cell(row=current_row, column=9, value=f"{balance_data['grand_progress_pct']}%").border = thin_border
+    if is_monthly:
+        ws.cell(row=current_row, column=9, value=balance_data['grand_all_time_sum']).border = thin_border
+        ws.cell(row=current_row, column=10, value="100.0%" if balance_data['grand_sum_total'] > 0 else "0.0%").border = thin_border
+    else:
+        ws.cell(row=current_row, column=9, value=f"{balance_data['grand_progress_pct']}%").border = thin_border
 
-    for c_idx in range(1, 10):
+    for c_idx in range(1, total_cols + 1):
         c = ws.cell(row=current_row, column=c_idx)
         c.font = grand_font
         c.fill = grand_fill
-        if c_idx in [4, 5, 6, 8]:
+        if c_idx in ([4, 5, 6, 8, 9] if is_monthly else [4, 5, 6, 8]):
             c.number_format = '#,##0'
-        if c_idx == 9:
+        if c_idx == total_cols:
             c.alignment = Alignment(horizontal="center")
 
     for col in ws.columns:
@@ -4461,8 +4721,70 @@ def superadmin_orders_balance_export_excel(request):
     ws.column_dimensions['B'].width = 24
     ws.column_dimensions['C'].width = 32
 
+    if is_monthly:
+        ws_m = wb.create_sheet("Modellar kesimi")
+        ws_m.merge_cells("A1:G1")
+        ws_m["A1"] = f"TERRY JAR — MODELLAR KESIMIDA SARFLANGAN PUL ({balance_data['selected_month_label'].upper()})"
+        ws_m["A1"].font = title_font
+        ws_m["A1"].alignment = Alignment(horizontal="center", vertical="center")
+
+        ws_m.merge_cells("A2:G2")
+        ws_m["A2"] = f"Eksport qilingan vaqt: {timezone.localtime().strftime('%d.%m.%Y %H:%M')}"
+        ws_m["A2"].font = subtitle_font
+        ws_m["A2"].alignment = Alignment(horizontal="center", vertical="center")
+
+        m_headers = ["№", "MODEL", "ZAKAZLAR", "ARTIKULLAR SONI", "SHU OYDA DAZMOL", "SHU OYDA SARFLANGAN (UZS)", "ULUSH (%)"]
+        ws_m.row_dimensions[4].height = 28
+        for col_idx, h_text in enumerate(m_headers, start=1):
+            c = ws_m.cell(row=4, column=col_idx, value=h_text)
+            c.font = header_font
+            c.fill = header_fill
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = thin_border
+
+        m_row = 5
+        total_articles = 0
+        for m_idx, m in enumerate(balance_data['models_breakdown'], start=1):
+            total_articles += m['articles_count']
+            ws_m.cell(row=m_row, column=1, value=m_idx).border = thin_border
+            ws_m.cell(row=m_row, column=1).alignment = Alignment(horizontal="center")
+            ws_m.cell(row=m_row, column=2, value=m['model_label']).border = thin_border
+            ws_m.cell(row=m_row, column=3, value=", ".join(m['orders_list'])).border = thin_border
+            ws_m.cell(row=m_row, column=4, value=m['articles_count']).border = thin_border
+            ws_m.cell(row=m_row, column=5, value=m['dazmol_qty']).border = thin_border
+            ws_m.cell(row=m_row, column=6, value=m['money_sum']).border = thin_border
+            ws_m.cell(row=m_row, column=7, value=f"{m['share_pct']}%").border = thin_border
+            for num_col in (4, 5, 6):
+                ws_m.cell(row=m_row, column=num_col).number_format = '#,##0'
+            ws_m.cell(row=m_row, column=7).alignment = Alignment(horizontal="center")
+            m_row += 1
+
+        ws_m.cell(row=m_row, column=1, value="").border = thin_border
+        ws_m.cell(row=m_row, column=2, value="UMUMIY JAMI:").border = thin_border
+        ws_m.cell(row=m_row, column=3, value="").border = thin_border
+        ws_m.cell(row=m_row, column=4, value=total_articles).border = thin_border
+        ws_m.cell(row=m_row, column=5, value=balance_data['grand_dazmol_total']).border = thin_border
+        ws_m.cell(row=m_row, column=6, value=balance_data['grand_sum_total']).border = thin_border
+        ws_m.cell(row=m_row, column=7, value="100.0%" if balance_data['grand_sum_total'] > 0 else "0.0%").border = thin_border
+        for c_idx in range(1, 8):
+            c = ws_m.cell(row=m_row, column=c_idx)
+            c.font = grand_font
+            c.fill = grand_fill
+            if c_idx in (4, 5, 6):
+                c.number_format = '#,##0'
+            if c_idx == 7:
+                c.alignment = Alignment(horizontal="center")
+
+        for col in ws_m.columns:
+            max_len = max(len(str(cell.value or '')) for cell in col)
+            ws_m.column_dimensions[get_column_letter(col[0].column)].width = max(max_len + 3, 14)
+        ws_m.column_dimensions['A'].width = 6
+        ws_m.column_dimensions['B'].width = 30
+        ws_m.column_dimensions['C'].width = 24
+
+    file_suffix = balance_data['selected_month'] if is_monthly else timezone.localdate().isoformat()
     response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="Zakazlar_Balansi_{timezone.localdate().isoformat()}.xlsx"'
+    response['Content-Disposition'] = f'attachment; filename="Zakazlar_Balansi_{file_suffix}.xlsx"'
     wb.save(response)
     return response
 

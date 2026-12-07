@@ -2319,6 +2319,129 @@ class SuperAdminOrdersBalanceTests(TestCase):
             res_excel['Content-Type'],
         )
 
+    def test_orders_balance_monthly_breakdown_and_excel_export(self):
+        import datetime
+        import io
+        import openpyxl
+
+        tz = timezone.get_current_timezone()
+        oct_dt = timezone.make_aware(datetime.datetime(2026, 10, 15, 12, 0), tz)
+        nov_dt = timezone.make_aware(datetime.datetime(2026, 11, 10, 14, 0), tz)
+
+        # setUp'dagi skanerlangan biletlarni Oktabr 2026 ga ko'chiramiz (125,000 UZS, 50 dazmol)
+        Ticket.objects.filter(box__order=self.order, status=Ticket.Status.SCANNED).update(scanned_at=oct_dt)
+
+        # Xuddi shu ORD-BAL-100 zakazda Noyabr 2026 da qo'shimcha 50 dona tikildi va dazmol bo'ldi (75,000 UZS)
+        box_nov = Box.objects.create(
+            order=self.order,
+            article=self.article,
+            cutting_batch_item=self.batch_item,
+            box_number=5,
+            quantity=50,
+            status=Box.Status.COMPLETED,
+        )
+        Ticket.objects.create(
+            box=box_nov, article_operation=self.ao_sew, quantity=50,
+            price_per_unit=Decimal('1000.00'), status=Ticket.Status.SCANNED,
+            worker=self.worker, scanned_at=nov_dt,
+        )
+        Ticket.objects.create(
+            box=box_nov, article_operation=self.ao_dazmol, quantity=50,
+            price_per_unit=Decimal('500.00'), status=Ticket.Status.SCANNED,
+            worker=self.worker, scanned_at=nov_dt,
+        )
+
+        # Faqat Oktabrda ishlagan 2-zakaz va model (200,000 UZS)
+        pm_oct = ProductModel.objects.create(code='PM-OCT', name='Pijama Bolalar')
+        art_oct = Article.objects.create(code='MOD-OCT-1', name='Pijama Art', model=pm_oct)
+        ao_oct_sew = ArticleOperation.objects.create(
+            article=art_oct, operation=self.op_sew, price_per_unit=Decimal('2000.00'), sequence=1, is_active=True,
+        )
+        ord_oct = Order.objects.create(order_number='ORD-BAL-200', client_name='Mijoz B', total_quantity=100)
+        OrderItem.objects.create(order=ord_oct, article=art_oct, quantity=100)
+        box_oct = Box.objects.create(order=ord_oct, article=art_oct, box_number=1, quantity=100, status=Box.Status.IN_PROGRESS)
+        Ticket.objects.create(
+            box=box_oct, article_operation=ao_oct_sew, quantity=100,
+            price_per_unit=Decimal('2000.00'), status=Ticket.Status.SCANNED,
+            worker=self.worker, scanned_at=oct_dt,
+        )
+
+        # Faqat Noyabrda ishlagan 3-zakaz va model (225,000 UZS, 100 dazmol)
+        pm_nov = ProductModel.objects.create(code='PM-NOV', name='Kurtka Qishki')
+        art_nov = Article.objects.create(code='MOD-NOV-1', name='Kurtka Art', model=pm_nov)
+        ao_nov_sew = ArticleOperation.objects.create(
+            article=art_nov, operation=self.op_sew, price_per_unit=Decimal('1500.00'), sequence=1, is_active=True,
+        )
+        ao_nov_daz = ArticleOperation.objects.create(
+            article=art_nov, operation=self.op_dazmol, price_per_unit=Decimal('750.00'), sequence=2, is_active=True,
+        )
+        ord_nov = Order.objects.create(order_number='ORD-BAL-300', client_name='Mijoz C', total_quantity=100)
+        OrderItem.objects.create(order=ord_nov, article=art_nov, quantity=100)
+        box_nov2 = Box.objects.create(order=ord_nov, article=art_nov, box_number=1, quantity=100, status=Box.Status.COMPLETED)
+        Ticket.objects.create(
+            box=box_nov2, article_operation=ao_nov_sew, quantity=100,
+            price_per_unit=Decimal('1500.00'), status=Ticket.Status.SCANNED,
+            worker=self.worker, scanned_at=nov_dt,
+        )
+        Ticket.objects.create(
+            box=box_nov2, article_operation=ao_nov_daz, quantity=100,
+            price_per_unit=Decimal('750.00'), status=Ticket.Status.SCANNED,
+            worker=self.worker, scanned_at=nov_dt,
+        )
+
+        self.client.force_login(self.superadmin)
+
+        # 1) Noyabr 2026 oyi kesimi
+        res_nov = self.client.get(reverse('superadmin_orders_balance'), {'month': '2026-11'})
+        self.assertEqual(res_nov.status_code, 200)
+        self.assertTrue(res_nov.context['is_monthly'])
+        self.assertEqual(res_nov.context['selected_month'], '2026-11')
+        self.assertEqual(res_nov.context['grand_sum_total'], 300000)
+        self.assertEqual(res_nov.context['grand_dazmol_total'], 150)
+
+        # Faqat Noyabrda skanerlangan zakazlar chiqadi, Oktabrdagi ORD-BAL-200 yo'q
+        nov_order_nums = [o['order'].order_number for o in res_nov.context['orders_data']]
+        self.assertEqual(nov_order_nums, ['ORD-BAL-300', 'ORD-BAL-100'])
+        tunika_row = res_nov.context['orders_data'][1]['first_row']
+        self.assertEqual(tunika_row['total_sum'], 75000)
+        self.assertEqual(tunika_row['all_time_sum'], 200000)   # Oktabr (125k) + Noyabr (75k)
+
+        # Modellar kesimi: qaysi modellarga ketgani va ulushi
+        models_nov = [(m['model_label'], m['money_sum'], m['dazmol_qty'], m['share_pct']) for m in res_nov.context['models_breakdown']]
+        self.assertEqual(models_nov, [('Kurtka Qishki', 225000, 100, 75.0), ('Tunika Model', 75000, 50, 25.0)])
+        self.assertContains(res_nov, 'Noyabr 2026 — Sarflangan pul modellar kesimida')
+        self.assertContains(res_nov, 'Kurtka Qishki')
+
+        # Oylar panelida Oktabr va Noyabr oylari summalari to'g'ri chiqadi
+        avail = {m['value']: m['total_money'] for m in res_nov.context['available_months']}
+        self.assertEqual(avail['2026-11'], 300000)
+        self.assertEqual(avail['2026-10'], 325000)
+
+        # 2) Oktabr 2026 oyi kesimi
+        res_oct = self.client.get(reverse('superadmin_orders_balance'), {'month': '2026-10'})
+        self.assertEqual(res_oct.status_code, 200)
+        self.assertEqual(res_oct.context['grand_sum_total'], 325000)
+        models_oct = [(m['model_label'], m['money_sum']) for m in res_oct.context['models_breakdown']]
+        self.assertEqual(models_oct, [('Pijama Bolalar', 200000), ('Tunika Model', 125000)])
+
+        # 3) Bo'sh oy
+        res_empty = self.client.get(reverse('superadmin_orders_balance'), {'month': '2025-01'})
+        self.assertEqual(res_empty.status_code, 200)
+        self.assertEqual(res_empty.context['orders_data'], [])
+        self.assertEqual(res_empty.context['models_breakdown'], [])
+        self.assertEqual(res_empty.context['grand_sum_total'], 0)
+
+        # 4) Noyabr 2026 Excel eksporti: 2 ta varaq ("Zakazlar Balansi" va "Modellar kesimi")
+        res_xls = self.client.get(reverse('superadmin_orders_balance_export_excel'), {'month': '2026-11'})
+        self.assertEqual(res_xls.status_code, 200)
+        self.assertIn('Zakazlar_Balansi_2026-11.xlsx', res_xls['Content-Disposition'])
+        wb = openpyxl.load_workbook(io.BytesIO(res_xls.content))
+        self.assertEqual(wb.sheetnames, ['Zakazlar Balansi', 'Modellar kesimi'])
+        ws_m = wb['Modellar kesimi']
+        self.assertEqual((ws_m['B5'].value, ws_m['F5'].value, ws_m['G5'].value), ('Kurtka Qishki', 225000, '75.0%'))
+        self.assertEqual((ws_m['B6'].value, ws_m['F6'].value, ws_m['G6'].value), ('Tunika Model', 75000, '25.0%'))
+        self.assertEqual((ws_m['B7'].value, ws_m['F7'].value), ('UMUMIY JAMI:', 300000))
+
 
 class BranchAdminUychiAccessTests(TestCase):
     def setUp(self):
