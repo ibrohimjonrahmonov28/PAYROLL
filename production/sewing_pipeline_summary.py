@@ -104,8 +104,14 @@ def _add_balance(t, rows, repair_cycles):
                 t['re_repair_boxes'] += 1
         if r['is_controlled']:
             t['controlled_boxes_count'] += 1
-            closed = (r['controlled_first_sort_qty'] or 0) + (r['controlled_second_sort_qty'] or 0) + (r['controlled_defect_qty'] or 0)
-            t['control_variance'] += closed - q
+        if r['is_controlled'] or r['controlled_at']:
+            actual = (
+                (r['controlled_first_sort_qty'] or 0)
+                + (r['controlled_second_sort_qty'] or 0)
+                + (r['controlled_defect_qty'] or 0)
+                + (r['controlled_repair_qty'] or 0)
+            )
+            t['control_variance'] += actual - q
 
 
 def _add_daily(t, rows, day_start, day_end):

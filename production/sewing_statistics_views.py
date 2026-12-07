@@ -134,7 +134,7 @@ def evaluate_box_progress(box, dazmol_ao_ids=None):
 
     nominal_qty = box.quantity
     control_variance = 0
-    if box.is_controlled or actual_controlled_qty > 0:
+    if box.is_controlled or box.controlled_at:
         control_variance = actual_controlled_qty - nominal_qty
 
     # Qayergacha borgan (oxirgi skanerlangan operatsiya)
@@ -403,7 +403,9 @@ def calculate_pipeline_balance(boxes, planned_qty=0, cut_qty=0, dazmol_ao_ids=No
             box_closed_actual = b.controlled_first_sort_qty + b.controlled_second_sort_qty + b.controlled_defect_qty
             total_closed_qty += box_closed_actual
             nominal_closed_qty += b.quantity
-            net_variance += (box_closed_actual - b.quantity)
+
+        if b.is_controlled or b.controlled_at:
+            net_variance += b_eval['control_variance']
 
     # Real Patokdagi ish (Haqiqiy Tikuvdagi WIP):
     # Dazmolgacha bo'lgan tikuvdagi ishlar + OTKdan ta'mirga qaytgan ishlar

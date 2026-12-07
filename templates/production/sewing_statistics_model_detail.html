@@ -189,7 +189,7 @@
                         </span>
                     </div>
                     <div class="mt-1.5 pt-1.5 border-t border-slate-800 text-[10px] font-mono flex items-center justify-center gap-1"
-                        title="Qutilarda — metodan keyin qutilarga bo'lingan va OTK sanagan haqiqiy son (zakazning real soni). Kesimchi: {{ model_totals.cut_total }} | Meto aniq soni: {{ model_totals.meto }} | Qutilarda: {{ model_totals.boxed }}">
+                        title="Qutilarda — metodan keyin qutilarga bo'lingan asl stiker soni. Kesimchi: {{ model_totals.cut_total }} | Meto aniq soni: {{ model_totals.meto }} | Qutilarda: {{ model_totals.boxed }}">
                         <span class="text-slate-400">Qutilarda:</span>
                         <strong class="text-cyan-300">{{ model_totals.boxed }}</strong>
                         {% if model_totals.boxed_diff %}
@@ -249,7 +249,7 @@
 
             <!-- 5. Dazmoldan O'tgan -->
             <div class="bg-slate-950 p-3 rounded-xl border border-indigo-900/40 text-center bg-gradient-to-b from-indigo-950/20 to-transparent flex flex-col justify-between"
-                title="Dazmoldan o'tgan qutilarning real soni (OTK sanog'idan keyingi quti soni) bo'yicha. Shuning uchun kesimdan ko'p bo'lishi mumkin — «Qutilarda» bilan solishtiring.">
+                title="Dazmoldan o'tgan qutilarning asl stiker/meto soni bo'yicha (OTK sanog'idagi ortiqcha yoki kam farq 8-ustunda alohida ko'rsatiladi).">
 
                 <div class="flex items-center justify-between">
                     <span class="text-[9px] uppercase font-bold text-indigo-400">5. Dazmol</span>
@@ -325,7 +325,7 @@
                     <span class="text-slate-500">oldingi + kunlik</span>
                     {% if model_totals.control_variance != 0 %}
                     <span class="{% if model_totals.control_variance > 0 %}text-cyan-400{% else %}text-rose-400{% endif %} font-bold"
-                        title="Nazorat qabul qilgan farq">
+                        title="OTK sanog'i va qutidagi asl stiker soni o'rtasidagi farq (ortiqcha / kam)">
                         ({% if model_totals.control_variance > 0 %}+{{ model_totals.control_variance }}{% else %}{{ model_totals.control_variance }}{% endif %})
                     </span>
                     {% endif %}
@@ -438,7 +438,7 @@
 
                     <!-- 4. Dazmoldan O'tgan -->
                     <div class="bg-slate-950/80 p-2.5 rounded-xl border border-indigo-900/30 text-center"
-                        title="Dazmoldan o'tgan qutilarning real soni bo'yicha (OTK sanog'idan keyingi quti soni) — «Qutida» bilan solishtiring.">
+                        title="Dazmoldan o'tgan qutilarning asl stiker/meto soni bo'yicha (OTK farqi 1/2-sort ustunida alohida ko'rsatiladi).">
 
                         <span class="text-[9px] font-bold text-indigo-400 uppercase tracking-wider block">Dazmol</span>
                         <span class="text-xs font-black text-indigo-300 digital-font mt-0.5 block">

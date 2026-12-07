@@ -2008,10 +2008,14 @@ class ControlQualityInspectionWorkflowTest(TestCase):
 
         self.box.refresh_from_db()
         self.assertTrue(self.box.is_controlled)
-        self.assertEqual(self.box.quantity, 48)
+        # box.quantity stiker/meto asl soni (50) bo'lib qoladi; OTK sanog'i (48) va -2 farq controlled_* da saqlanadi
+        self.assertEqual(self.box.quantity, 50)
         self.assertEqual(self.box.controlled_first_sort_qty, 47)
         self.assertEqual(self.box.controlled_second_sort_qty, 1)
         self.assertEqual(self.box.status, Box.Status.COMPLETED)
+        from production.models import BoxQualityInspectionLog
+        log = BoxQualityInspectionLog.objects.filter(box=self.box).latest('id')
+        self.assertEqual(log.inspected_qty, 48)
 
     def test_lookup_includes_defect_reasons(self):
         from django.urls import reverse

@@ -204,3 +204,60 @@ class PipelineIdentityTest(TestCase):
     def test_factory_total(self):
         res = self.client.get(reverse('production:sewing_statistics_orders'))
         self._check(res.context['factory_totals'])
+
+    def test_otk_overcount_shows_in_control_variance_not_dazmol(self):
+        """OTK 45 talik qutini 90 ta va 55 talik qutini 109 ta (3 ta'mir) desa:
+        box.quantity (va Dazmol) asl stiker sonida (45+55=100) qoladi, +99 farq esa OTK control_variance da ko'rinadi."""
+        import json
+        art = Article.objects.create(code='VAR-A', name='Futbolka Var')
+        sew = ArticleOperation.objects.create(article=art, operation=Operation.objects.create(code='V-SEW', name='TIKISH'),
+                                              price_per_unit=Decimal('100'), sequence=1)
+        dz = ArticleOperation.objects.create(article=art, operation=Operation.objects.create(code='V-DZ', name='DAZMOL'),
+                                             price_per_unit=Decimal('50'), sequence=9)
+        order = Order.objects.create(order_number='VAR-95', article=art, total_quantity=100, status=Order.Status.IN_PROGRESS)
+        item = OrderItem.objects.create(order=order, article=art, quantity=100)
+        size = OrderItemSize.objects.create(order_item=item, size_name='48', planned_quantity=100)
+        batch = CuttingBatch.objects.create(order_item=item, batch_number=1, pastal_code='V-1')
+        ci = CuttingBatchItem.objects.create(batch=batch, order_item_size=size, quantity=100, real_quantity=100)
+        worker = Worker.objects.create(worker_id='W-VAR', first_name='Var', last_name='Tikuvchi')
+        now = timezone.now()
+
+        b_closed = Box.objects.create(order=order, article=art, cutting_batch_item=ci, box_number=1, quantity=45, razmer='48')
+        b_repair = Box.objects.create(order=order, article=art, cutting_batch_item=ci, box_number=2, quantity=55, razmer='48')
+        for bx in (b_closed, b_repair):
+            for ao in (sew, dz):
+                Ticket.objects.create(box=bx, article_operation=ao, quantity=bx.quantity,
+                                      status=Ticket.Status.SCANNED, worker=worker, scanned_at=now)
+
+        otk = User.objects.create_user(username='otk_var', password='x', role=User.Role.CONTROL, assigned_screen=9)
+        self.client.force_login(otk)
+        submit_url = reverse('control:api_submit')
+        r1 = self.client.post(submit_url, json.dumps({
+            'box_id': b_closed.id, 'mode': 'INITIAL', 'total_qty': 90, 'second_sort_qty': 0, 'repair_qty': 0,
+        }), content_type='application/json')
+        r2 = self.client.post(submit_url, json.dumps({
+            'box_id': b_repair.id, 'mode': 'INITIAL', 'total_qty': 109, 'second_sort_qty': 0, 'repair_qty': 3,
+        }), content_type='application/json')
+        self.assertEqual((r1.status_code, r2.status_code), (200, 200))
+
+        b_closed.refresh_from_db()
+        b_repair.refresh_from_db()
+        self.assertEqual((b_closed.quantity, b_repair.quantity), (45, 55))
+
+        self.client.force_login(self.admin)
+        model_totals = self.client.get(
+            reverse('production:sewing_statistics_model_detail', kwargs={'order_id': order.id, 'order_item_id': item.id})
+        ).context['model_totals']
+        order_totals = self.client.get(
+            reverse('production:sewing_statistics_order_models', kwargs={'order_id': order.id})
+        ).context['order_totals']
+        for totals in (model_totals, order_totals):
+            self.assertEqual(totals['boxed'], 100)
+            self.assertEqual(totals['dazmol_total'], 100)
+            self.assertEqual(totals['first_sort_total'], 196)
+            self.assertEqual(totals['in_repair'], 3)
+            self.assertEqual(totals['control_variance'], 99)
+            self.assertEqual(
+                totals['dazmol_total'] + totals['control_variance'],
+                totals['waiting_control'] + totals['in_repair'] + totals['first_sort_total'] + totals['second_sort_total'],
+            )

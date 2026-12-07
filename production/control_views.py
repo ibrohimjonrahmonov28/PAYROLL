@@ -608,8 +608,8 @@ def control_submit_inspection_api(request):
         first_sort = total_qty - second_sort - repair_qty
         is_closed = (repair_qty == 0)
 
-        # Qutini yangilash
-        box.quantity = total_qty
+        # Qutini yangilash — box.quantity (stiker/meto asl soni) o'zgartirilmaydi; OTK sanagan son va farq
+        # controlled_* maydonlari hamda BoxQualityInspectionLog orqali hisoblanadi (Dazmol/Tikim buzilmasin)
         box.controlled_first_sort_qty = first_sort
         box.controlled_second_sort_qty = second_sort
         box.controlled_repair_qty = repair_qty
@@ -619,7 +619,7 @@ def control_submit_inspection_api(request):
         box.controlled_at = timezone.now()
         box.controlled_by = request.user
         box.save(update_fields=[
-            'quantity', 'controlled_first_sort_qty', 'controlled_second_sort_qty',
+            'controlled_first_sort_qty', 'controlled_second_sort_qty',
             'controlled_repair_qty', 'controlled_defect_qty', 'is_controlled',
             'status', 'controlled_at', 'controlled_by'
         ])
