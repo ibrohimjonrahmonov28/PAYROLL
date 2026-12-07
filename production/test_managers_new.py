@@ -114,22 +114,182 @@ class ManagersNewTest(TestCase):
         self.client.force_login(self.admin)
         self.assertContains(self.client.get(reverse('managers_new:order_list')), 'DM-46')
 
+    def set_status(self, order, status):
+        self.client.post(reverse('managers_new:order_status', args=[order.id]), {'status': status})
+        order.refresh_from_db()
+        return order.status
+
     def test_cutting_status_locks_editing_for_manager(self):
         order = self.create_order()
         self.add_article(order)
-        self.client.post(reverse('managers_new:order_status', args=[order.id]), {'status': 'IN_CUTTING'})
-        order.refresh_from_db()
-        self.assertEqual(order.status, Order.Status.IN_CUTTING)
+        # Kroy statusini menejer qo'ya olmaydi, faqat superadmin
+        self.assertEqual(self.set_status(order, 'IN_CUTTING'), Order.Status.DRAFT)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.set_status(order, 'IN_CUTTING'), Order.Status.IN_CUTTING)
 
+        self.client.force_login(self.manager)
         self.add_article(order, article_code='TJ-02')
         self.assertEqual(order.items.count(), 1)
-        self.client.post(reverse('managers_new:order_status', args=[order.id]), {'status': 'ARCHIVED'})
-        order.refresh_from_db()
-        self.assertEqual(order.status, Order.Status.IN_CUTTING)    # arxivni faqat superadmin
+        self.assertEqual(self.set_status(order, 'ARCHIVED'), Order.Status.IN_CUTTING)    # arxivni faqat superadmin
+        # Qulfni aylanib o'tib bo'lmaydi: menejer "Qoralama"ga qaytara olmaydi va o'chira olmaydi
+        self.assertEqual(self.set_status(order, 'DRAFT'), Order.Status.IN_CUTTING)
+        self.assertEqual(self.set_status(order, 'CANCELLED'), Order.Status.IN_CUTTING)
+        self.client.post(reverse('managers_new:order_delete', args=[order.id]))
+        self.assertTrue(Order.objects.filter(id=order.id).exists())
+        detail = self.client.get(reverse('managers_new:order_detail', args=[order.id]))
+        self.assertEqual(detail.context['status_choices'], [])
 
         self.client.force_login(self.admin)
         self.add_article(order, article_code='TJ-02')
         self.assertEqual(order.items.count(), 2)
+        self.assertEqual(self.set_status(order, 'DRAFT'), Order.Status.DRAFT)   # superadmin qaytara oladi
+
+    def test_cancelled_order_is_locked_until_returned_to_draft(self):
+        order = self.create_order()
+        self.add_article(order)
+        self.assertEqual(self.set_status(order, 'CONFIRMED'), Order.Status.CONFIRMED)
+        self.assertEqual(self.set_status(order, 'CANCELLED'), Order.Status.CANCELLED)
+        self.add_article(order, article_code='TJ-02')
+        self.assertEqual(order.items.count(), 1)                       # bekor qilingan zakaz tahrirlanmaydi
+        self.assertEqual(self.set_status(order, 'DRAFT'), Order.Status.DRAFT)
+        self.add_article(order, article_code='TJ-02')
+        self.assertEqual(order.items.count(), 2)
+
+    def test_auto_prosjyot_follows_quantity(self):
+        order = self.create_order()
+        self.add_article(order, prosjyot='')
+        item = order.items.get()
+        self.assertEqual((item.quantity, item.prosjyot), (420, 420))
+        # Tahrirda bo'sh ko'rinadi — son o'zgarsa Просчет ham ergashadi (oshirsa xato, kamaytirsa ortiqcha kg yo'q)
+        edit_get = self.client.get(reverse('managers_new:article_edit', args=[order.id, item.id]))
+        self.assertEqual(edit_get.context['values']['prosjyot'], '')
+        self.client.post(reverse('managers_new:article_edit', args=[order.id, item.id]), self.article_data(
+            prosjyot=edit_get.context['values']['prosjyot'], **{'size-0': '100', 'size-1': '200', 'size-2': '200'}))
+        item.refresh_from_db()
+        self.assertEqual((item.quantity, item.prosjyot), (500, 500))
+        self.client.post(reverse('managers_new:article_edit', args=[order.id, item.id]), self.article_data(
+            prosjyot='', **{'size-0': '10', 'size-1': '20', 'size-2': '20'}))
+        item.refresh_from_db()
+        self.assertEqual((item.quantity, item.prosjyot), (50, 50))
+        # Qo'lda yozilgan (zakazdan katta) Просчет tahrirda ko'rinadi
+        self.client.post(reverse('managers_new:article_edit', args=[order.id, item.id]), self.article_data(
+            prosjyot='60', **{'size-0': '10', 'size-1': '20', 'size-2': '20'}))
+        edit_get = self.client.get(reverse('managers_new:article_edit', args=[order.id, item.id]))
+        self.assertEqual(edit_get.context['values']['prosjyot'], '60')
+
+    def test_bad_numbers_give_errors_not_500(self):
+        order = self.create_order()
+        cases = [
+            {'size-0': '4650736021600'},                              # ШК adashib son maydoniga
+            {'size-0': '²'},
+            {'prosjyot': '99999999999'},
+            {'fabric-n1-kg_per_piece': 'NaN'},
+            {'fabric-n1-kg_per_piece': 'Infinity'},
+            {'fabric-n1-kg_per_piece': '10000'},                      # numeric(8,4) dan katta
+            {'fabric-n1-kg_per_piece': '0.123456'},                   # 4 xonadan ko'p kasr
+            {'fabric-n1-raw_percent': '1000'},                        # numeric(5,2) dan katta
+            {'fabric-n1-width_cm': '99999999999'},
+            {'fabric-n1-name': 'x' * 121},
+            {'model_name': 'x' * 201},
+        ]
+        for number, extra in enumerate(cases):
+            res = self.add_article(order, code=f'TJ-BAD-{number}', **extra)
+            self.assertEqual(res.status_code, 200, extra)          # forma xato bilan qaytadi, 500 emas
+        self.assertEqual(order.items.count(), 0)
+
+    def test_images_survive_validation_error(self):
+        order = self.create_order()
+        res = self.add_article(order, prosjyot='1', print_image=image_upload('print.png'),
+                               **{'fabric-n1-lab_card': image_upload('lab.png')})
+        self.assertEqual(res.status_code, 200)
+        model_tmp, print_tmp = res.context['model_tmp'], res.context['print_tmp']
+        lab_token = res.context['fabric_rows'][0]['lab_token']
+        self.assertTrue(model_tmp['token'] and print_tmp['token'] and lab_token)
+        self.assertContains(res, model_tmp['token'])
+
+        # Xato tuzatilib qayta yuborilganda rasmlarni qayta tanlash shart emas
+        data = self.article_data(model_image='', **{
+            'model_image_token': model_tmp['token'], 'print_image_token': print_tmp['token'],
+            'fabric-n1-lab_card_token': lab_token,
+        })
+        self.assertEqual(self.client.post(reverse('managers_new:article_create', args=[order.id]), data).status_code, 302)
+        item = order.items.get()
+        self.assertTrue(item.article.image and item.print_image)
+        self.assertTrue(item.fabrics.order_by('id').first().lab_card_image)
+        self.assertEqual(self.client.session.get('managers_new_tmp_images'), {})
+
+        # Boshqa sessiyaning tokeni ishlamaydi
+        self.client.force_login(self.manager2)
+        order2 = self.create_order('DM-OTHER')
+        data = self.article_data(code='TJ-X', model_image='', model_image_token=model_tmp['token'])
+        self.assertEqual(self.client.post(reverse('managers_new:article_create', args=[order2.id]), data).status_code, 200)
+
+    def test_duplicate_and_mixed_script_sizes_rejected(self):
+        order = self.create_order()
+        self.add_article(order, size_mode='manual', size_labels='M, М',      # lotin M va kirill М
+                         **{'size-0': '10', 'size-1': '20', 'size-2': ''})
+        self.add_article(order, code='TJ-02', size_mode='manual', size_labels='XL, xl',
+                         **{'size-0': '10', 'size-1': '20', 'size-2': ''})
+        self.add_article(order, code='TJ-03', size_mode='manual', size_labels='ХL',   # kirill Х + lotin L
+                         **{'size-0': '10', 'size-1': '', 'size-2': ''})
+        self.add_article(order, code='TJ-04', size_mode='manual', size_labels='M, M',
+                         **{'size-0': '10', 'size-1': '', 'size-2': ''})
+        self.assertEqual(order.items.count(), 0)
+        res = self.client.post(reverse('managers_new:size_template_create'), {'name': 'Takror', 'size_labels': 'S, s'})
+        self.assertFalse(SizeTemplate.objects.filter(name='Takror').exists())
+        self.assertEqual(res.status_code, 302)
+
+    def test_barcodes_validated(self):
+        order = self.create_order()
+        self.add_article(order, **{'size-barcode-0': '4650736021601'})              # nazorat raqami xato
+        self.add_article(order, code='TJ-02', **{'size-barcode-0': 'ABC'})
+        self.add_article(order, code='TJ-03', **{'size-barcode-0': '4650736021600',
+                                                 'size-barcode-1': '4650736021600'})   # artikul ichida takror
+        self.assertEqual(order.items.count(), 0)
+        self.add_article(order, code='TJ-04', **{'size-barcode-0': '4650 736021600'})   # bo'sh joy olib tashlanadi
+        self.assertEqual(order.items.get().sizes.get(size_name='S (46)').barcode, '4650736021600')
+        self.add_article(order, code='TJ-05', **{'size-barcode-0': '4650736021600'})    # zakazda boshqa artikulda bor
+        self.assertEqual(order.items.count(), 1)
+
+    def test_size_template_permissions(self):
+        self.client.post(reverse('managers_new:size_template_create'), {'name': 'Meniki', 'size_labels': 'S, M'})
+        mine = SizeTemplate.objects.get(name='Meniki')
+        seeded = SizeTemplate.objects.filter(created_by__isnull=True).first()
+
+        self.client.force_login(self.manager2)                      # boshqa menejer
+        self.client.post(reverse('managers_new:size_template_edit', args=[mine.id]), {'name': 'Buzildi', 'size_labels': 'X'})
+        self.client.post(reverse('managers_new:size_template_delete', args=[mine.id]))
+        mine.refresh_from_db()
+        self.assertEqual(mine.name, 'Meniki')
+        self.client.post(reverse('managers_new:size_template_delete', args=[seeded.id]))
+        self.assertTrue(SizeTemplate.objects.filter(id=seeded.id).exists())   # tizim shabloni — faqat superadmin
+        page = self.client.get(reverse('managers_new:size_template_list'))
+        self.assertNotContains(page, reverse('managers_new:size_template_delete', args=[mine.id]))
+
+        self.client.force_login(self.admin)
+        self.client.post(reverse('managers_new:size_template_delete', args=[seeded.id]))
+        self.assertFalse(SizeTemplate.objects.filter(id=seeded.id).exists())
+
+    def test_reassign_needs_active_manager_and_change_log_is_detailed(self):
+        order = self.create_order()
+        self.add_article(order)
+        self.manager2.is_active = False
+        self.manager2.save()
+        self.client.force_login(self.admin)
+        self.client.post(reverse('managers_new:order_reassign', args=[order.id]), {'manager_id': self.manager2.id})
+        order.refresh_from_db()
+        self.assertEqual(order.manager, self.manager)
+
+        item = order.items.get()
+        self.client.post(reverse('managers_new:article_edit', args=[order.id, item.id]), self.article_data(
+            model_image='', **{'size-1': '200', 'fabric-n1-color': 'Белый 11-0601'}))
+        text = ' | '.join(order.change_logs.filter(message__startswith="Artikul o'zgartirildi")
+                          .values_list('message', flat=True))
+        self.assertIn('420 → 452', text)
+        self.assertIn('M (48) 168 → 200', text)
+        self.assertIn('+mato «2 ип»', text)            # yangi kalit bilan yuborilgan qator — yangi mato
+        self.assertIn('−mato «2 ип»', text)
+        self.assertTrue(all(len(m) <= 300 for m in order.change_logs.values_list('message', flat=True)))
 
     def test_confirm_needs_article_and_superadmin_reassigns(self):
         order = self.create_order()
@@ -447,7 +607,7 @@ class ManagersNewTest(TestCase):
                 code='TJ-STY-01',
                 comment='Yangilangan izoh',
                 **{
-                    'size-sub-0': 'TJ-STY-01-S', 'size-barcode-0': '4650736021601',
+                    'size-sub-0': 'TJ-STY-01-S', 'size-barcode-0': '4650736021617',
                     'size-sub-1': 'TJ-STY-01-M', 'size-barcode-1': '4650736021594',
                     'size-sub-2': 'TJ-STY-01-L', 'size-barcode-2': '4650736021587',
                 },
@@ -456,7 +616,7 @@ class ManagersNewTest(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.comment, 'Yangilangan izoh')
         self.assertEqual(item.sizes.get(size_name='S (46)').sub_article, 'TJ-STY-01-S')
-        self.assertEqual(item.sizes.get(size_name='S (46)').barcode, '4650736021601')
+        self.assertEqual(item.sizes.get(size_name='S (46)').barcode, '4650736021617')
 
         # 1) Zakaz list Excel tekshiruvlari
         order_xls = self.client.get(reverse('managers_new:export_order_list', args=[order.id]))
@@ -481,7 +641,7 @@ class ManagersNewTest(TestCase):
         sub_row = next(r for r in range(4, ws_o.max_row + 1) if ws_o.cell(r, 11).value == 'Артикул:')
         bc_row = next(r for r in range(4, ws_o.max_row + 1) if ws_o.cell(r, 11).value == 'ШК:')
         self.assertEqual(ws_o.cell(sub_row, 12).value, 'TJ-STY-01-S')
-        self.assertEqual(ws_o.cell(bc_row, 12).value, '4650736021601')
+        self.assertEqual(ws_o.cell(bc_row, 12).value, '4650736021617')
         self.assertEqual(ws_o.cell(bc_row, 12).number_format, '@')
         # Chop etish (A4 Landscape fitToWidth=1)
         self.assertEqual(ws_o.page_setup.orientation, ws_o.ORIENTATION_LANDSCAPE)

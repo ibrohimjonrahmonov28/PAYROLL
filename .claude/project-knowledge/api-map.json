@@ -1,6 +1,6 @@
 {
  "_note": "Generated from Django's URL resolver (authoritative). Paths are full; 'name' is reverse() name incl. namespace. Access is additionally filtered by accounts/middleware.py allow-lists per role.",
- "route_count": 284,
+ "route_count": 289,
  "routes": [
   {
    "path": "/favicon.ico",
@@ -977,6 +977,15 @@
    ]
   },
   {
+   "path": "/superadmin/control/defect-reasons/update-otk-norm/",
+   "name": "superadmin_update_otk_daily_norm",
+   "view": "accounts.superadmin_views.superadmin_update_otk_daily_norm",
+   "urlconf": "accounts.superadmin_urls",
+   "decorators": [
+    "superadmin_required"
+   ]
+  },
+  {
    "path": "/superadmin/orders-balance/",
    "name": "superadmin_orders_balance",
    "view": "accounts.superadmin_views.superadmin_orders_balance",
@@ -1160,6 +1169,42 @@
    "path": "/managers-new/orders/<int:order_id>/excel/fabric-order/",
    "name": "managers_new:export_fabric_order",
    "view": "production.manager_new_views.export_fabric_order",
+   "urlconf": "production.manager_new_urls",
+   "decorators": [
+    "manager_new_required"
+   ]
+  },
+  {
+   "path": "/managers-new/size-templates/",
+   "name": "managers_new:size_template_list",
+   "view": "production.manager_new_views.size_template_list",
+   "urlconf": "production.manager_new_urls",
+   "decorators": [
+    "manager_new_required"
+   ]
+  },
+  {
+   "path": "/managers-new/size-templates/create/",
+   "name": "managers_new:size_template_create",
+   "view": "production.manager_new_views.size_template_create",
+   "urlconf": "production.manager_new_urls",
+   "decorators": [
+    "manager_new_required"
+   ]
+  },
+  {
+   "path": "/managers-new/size-templates/<int:template_id>/edit/",
+   "name": "managers_new:size_template_edit",
+   "view": "production.manager_new_views.size_template_edit",
+   "urlconf": "production.manager_new_urls",
+   "decorators": [
+    "manager_new_required"
+   ]
+  },
+  {
+   "path": "/managers-new/size-templates/<int:template_id>/delete/",
+   "name": "managers_new:size_template_delete",
+   "view": "production.manager_new_views.size_template_delete",
    "urlconf": "production.manager_new_urls",
    "decorators": [
     "manager_new_required"

@@ -36,6 +36,7 @@
 
     <!-- Status, menejer, o'chirish -->
     <div class="flex flex-wrap items-center gap-3">
+        {% if status_choices %}
         <form method="POST" action="{% url 'managers_new:order_status' order.id %}" class="flex items-center gap-2">
             {% csrf_token %}
             <select name="status" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
@@ -45,10 +46,14 @@
             </select>
             <button class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white">Statusni qo'yish</button>
         </form>
+        {% else %}
+        <span class="text-xs text-slate-400"><i class="fa-solid fa-lock mr-1"></i> Bu holatdagi zakaz statusini faqat superadmin o'zgartiradi.</span>
+        {% endif %}
         {% if managers %}
         <form method="POST" action="{% url 'managers_new:order_reassign' order.id %}" class="flex items-center gap-2">
             {% csrf_token %}
-            <select name="manager_id" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+            <select name="manager_id" required class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                {% if not manager_in_list %}<option value="" selected disabled>— menejerni tanlang —</option>{% endif %}
                 {% for m in managers %}
                 <option value="{{ m.id }}" {% if order.manager_id == m.id %}selected{% endif %}>{{ m.get_full_name|default:m.username }}</option>
                 {% endfor %}
@@ -67,7 +72,7 @@
     </div>
     {% if not can_edit %}
     <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm text-amber-300">
-        Zakaz kroyga o'tgan — uni endi faqat superadmin o'zgartira oladi.
+        {{ lock_message }}
     </div>
     {% endif %}
 

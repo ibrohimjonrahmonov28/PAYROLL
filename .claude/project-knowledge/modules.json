@@ -53,7 +53,7 @@
    "accounts/superadmin_urls.py",
    "accounts/superadmin_views.py"
   ],
-  "lines": 4458,
+  "lines": 4520,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
@@ -133,7 +133,7 @@
    "restore_data.sh",
    "scratch_badges_pdf.py"
   ],
-  "lines": 3963,
+  "lines": 3993,
   "depends_on": [
    "accounts.core"
   ]
@@ -151,7 +151,7 @@
    "production/management/commands/send_db_backup.py",
    "production/management/commands/sync_article_operations.py"
   ],
-  "lines": 1915,
+  "lines": 2029,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
@@ -170,7 +170,7 @@
    "production/control_v2_views.py",
    "production/control_views.py"
   ],
-  "lines": 1066,
+  "lines": 1092,
   "depends_on": [
    "accounts.core",
    "production.meto",
@@ -214,7 +214,7 @@
    "production/manager_urls.py",
    "production/manager_views.py"
   ],
-  "lines": 1404,
+  "lines": 2567,
   "depends_on": [
    "accounts.core",
    "production.gifts",
@@ -247,7 +247,7 @@
    "production/meto_urls.py",
    "production/meto_views.py"
   ],
-  "lines": 4242,
+  "lines": 4523,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -261,7 +261,7 @@
   "files": [
    "production/models.py"
   ],
-  "lines": 2532,
+  "lines": 2583,
   "depends_on": [
    "accounts.core",
    "production.services"
@@ -335,7 +335,7 @@
    "production/tayyorlov_stiker_views.py",
    "production/tayyorlov_urls.py"
   ],
-  "lines": 3826,
+  "lines": 3980,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -357,7 +357,7 @@
    "production/excel_reports.py",
    "production/telegram_reports.py"
   ],
-  "lines": 3344,
+  "lines": 3475,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -382,7 +382,7 @@
    "production/sewing_pipeline_summary.py",
    "production/sewing_statistics_views.py"
   ],
-  "lines": 3711,
+  "lines": 3945,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -466,6 +466,7 @@
    "templates/managers_new/order_list.html",
    "templates/managers_new/partials/fabric_row.html",
    "templates/managers_new/partials/status_badge.html",
+   "templates/managers_new/size_templates.html",
    "templates/meto/base_meto.html",
    "templates/meto/dashboard.html",
    "templates/meto/order_detail.html",
@@ -483,9 +484,11 @@
    "templates/meto_hub/flow/_link_panel.html",
    "templates/meto_hub/flow/_patok_list.html",
    "templates/meto_hub/flow/_sklad_bottom.html",
+   "templates/meto_hub/flow/_sklad_dispatched_list.html",
    "templates/meto_hub/flow/_sklad_filters.html",
    "templates/meto_hub/flow/_sklad_js.html",
    "templates/meto_hub/flow/_sklad_list.html",
+   "templates/meto_hub/flow/_sklad_pending_list.html",
    "templates/meto_hub/flow/_sklad_top.html",
    "templates/meto_hub/flow/_tasnif_edit.html",
    "templates/meto_hub/flow/meto.html",
@@ -552,6 +555,7 @@
    "templates/stickers/dashboard.html",
    "templates/stickers/order_boxes.html",
    "templates/stickers/partials/batch_boxes.html",
+   "templates/superadmin/_printers_jobs_rows.html",
    "templates/superadmin/base_superadmin.html",
    "templates/superadmin/dashboard.html",
    "templates/superadmin/defect_reasons.html",
@@ -570,7 +574,7 @@
    "templates/tayyorlov/stiker_order_boxes.html",
    "templates/terminal/index.html"
   ],
-  "lines": 59480,
+  "lines": 60971,
   "depends_on": []
  },
  "tests": {
@@ -585,6 +589,7 @@
    "production/test_meto_containers.py",
    "production/test_meto_flow.py",
    "production/test_norma_canvas.py",
+   "production/test_otk_dual_and_norm.py",
    "production/test_packing_beta.py",
    "production/test_passport_bot.py",
    "production/test_pastal_info.py",
@@ -592,17 +597,19 @@
    "production/test_pipeline_summary.py",
    "production/test_receipt_printing.py",
    "production/test_salary_freeze.py",
+   "production/test_scheduler_memory_isolation.py",
    "production/test_second_sort_dispatch.py",
    "production/test_sewing_statistics_order_models.py",
    "production/test_taxlov_pay.py",
    "production/test_telegram_reports.py",
    "production/test_template_beta.py",
    "production/test_terminal.py",
+   "production/test_ticket_code_ascii.py",
    "production/tests.py",
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 14736,
+  "lines": 16776,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

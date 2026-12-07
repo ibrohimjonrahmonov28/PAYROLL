@@ -7,6 +7,7 @@ Keng ekranda (>= 1536 px) jadval qatori: ustun sarlavhalari article_form.html da
             2xl:rounded-none 2xl:border-0 2xl:border-t 2xl:bg-transparent 2xl:even:bg-slate-950/60 2xl:px-2 2xl:py-1.5">
     <input type="hidden" name="fabric_row" value="{{ fid }}">
     <input type="hidden" name="fabric-{{ fid }}-id" value="{{ row.id|default:'' }}">
+    <input type="hidden" name="fabric-{{ fid }}-lab_card_token" value="{{ row.lab_token|default:'' }}">
 
     <div class="col-span-2 md:col-span-6 2xl:col-span-1 flex items-center justify-between">
         <span class="fabric-no w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-black flex items-center justify-center">1</span>

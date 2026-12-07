@@ -50,7 +50,7 @@
             <tbody class="divide-y divide-slate-800">
                 {% for o in orders %}
                 <tr class="hover:bg-slate-800/40 cursor-pointer" onclick="location.href='{% url 'managers_new:order_detail' o.id %}'">
-                    <td class="px-4 py-3 font-black text-white">{{ o.order_number }}</td>
+                    <td class="px-4 py-3 font-black text-white"><a href="{% url 'managers_new:order_detail' o.id %}" class="hover:text-emerald-300">{{ o.order_number }}</a></td>
                     <td class="px-4 py-3 text-slate-300">{{ o.client_name }}</td>
                     <td class="px-4 py-3 text-slate-300">{{ o.order_date|date:"d.m.Y" }}</td>
                     <td class="px-4 py-3 text-right text-slate-300">{{ o.items_count }}</td>
@@ -68,5 +68,23 @@
             </tbody>
         </table>
     </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span class="text-slate-400">{{ page_obj.paginator.count }} ta zakaz · {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} sahifa</span>
+        <div class="flex items-center gap-1.5">
+            {% if page_obj.has_previous %}
+            <a href="?{% if page_query %}{{ page_query }}&{% endif %}page={{ page_obj.previous_page_number }}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-white">
+                <i class="fa-solid fa-chevron-left mr-1"></i> Oldingi
+            </a>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <a href="?{% if page_query %}{{ page_query }}&{% endif %}page={{ page_obj.next_page_number }}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-white">
+                Keyingi <i class="fa-solid fa-chevron-right ml-1"></i>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}

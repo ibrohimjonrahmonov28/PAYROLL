@@ -29,6 +29,7 @@
    "production/gift_views.py",
    "production/manager_new_excel.py",
    "production/sticker_generator.py",
+   "production/test_daily_dazmol.py",
    "production/test_gifts.py",
    "production/test_managers_new.py",
    "production/tests.py",
@@ -130,6 +131,7 @@
    "production/test_meto_containers.py",
    "production/test_meto_flow.py",
    "production/test_norma_canvas.py",
+   "production/test_otk_dual_and_norm.py",
    "production/test_packing_beta.py",
    "production/test_passport_bot.py",
    "production/test_pastal_info.py",
@@ -137,12 +139,14 @@
    "production/test_pipeline_summary.py",
    "production/test_receipt_printing.py",
    "production/test_salary_freeze.py",
+   "production/test_scheduler_memory_isolation.py",
    "production/test_second_sort_dispatch.py",
    "production/test_sewing_statistics_order_models.py",
    "production/test_taxlov_pay.py",
    "production/test_telegram_reports.py",
    "production/test_template_beta.py",
    "production/test_terminal.py",
+   "production/test_ticket_code_ascii.py",
    "production/tests.py",
    "production/urls.py",
    "production/views.py",
@@ -172,6 +176,7 @@
    "production/manager_new_excel.py",
    "production/test_daily_dazmol.py",
    "production/test_managers_new.py",
+   "production/test_scheduler_memory_isolation.py",
    "production/test_taxlov_pay.py",
    "production/test_telegram_reports.py",
    "production/tests.py"
@@ -337,6 +342,9 @@
     "production.packing_services",
     "production.receipt_printing",
     "production.terminal_views"
+   ],
+   "lazy": [
+    "production.meto_flow"
    ]
   },
   "production.cutting_urls": {
@@ -412,7 +420,8 @@
    ]
   },
   "production.management.commands.run_scheduler": {
-   "imports": [
+   "imports": [],
+   "lazy": [
     "accounts.freeze_services",
     "accounts.management.commands.close_daily_payroll",
     "production.daily_image_reports",
@@ -538,6 +547,7 @@
     "accounts.models",
     "production",
     "production.meto_flow",
+    "production.meto_flow_views",
     "production.models"
    ]
   },
@@ -776,6 +786,9 @@
    "imports": [
     "accounts.models",
     "production.models"
+   ],
+   "lazy": [
+    "production.models"
    ]
   },
   "production.test_meto_containers": {
@@ -801,11 +814,18 @@
     "production.models",
     "production.packing_services",
     "production.pastal_info",
+    "production.services",
     "production.shifts"
    ]
   },
   "production.test_norma_canvas": {
    "imports": [
+    "production.models"
+   ]
+  },
+  "production.test_otk_dual_and_norm": {
+   "imports": [
+    "accounts.models",
     "production.models"
    ]
   },
@@ -882,6 +902,17 @@
     "production.models"
    ]
   },
+  "production.test_scheduler_memory_isolation": {
+   "imports": [
+    "accounts.models",
+    "production.management.commands"
+   ],
+   "lazy": [
+    "accounts.models",
+    "production.excel_reports",
+    "production.models"
+   ]
+  },
   "production.test_second_sort_dispatch": {
    "imports": [
     "accounts.models",
@@ -924,6 +955,13 @@
     "accounts.models",
     "production.models",
     "screens.views"
+   ]
+  },
+  "production.test_ticket_code_ascii": {
+   "imports": [
+    "production.models",
+    "production.services",
+    "production.terminal_views"
    ]
   },
   "production.tests": {
@@ -1054,7 +1092,8 @@
    "managers_new/article_form.html",
    "managers_new/order_detail.html",
    "managers_new/order_form.html",
-   "managers_new/order_list.html"
+   "managers_new/order_list.html",
+   "managers_new/size_templates.html"
   ],
   "production/manager_views.py": [
    "managers/dashboard.html",
@@ -1072,6 +1111,8 @@
   ],
   "production/meto_flow_views.py": [
    "meto_hub/flow.html",
+   "meto_hub/flow/_sklad_dispatched_list.html",
+   "meto_hub/flow/_sklad_pending_list.html",
    "meto_hub/hub.html",
    "meto_hub/meto_tasnif_kiosk.html",
    "meto_hub/shipment_print.html"
@@ -1108,6 +1149,7 @@
    "production/passport_checker.html"
   ],
   "production/print_views.py": [
+   "superadmin/_printers_jobs_rows.html",
    "superadmin/printers.html"
   ],
   "production/sewing_statistics_views.py": [
@@ -1333,7 +1375,9 @@
     "managers_new/partials/fabric_row.html"
    ],
    "url_names": [
-    "managers_new:order_detail"
+    "managers_new:order_detail",
+    "managers_new:size_template_create",
+    "managers_new:size_template_list"
    ]
   },
   "templates/managers_new/base.html": {
@@ -1343,6 +1387,7 @@
    ],
    "url_names": [
     "managers_new:order_list",
+    "managers_new:size_template_list",
     "root_logout",
     "superadmin_dashboard"
    ]
@@ -1385,6 +1430,17 @@
    "url_names": [
     "managers_new:order_create",
     "managers_new:order_detail"
+   ]
+  },
+  "templates/managers_new/size_templates.html": {
+   "extends": [
+    "managers_new/base.html"
+   ],
+   "url_names": [
+    "managers_new:order_list",
+    "managers_new:size_template_create",
+    "managers_new:size_template_delete",
+    "managers_new:size_template_edit"
    ]
   },
   "templates/meto/base_meto.html": {
@@ -1518,6 +1574,11 @@
     "meto_hub/flow/_patok_list.html"
    ]
   },
+  "templates/meto_hub/flow/_sklad_dispatched_list.html": {
+   "url_names": [
+    "meto_hub_shipment_print"
+   ]
+  },
   "templates/meto_hub/flow/_sklad_js.html": {
    "url_names": [
     "meto_hub_flow_api_shipment_cancel_verification",
@@ -1528,9 +1589,6 @@
   "templates/meto_hub/flow/_sklad_top.html": {
    "includes": [
     "meto_hub/flow/_incoming.html"
-   ],
-   "url_names": [
-    "meto_hub_shipment_print"
    ]
   },
   "templates/meto_hub/flow/_tasnif_edit.html": {
@@ -1557,6 +1615,8 @@
     "meto_hub/flow/_sklad_filters.html",
     "meto_hub/flow/_sklad_list.html",
     "meto_hub/flow/_sklad_bottom.html",
+    "meto_hub/flow/_sklad_dispatched_list.html",
+    "meto_hub/flow/_sklad_pending_list.html",
     "meto_hub/flow/_branch_js.html",
     "meto_hub/flow/_sklad_js.html"
    ]
@@ -1638,15 +1698,12 @@
     "meto_hub/_scan_auto_enter.html"
    ],
    "url_names": [
-    "meto_hub_containers",
     "meto_hub_flow",
     "meto_hub_flow_api_check",
     "meto_hub_flow_api_give",
     "meto_hub_flow_api_link",
     "meto_hub_flow_api_resolve",
-    "meto_hub_flow_api_ship",
-    "meto_hub_flow_api_unlink",
-    "meto_hub_tablet_kg_receive"
+    "meto_hub_flow_api_unlink"
    ]
   },
   "templates/meto_hub/uychi_dashboard.html": {
@@ -1993,7 +2050,8 @@
    "url_names": [
     "production:sewing_statistics_daily",
     "production:sewing_statistics_orders",
-    "production:sewing_statistics_repairs"
+    "production:sewing_statistics_repairs",
+    "superadmin_update_otk_daily_norm"
    ]
   },
   "templates/production/sewing_statistics_repairs.html": {
@@ -2107,6 +2165,11 @@
     "sticker_mark_box_printed"
    ]
   },
+  "templates/superadmin/_printers_jobs_rows.html": {
+   "url_names": [
+    "printers:reprint"
+   ]
+  },
   "templates/superadmin/base_superadmin.html": {
    "includes": [
     "includes/theme_head.html",
@@ -2167,7 +2230,8 @@
     "superadmin_defect_reason_create",
     "superadmin_defect_reason_seed_defaults",
     "superadmin_defect_reasons",
-    "superadmin_toggle_require_all_operations_scanned"
+    "superadmin_toggle_require_all_operations_scanned",
+    "superadmin_update_otk_daily_norm"
    ],
    "fetch_paths": [
     "/superadmin/control/defect-reasons/"
@@ -2244,8 +2308,11 @@
    "extends": [
     "superadmin/base_superadmin.html"
    ],
+   "includes": [
+    "superadmin/_printers_jobs_rows.html"
+   ],
    "url_names": [
-    "printers:reprint",
+    "printers:page",
     "printers:test"
    ]
   },

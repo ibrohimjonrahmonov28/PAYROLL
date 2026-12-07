@@ -64,6 +64,9 @@
                             <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-slate-300">
                                 {{ tpl.usage_count }} ta artikul
                             </span>
+                            <span class="text-[11px] text-slate-500">
+                                Yaratgan: {% if tpl.created_by %}{{ tpl.created_by.get_full_name|default:tpl.created_by.username }}{% else %}tizim{% endif %}
+                            </span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             {% for sz in tpl.size_list %}
@@ -72,6 +75,7 @@
                         </div>
                     </div>
 
+                    {% if tpl.can_manage %}
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="toggleEditTpl({{ tpl.id }})"
                             class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">
@@ -86,8 +90,14 @@
                             </button>
                         </form>
                     </div>
+                    {% else %}
+                    <span class="text-[11px] text-slate-500" title="Shablonni faqat superadmin yoki uni yaratgan menejer o'zgartiradi">
+                        <i class="fa-solid fa-lock mr-1"></i> Faqat ko'rish
+                    </span>
+                    {% endif %}
                 </div>
 
+                {% if tpl.can_manage %}
                 <!-- Inline tahrirlash -->
                 <form method="POST" action="{% url 'managers_new:size_template_edit' tpl.id %}"
                     id="tpl-edit-{{ tpl.id }}" class="hidden pt-3 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -112,6 +122,7 @@
                         </button>
                     </div>
                 </form>
+                {% endif %}
             </div>
             {% empty %}
             <div class="p-8 text-center text-slate-400 text-sm">Hali razmer shabloni yaratilmagan.</div>

@@ -17,21 +17,23 @@
         <div class="xl:col-span-8 space-y-4">
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
             <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Artikul kodi *</span>
-                <input name="article_code" value="{{ values.article_code }}" required maxlength="40" placeholder="TJ-SS27-MSH-01"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"></label>
+                <input name="article_code" value="{{ values.article_code }}" required maxlength="{{ code_max }}" placeholder="TJ-SS27-MSH-01"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                <span class="block text-[11px] text-slate-500 mt-1">Ko'pi bilan {{ code_max }} belgi (zakaz raqami bilan birga saqlanadi)</span></label>
             <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Model nomi *</span>
                 <input name="model_name" value="{{ values.model_name }}" required maxlength="200" placeholder="Футболка мужская"
                     class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
             <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Просчет (dona)</span>
                 <input id="prosjyot" name="prosjyot" value="{{ values.prosjyot }}" inputmode="numeric" placeholder="Bo'sh — zakaz soni"
                     class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
-                <span class="block text-[11px] text-slate-500 mt-1">Zakaz + qo'shimcha (masalan namuna uchun)</span></label>
+                <span id="prosjyot-hint" class="block text-[11px] text-slate-500 mt-1">Zakaz + qo'shimcha (masalan namuna uchun). Bo'sh qoldirilsa zakaz soniga teng.</span></label>
         </section>
 
         <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
             <input type="hidden" id="size-mode-input" name="size_mode" value="{{ size_mode }}">
             <input type="hidden" id="size-template-id-input" name="size_template_id" value="{{ selected_template_id|default_if_none:'' }}">
             <input type="hidden" id="size-labels-hidden" name="size_labels" value="{{ values.size_labels }}">
+            <div id="size-client-errors" class="hidden p-3 rounded-xl bg-rose-950/80 border border-rose-700 text-xs font-bold text-rose-200 space-y-0.5"></div>
 
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
@@ -168,19 +170,22 @@
         <section class="xl:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 grid grid-cols-2 gap-4 content-start">
             <div>
                 <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Model rasmi *</span>
-                <img id="model-preview" src="{% if item.article.image %}{{ item.article.image.url }}{% endif %}" alt=""
-                    class="{% if not item.article.image %}hidden {% endif %}w-full aspect-square object-cover rounded-xl border border-slate-700 mb-2">
-                <input type="file" name="model_image" accept="image/*" {% if not item.article.image %}required{% endif %}
+                <img id="model-preview" src="{% if model_tmp %}{{ model_tmp.url }}{% elif item.article.image %}{{ item.article.image.url }}{% endif %}" alt=""
+                    class="{% if not item.article.image and not model_tmp %}hidden {% endif %}w-full aspect-square object-cover rounded-xl border border-slate-700 mb-2">
+                {% if model_tmp %}<input type="hidden" name="model_image_token" value="{{ model_tmp.token }}">{% endif %}
+                <input type="file" name="model_image" accept="image/*" {% if not item.article.image and not model_tmp %}required{% endif %}
                     onchange="previewImage(this, 'model-preview')"
                     class="w-full text-sm text-slate-400 file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-bold">
+                {% if model_tmp %}<span class="block text-[11px] text-emerald-400 mt-1">Tanlangan rasm saqlab qolindi</span>{% endif %}
             </div>
             <div>
                 <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Pechat rasmi</span>
-                <img id="print-preview" src="{% if item.print_image %}{{ item.print_image.url }}{% endif %}" alt=""
-                    class="{% if not item.print_image %}hidden {% endif %}w-full aspect-square object-contain bg-white rounded-xl border border-slate-700 mb-2">
+                <img id="print-preview" src="{% if print_tmp %}{{ print_tmp.url }}{% elif item.print_image %}{{ item.print_image.url }}{% endif %}" alt=""
+                    class="{% if not item.print_image and not print_tmp %}hidden {% endif %}w-full aspect-square object-contain bg-white rounded-xl border border-slate-700 mb-2">
+                {% if print_tmp %}<input type="hidden" name="print_image_token" value="{{ print_tmp.token }}">{% endif %}
                 <input type="file" name="print_image" accept="image/*" onchange="previewImage(this, 'print-preview')"
                     class="w-full text-sm text-slate-400 file:mr-2 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-bold">
-                {% if item.print_image %}
+                {% if item.print_image or print_tmp %}
                 <label class="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
                     <input type="checkbox" name="remove_print" value="1"> Pechat rasmini olib tashlash
                 </label>
@@ -456,7 +461,26 @@
             if (manTotalEl) manTotalEl.textContent = total;
         }
 
-        const prosjyot = num(document.getElementById('prosjyot').value) || total;
+        const typedProsjyot = Math.floor(num(document.getElementById('prosjyot').value));
+        const prosjyot = typedProsjyot || total;
+        const prosHint = document.getElementById('prosjyot-hint');
+        if (prosHint) {
+            prosHint.classList.remove('text-amber-300', 'text-rose-300', 'text-slate-500');
+            if (typedProsjyot && total) {
+                const extra = typedProsjyot - total;
+                if (extra < 0) {
+                    prosHint.textContent = `Zakaz sonidan (${total}) ${-extra} ta kam — saqlanmaydi`;
+                    prosHint.classList.add('text-rose-300');
+                } else {
+                    const pct = extra / total * 100;
+                    prosHint.textContent = `Qo'shimcha: +${extra} dona (${pct.toFixed(1)}%) · zakaz ${total}`;
+                    prosHint.classList.add(pct > 10 ? 'text-amber-300' : 'text-slate-500');
+                }
+            } else {
+                prosHint.textContent = "Zakaz + qo'shimcha (masalan namuna uchun). Bo'sh qoldirilsa zakaz soniga teng.";
+                prosHint.classList.add('text-slate-500');
+            }
+        }
         let sumFinished = 0, sumRaw = 0;
         document.querySelectorAll('#fabric-rows .fabric-row').forEach((row, i) => {
             row.querySelector('.fabric-no').textContent = i + 1;
@@ -788,9 +812,67 @@
         recalc();
     }
 
+    // Faqat taqqoslash uchun: ko'rinishi bir xil kirill harflari lotinchaga (serverdagi _size_key bilan bir xil)
+    const HOMOGLYPHS = { 'а': 'a', 'в': 'b', 'е': 'e', 'к': 'k', 'м': 'm', 'н': 'h', 'о': 'o', 'р': 'p', 'с': 'c', 'т': 't', 'у': 'y', 'х': 'x', 'і': 'i' };
+    function sizeKey(size) {
+        return size.toLowerCase().split('').map(ch => HOMOGLYPHS[ch] || ch).join('').replace(/\s+/g, '');
+    }
+
+    // Qo'lda rejimda takror yoki nomsiz razmer jimgina yo'qolmasin: yuborishdan oldin ko'rsatamiz
+    function validateSizes() {
+        const errors = [];
+        if (currentSizeMode === 'manual') {
+            const seen = new Map();
+            document.querySelectorAll('#manual-size-rows .manual-size-row').forEach(row => {
+                const nameInp = row.querySelector('.manual-name-input');
+                const name = (nameInp?.value || '').trim();
+                const qty = Math.floor(num(row.querySelector('.manual-qty-input')?.value));
+                let bad = false;
+                if (!name && qty > 0) {
+                    errors.push(`Soni ${qty} bo'lgan qatorda razmer nomi yozilmagan`);
+                    bad = true;
+                }
+                if (name) {
+                    if (/[А-Яа-яЁёЎўҚқҒғҲҳ]/.test(name) && /[A-Za-z]/.test(name)) {
+                        errors.push(`«${name}» razmerida kirill va lotin harflari aralash — klaviatura tilini tekshiring`);
+                        bad = true;
+                    }
+                    const key = sizeKey(name);
+                    if (seen.has(key)) {
+                        const first = seen.get(key);
+                        errors.push(first === name ? `«${name}» razmeri ikki marta yozilgan`
+                            : `«${first}» va «${name}» bir xil razmer (katta-kichik harf, bo'sh joy yoki kirill/lotin farqi)`);
+                        bad = true;
+                    } else {
+                        seen.set(key, name);
+                    }
+                }
+                nameInp?.classList.toggle('border-rose-500', bad);
+                nameInp?.classList.toggle('border-slate-700', !bad);
+            });
+        }
+        const box = document.getElementById('size-client-errors');
+        if (box) {
+            box.innerHTML = '';
+            errors.forEach(text => {
+                const line = document.createElement('div');
+                line.textContent = text;
+                box.appendChild(line);
+            });
+            box.classList.toggle('hidden', !errors.length);
+        }
+        return errors;
+    }
+
     document.addEventListener('input', recalc);
     document.getElementById('modal-tpl-labels')?.addEventListener('input', renderModalChips);
-    document.getElementById('article-form')?.addEventListener('submit', syncHiddenSizes);
+    document.getElementById('article-form')?.addEventListener('submit', (ev) => {
+        syncHiddenSizes();
+        if (validateSizes().length) {
+            ev.preventDefault();
+            document.getElementById('size-client-errors')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    });
     if (currentSizeMode === 'manual' && !document.querySelector('#manual-size-rows .manual-size-row')) {
         addManualSizeRow('', '', '', '');
     }

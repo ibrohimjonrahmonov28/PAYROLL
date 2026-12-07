@@ -182,7 +182,16 @@ After sewing, OTK quality control (`control_views.py`, `services.close_boxes_as_
 - **Articles:** every article is created new. `Article.code` is globally unique, so it is stored as `"<manager's code> · <order number>"`, and `OrderItem.article_code` keeps the typed code.
 - **Sizes are per article** (owner's change 2026-11-11): one order can mix adult and children articles. The order form asks no sizes; each article has its own list in `OrderItem.size_labels` (comma-separated, ordered; presets adults 46–56 and children 110–146, or typed by hand). `Order.size_labels` is a legacy field that is no longer written; migration 0038 copied it into the articles.
 - **Item and fabric data:** `OrderItem` also stores `prosjyot` (Просчет: order plus extra pieces, e.g. samples) and `print_image`. Articles have no shipment date (owner's decision 2026-11-11): `OrderItem.ship_date` is a legacy field that is no longer asked or shown, and the Excel files have no per-article date. The manager pages are laid out for full desktop width; the "Yangi zakaz" button is only on the order list. `OrderItemFabric` holds one row per fabric part with its own colour. Finished kg = kg per piece × Просчет; raw kg = finished + raw % (default 10).
-- **Statuses:** DRAFT → CONFIRMED → IN_CUTTING → IN_SEWING → COMPLETED, or CANCELLED / ARCHIVED (new `Order.Status` choices). From IN_CUTTING on only the superadmin may edit. `OrderChangeLog` records every change.
+- **Statuses:** DRAFT → CONFIRMED → IN_CUTTING → IN_SEWING → COMPLETED, or CANCELLED / ARCHIVED (new `Order.Status` choices). From IN_CUTTING on only the superadmin may edit. `OrderChangeLog` records every change, in detail (size qty / subartikul / ШК, fabric fields, images; long lists are split into ≤300-char entries).
+  - A MANAGER may only switch between DRAFT / CONFIRMED / CANCELLED, and only while the order is in one of those (`MANAGER_STATUSES`, `_status_choices`). Otherwise a manager could set a cut order back to DRAFT and edit or delete it. A CANCELLED order is not editable until it is returned to DRAFT.
+- **Form checks (2026-12-07):**
+  - Numbers are capped at the DB column limits (DecimalField digits and places, `MAX_PIECES`), so a pasted barcode, `NaN` or `²` gives a form error instead of a PostgreSQL 500.
+  - ШК must be a valid GTIN (8/12/13/14 digits with the check digit) and unique within the order.
+  - Sizes that differ only by case, spaces or a Cyrillic look-alike letter (`M` / `М`) are rejected as duplicates, and so are size names that mix Cyrillic and Latin. The look-alike mapping is used only for comparison; the typed text is never changed.
+  - An auto Просчет (left blank, so equal to the quantity) is shown blank on edit, so it follows later quantity changes.
+  - When the form has errors, uploaded images are kept in `managers_new/tmp/` under a session token and resubmitted, so they don't have to be picked again. Files are purged after 24 h.
+  - Old image files are deleted only `on_commit`, and a double submit is caught as an `IntegrityError` with a message.
+  - Size templates are shared, but only the superadmin or the template's creator may edit or delete them; seeded templates are superadmin-only.
 - **Deleting:** never delete an article or order that has boxes or cutting batches. `Article` deletion cascades to its boxes and stickers; `_has_production` guards against it.
 - **Excel export:** "Zakaz list" and "Mato zakazi", with the Russian headers of the owner's sample files. No packaging or barcodes for now.
 

@@ -60,12 +60,16 @@
     {% if messages %}
     <div id="flash-toast" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md">
         {% for message in messages %}
-        <div class="p-3.5 rounded-xl text-sm font-bold shadow-2xl border {% if message.tags == 'error' %}bg-rose-950 text-rose-200 border-rose-700{% else %}bg-emerald-950 text-emerald-200 border-emerald-700{% endif %}">
-            {{ message }}
+        <!-- Xato xabari yopilguncha turadi (uzun ro'yxatni o'qib ulgurish uchun), muvaffaqiyat 7 s da yo'qoladi -->
+        <div class="flash-msg {% if message.tags != 'error' %}flash-auto {% endif %}flex items-start gap-3 p-3.5 rounded-xl text-sm font-bold shadow-2xl border {% if message.tags == 'error' %}bg-rose-950 text-rose-200 border-rose-700 max-h-[60vh] overflow-y-auto{% else %}bg-emerald-950 text-emerald-200 border-emerald-700{% endif %}">
+            <span class="flex-1 whitespace-pre-line">{{ message }}</span>
+            <button type="button" onclick="this.closest('.flash-msg').remove()" class="shrink-0 opacity-70 hover:opacity-100" title="Yopish">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
         </div>
         {% endfor %}
     </div>
-    <script>setTimeout(() => document.getElementById('flash-toast')?.remove(), 7000);</script>
+    <script>setTimeout(() => document.querySelectorAll('#flash-toast .flash-auto').forEach(el => el.remove()), 7000);</script>
     {% endif %}
 
     <main class="px-6 py-6">   <!-- menejerlar kompyuterda ishlaydi: sahifa butun ekran kengligida -->
@@ -82,6 +86,28 @@
             img.src = URL.createObjectURL(file);
             img.classList.remove('hidden');
         }
+
+        // Ikki marta bosishdan himoya: POST forma yuborilgach tugmalar o'chadi (rasm yuklanayotganda qayta bosilmasin)
+        document.addEventListener('submit', (ev) => {
+            const form = ev.target;
+            if (ev.defaultPrevented || (form.getAttribute('method') || '').toLowerCase() !== 'post') return;
+            if (form.dataset.submitting === '1') { ev.preventDefault(); return; }
+            form.dataset.submitting = '1';
+            form.querySelectorAll('button[type="submit"], button:not([type])').forEach(btn => {
+                btn.disabled = true;
+                btn.classList.add('opacity-60', 'cursor-wait');
+            });
+        });
+        // Brauzerning "Orqaga" tugmasi bilan qaytilganda tugmalar yana ishlasin
+        window.addEventListener('pageshow', () => {
+            document.querySelectorAll('form[data-submitting]').forEach(form => {
+                delete form.dataset.submitting;
+                form.querySelectorAll('button').forEach(btn => {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-60', 'cursor-wait');
+                });
+            });
+        });
     </script>
     {% block scripts %}{% endblock %}
 </body>

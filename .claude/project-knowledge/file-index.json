@@ -27,8 +27,8 @@
   },
   "CHANGELOG.md": {
    "module": "ops",
-   "lines": 1351,
-   "sha256_16": "05d9265be95d7d68"
+   "lines": 1365,
+   "sha256_16": "36d0ba353de04181"
   },
   "CLAUDE.md": {
    "module": "ops",
@@ -170,13 +170,13 @@
   },
   "accounts/superadmin_urls.py": {
    "module": "accounts.superadmin",
-   "lines": 50,
-   "sha256_16": "6910d718c66307fc"
+   "lines": 51,
+   "sha256_16": "f9008987b18850fe"
   },
   "accounts/superadmin_views.py": {
    "module": "accounts.superadmin",
-   "lines": 4408,
-   "sha256_16": "823539d9cc34d9b1",
+   "lines": 4469,
+   "sha256_16": "d925d46ad20a0b91",
    "symbols": [
     "superadmin_required:28",
     "payroll_admin_required:43",
@@ -192,37 +192,38 @@
     "superadmin_payroll_export_csv:1658",
     "superadmin_send_telegram_report:1799",
     "superadmin_download_daily_excel:1869",
-    "superadmin_download_monthly_excel:1899",
-    "get_or_create_operation_safely:1944",
-    "superadmin_pricing:1994",
-    "superadmin_orders_list:2596",
-    "superadmin_order_detail:2746",
-    "superadmin_order_edit:2795",
-    "superadmin_order_add_model:2825",
-    "superadmin_order_model_edit:2890",
-    "superadmin_order_model_delete:2919",
-    "superadmin_order_delete:2952",
-    "superadmin_order_model_update_operation:2970",
-    "superadmin_order_model_add_operation:2996",
-    "superadmin_order_model_delete_operation:3023",
-    "superadmin_worker_history:3036",
-    "api_worker_tickets_by_date:3237",
-    "superadmin_payroll_bulk_pay:3313",
-    "superadmin_start_month_freeze_timer:3401",
-    "superadmin_month_freeze_toggle:3437",
-    "superadmin_ticket_freeze_toggle:3491",
-    "superadmin_recalculate_unfrozen_tickets:3538",
-    "superadmin_update_worker_branch:3571",
-    "superadmin_defect_reasons:3606",
-    "superadmin_toggle_require_all_operations_scanned:3660",
-    "superadmin_defect_reason_create:3692",
-    "superadmin_defect_reason_edit:3734",
-    "superadmin_defect_reason_toggle:3778",
-    "superadmin_defect_reason_delete:3803",
-    "superadmin_defect_reason_seed_defaults:3819",
-    "_build_orders_balance_data:3932",
-    "superadmin_orders_balance:4204",
-    "superadmin_orders_balance_export_excel:4242"
+    "superadmin_download_monthly_excel:1904",
+    "get_or_create_operation_safely:1954",
+    "superadmin_pricing:2004",
+    "superadmin_orders_list:2606",
+    "superadmin_order_detail:2756",
+    "superadmin_order_edit:2805",
+    "superadmin_order_add_model:2835",
+    "superadmin_order_model_edit:2900",
+    "superadmin_order_model_delete:2929",
+    "superadmin_order_delete:2962",
+    "superadmin_order_model_update_operation:2980",
+    "superadmin_order_model_add_operation:3006",
+    "superadmin_order_model_delete_operation:3033",
+    "superadmin_worker_history:3046",
+    "api_worker_tickets_by_date:3247",
+    "superadmin_payroll_bulk_pay:3323",
+    "superadmin_start_month_freeze_timer:3411",
+    "superadmin_month_freeze_toggle:3447",
+    "superadmin_ticket_freeze_toggle:3501",
+    "superadmin_recalculate_unfrozen_tickets:3548",
+    "superadmin_update_worker_branch:3581",
+    "superadmin_defect_reasons:3616",
+    "superadmin_toggle_require_all_operations_scanned:3670",
+    "superadmin_update_otk_daily_norm:3702",
+    "superadmin_defect_reason_create:3753",
+    "superadmin_defect_reason_edit:3795",
+    "superadmin_defect_reason_toggle:3839",
+    "superadmin_defect_reason_delete:3864",
+    "superadmin_defect_reason_seed_defaults:3880",
+    "_build_orders_balance_data:3993",
+    "superadmin_orders_balance:4265",
+    "superadmin_orders_balance_export_excel:4303"
    ]
   },
   "accounts/tests.py": {
@@ -331,13 +332,13 @@
   },
   "android_print/README.md": {
    "module": "ops",
-   "lines": 17,
-   "sha256_16": "94c746ea66a04738"
+   "lines": 18,
+   "sha256_16": "6195a1aeb698c9a5"
   },
   "android_print/app/src/main/AndroidManifest.xml": {
    "module": "ops",
-   "lines": 60,
-   "sha256_16": "7aed6097e334a976"
+   "lines": 62,
+   "sha256_16": "1f78e829c4bb4c21"
   },
   "android_print/app/src/main/java/uz/terryjar/print/BootReceiver.java": {
    "module": "ops",
@@ -376,8 +377,8 @@
   },
   "android_print/build_apk.sh": {
    "module": "ops",
-   "lines": 66,
-   "sha256_16": "2798416a9549a6aa"
+   "lines": 68,
+   "sha256_16": "d5e3c4d1c525fb67"
   },
   "config/__init__.py": {
    "module": "config",
@@ -409,8 +410,8 @@
   },
   "docker-compose.yml": {
    "module": "ops",
-   "lines": 173,
-   "sha256_16": "c0f33ca285e804a3"
+   "lines": 184,
+   "sha256_16": "7572b00bafee7352"
   },
   "generate_stickers_100x60.py": {
    "module": "ops",
@@ -465,8 +466,8 @@
   },
   "production/admin.py": {
    "module": "production.platform",
-   "lines": 180,
-   "sha256_16": "295734caeb540099",
+   "lines": 187,
+   "sha256_16": "cc849fd7d428fd76",
    "symbols": [
     "CustomerAdmin:9",
     "ProductModelOperationInline:14",
@@ -476,23 +477,24 @@
     "OperationAdmin:40",
     "ProductModelOperationAdmin:46",
     "ArticleOperationAdmin:53",
-    "OrderItemInline:59",
-    "BoxInline:64",
-    "OrderAdmin:71",
-    "BoxAdmin:79",
-    "TicketAdmin:85",
-    "OrderItemSizeInline:93",
-    "OrderItemSizeAdmin:99",
-    "CuttingBatchItemInline:105",
-    "CuttingBatchAdmin:111",
-    "CuttingBatchItemAdmin:119",
-    "BoxQualityInspectionLogAdmin:130",
-    "DefectReasonAdmin:137",
-    "CancelledBatchLogAdmin:145",
-    "ControlSettingAdmin:153",
-    "SecondSortDispatchTypeAdmin:159",
-    "SecondSortDispatchItemInline:166",
-    "SecondSortDispatchAdmin:173"
+    "SizeTemplateAdmin:60",
+    "OrderItemInline:66",
+    "BoxInline:71",
+    "OrderAdmin:78",
+    "BoxAdmin:86",
+    "TicketAdmin:92",
+    "OrderItemSizeInline:100",
+    "OrderItemSizeAdmin:106",
+    "CuttingBatchItemInline:112",
+    "CuttingBatchAdmin:118",
+    "CuttingBatchItemAdmin:126",
+    "BoxQualityInspectionLogAdmin:137",
+    "DefectReasonAdmin:144",
+    "CancelledBatchLogAdmin:152",
+    "ControlSettingAdmin:160",
+    "SecondSortDispatchTypeAdmin:166",
+    "SecondSortDispatchItemInline:173",
+    "SecondSortDispatchAdmin:180"
    ]
   },
   "production/apps.py": {
@@ -521,33 +523,33 @@
   },
   "production/control_v2_views.py": {
    "module": "production.control",
-   "lines": 123,
-   "sha256_16": "3965362627ef111e",
+   "lines": 127,
+   "sha256_16": "ccc4cba38c021728",
    "symbols": [
     "_open_receipt:24",
     "control_v2_home_view:30",
-    "control_v2_lookup_api:52",
-    "control_v2_container_check_api:72",
-    "control_v2_submit_api:84"
+    "control_v2_lookup_api:56",
+    "control_v2_container_check_api:76",
+    "control_v2_submit_api:88"
    ]
   },
   "production/control_views.py": {
    "module": "production.control",
-   "lines": 922,
-   "sha256_16": "d4c4480e6baaef12",
+   "lines": 944,
+   "sha256_16": "04daecf2c8de5ef2",
    "symbols": [
     "_get_active_defect_reasons:20",
     "_is_control_authorized:58",
     "_get_active_operator:66",
     "_get_scoped_inspection_logs_qs:82",
     "_get_today_stats:124",
-    "control_home_view:153",
-    "control_identify_operator_api:187",
-    "control_logout_operator_api:312",
-    "control_box_lookup_api:337",
-    "control_submit_inspection_api:518",
-    "control_recent_inspections_api:839",
-    "control_download_apk_view:890"
+    "control_home_view:162",
+    "control_identify_operator_api:200",
+    "control_logout_operator_api:325",
+    "control_box_lookup_api:350",
+    "control_submit_inspection_api:531",
+    "control_recent_inspections_api:856",
+    "control_download_apk_view:912"
    ]
   },
   "production/cutting_urls.py": {
@@ -592,25 +594,26 @@
   },
   "production/daily_image_reports.py": {
    "module": "production.reports",
-   "lines": 539,
-   "sha256_16": "5c4e9a359cfc3fb8",
+   "lines": 661,
+   "sha256_16": "fb9b482b75417f7d",
    "symbols": [
     "_get_font:19",
     "get_operation_group_difficulty:49",
     "_report_line:58",
     "patok_foiz:76",
     "get_assigned_batches_by_screen:88",
-    "patok_report_lines:107",
-    "get_branch_daily_report_data:125",
-    "generate_branch_report_image:273",
-    "send_single_branch_report:422",
-    "send_daily_1800_reports:522"
+    "get_given_work_by_screen:107",
+    "patok_report_lines:168",
+    "get_branch_daily_report_data:186",
+    "generate_branch_report_image:385",
+    "send_single_branch_report:542",
+    "send_daily_1800_reports:644"
    ]
   },
   "production/excel_reports.py": {
    "module": "production.reports",
-   "lines": 2168,
-   "sha256_16": "dc44b0d94c2d79d8",
+   "lines": 2169,
+   "sha256_16": "58344ebb9548000c",
    "symbols": [
     "get_clean_worker_uid:21",
     "compact_ticket_ids:35",
@@ -618,10 +621,10 @@
     "_taxlov_day_rows:113",
     "_append_taxlov_block:126",
     "_build_monthly_tabel_sheet:174",
-    "generate_daily_excel_report:510",
-    "_build_day_sheet:1150",
-    "generate_month_to_date_excel_report:1434",
-    "generate_monthly_patok_production_excel:1806"
+    "generate_daily_excel_report:512",
+    "_build_day_sheet:1155",
+    "generate_month_to_date_excel_report:1439",
+    "generate_monthly_patok_production_excel:1804"
    ]
   },
   "production/gift_urls.py": {
@@ -699,12 +702,14 @@
   },
   "production/management/commands/run_scheduler.py": {
    "module": "production.commands",
-   "lines": 178,
-   "sha256_16": "79e25c0f8f69a9f0",
+   "lines": 292,
+   "sha256_16": "54f2faf4d247efd7",
    "symbols": [
-    "run_freeze_check:26",
-    "execute_nightly_jobs:39",
-    "Command:71"
+    "run_freeze_check:30",
+    "execute_nightly_jobs:48",
+    "_run_isolated_job:85",
+    "_emit_job_result:132",
+    "Command:136"
    ]
   },
   "production/management/commands/seed_demo_data.py": {
@@ -749,58 +754,92 @@
   },
   "production/manager_new_excel.py": {
    "module": "production.managers",
-   "lines": 218,
-   "sha256_16": "ab4fe8d83503d960",
+   "lines": 767,
+   "sha256_16": "80ec4671e51e38ee",
    "symbols": [
-    "_items:24",
-    "_manager_name:28",
-    "_sheet_title:34",
-    "_cell:39",
-    "_add_image:53",
-    "_header:75",
-    "_totals:84",
-    "build_order_list_xlsx:97",
-    "build_fabric_order_xlsx:165"
+    "_items:72",
+    "_manager_name:76",
+    "_sheet_title:82",
+    "_style_range:87",
+    "_apply_outer_border:103",
+    "_merge_and_style:119",
+    "_cell:136",
+    "_calc_row_height:150",
+    "_add_image_centered:168",
+    "_configure_print:258",
+    "_summary_card:275",
+    "build_order_list_xlsx:298",
+    "build_fabric_order_xlsx:572"
    ]
   },
   "production/manager_new_urls.py": {
    "module": "production.managers",
-   "lines": 21,
-   "sha256_16": "dacf4ecec5c6c60e"
+   "lines": 25,
+   "sha256_16": "c127100e24503018"
   },
   "production/manager_new_views.py": {
    "module": "production.managers",
-   "lines": 580,
-   "sha256_16": "2f50826f916c2cb2",
+   "lines": 1190,
+   "sha256_16": "77c207e3293ebfba",
    "symbols": [
-    "manager_new_required:49",
-    "_get_order:61",
-    "_can_edit:69",
-    "_log:73",
-    "_parse_sizes:77",
-    "_parse_int:86",
-    "_parse_decimal:98",
-    "_parse_date:115",
-    "_replace_image:128",
-    "_delete_item_files:135",
-    "_full_article_code:141",
-    "_has_production:145",
-    "_recount_total:152",
-    "order_list:158",
-    "order_form:189",
-    "order_detail:246",
-    "order_status:282",
-    "order_reassign:304",
-    "order_delete:320",
-    "_fabric_rows_from_post:338",
-    "_plain:349",
-    "_fabric_rows_from_item:358",
-    "article_form:370",
-    "article_delete:539",
-    "_xlsx_response:560",
-    "_safe_name:566",
-    "export_order_list:571",
-    "export_fabric_order:577"
+    "_max_len:88",
+    "manager_new_required:92",
+    "_get_order:104",
+    "_can_edit:112",
+    "_lock_message:116",
+    "_status_choices:122",
+    "_active_managers:131",
+    "_log:135",
+    "_log_parts:139",
+    "_fmt_num:154",
+    "_split_sizes:158",
+    "_parse_sizes:162",
+    "_size_key:170",
+    "_size_problems:174",
+    "_gtin_valid:193",
+    "_parse_int:202",
+    "_parse_decimal:218",
+    "_parse_date:248",
+    "_check_len:261",
+    "_delete_files:268",
+    "_delete_files_on_commit:276",
+    "_replace_image:282",
+    "_clear_image:290",
+    "_delete_item_files:296",
+    "_stash_image:303",
+    "_stash_entry:312",
+    "_stash_url:316",
+    "_load_stash:321",
+    "_drop_stash:332",
+    "_purge_stash:340",
+    "_full_article_code:358",
+    "_article_code_max:362",
+    "_has_production:367",
+    "_recount_total:374",
+    "order_list:380",
+    "order_form:415",
+    "order_detail:482",
+    "order_status:537",
+    "order_reassign:561",
+    "order_delete:580",
+    "_fabric_rows_from_post:598",
+    "_plain:610",
+    "_fabric_rows_from_item:619",
+    "_fabric_snapshot:631",
+    "_item_snapshot:635",
+    "_describe_changes:649",
+    "_validate_size_template:693",
+    "_can_manage_template:718",
+    "size_template_list:724",
+    "size_template_create:735",
+    "size_template_edit:783",
+    "size_template_delete:807",
+    "article_form:820",
+    "article_delete:1149",
+    "_xlsx_response:1170",
+    "_safe_name:1176",
+    "export_order_list:1181",
+    "export_fabric_order:1187"
    ]
   },
   "production/manager_urls.py": {
@@ -866,8 +905,8 @@
   },
   "production/meto_flow.py": {
    "module": "production.meto",
-   "lines": 902,
-   "sha256_16": "007daf1084aa1658",
+   "lines": 1020,
+   "sha256_16": "2228fa47dcc1e257",
    "symbols": [
     "FlowError:47",
     "can:51",
@@ -875,144 +914,151 @@
     "_old_meto_untouched_q:62",
     "_new_flow_owned_q:74",
     "v2_batches:79",
-    "new_flow_owned_batches:90",
-    "new_flow_owns:94",
-    "is_v2_batch:99",
-    "release_to_old_flow:104",
-    "is_v2_box:114",
-    "get_flow:119",
-    "ensure_flows:124",
-    "sync_rejected_flows:135",
-    "_items:151",
-    "_size:155",
-    "_counts:160",
-    "_require:173",
-    "take_meto:180",
-    "cancel_meto:195",
-    "finish_meto:207",
-    "take_tasnif:237",
-    "cancel_tasnif:248",
-    "return_tasnif:260",
-    "_validate_tasnif_values:287",
-    "finish_tasnif:298",
-    "_active_boxes:320",
-    "update_tasnif_counts:324",
-    "split_boxes:354",
-    "_positive:398",
-    "sklad_receive:403",
-    "_box_by_terminal_lookup:428",
-    "resolve_box:438",
-    "find_container:460",
-    "_set_status:465",
-    "link_container:476",
-    "unlink:513",
-    "check_list:538",
-    "_unscanned:549",
-    "_verify:554",
-    "_require_ready:572",
-    "_require_no_open_shipment:581",
-    "give_to_patok:593",
-    "_new_shipment:627",
-    "request_verification:638",
-    "cancel_verification:658",
-    "dispatch_shipment:668",
-    "create_shipment:708",
-    "_close_if_done:716",
-    "receive_line:722",
-    "receive_shipment:749",
-    "return_line:763",
-    "release:787",
-    "check_repair_container:793",
-    "link_repair_container:804",
-    "after_initial_inspection:812",
-    "after_repair_return:819",
-    "release_for_scan:837",
-    "container_state:850",
-    "container_states_by_batch:858",
-    "box_containers:877",
-    "pending_lines_prefetch:888",
-    "pending_shipment:894"
+    "new_flow_owned_batches:97",
+    "new_flow_owns:101",
+    "is_v2_batch:106",
+    "release_to_old_flow:111",
+    "is_v2_box:121",
+    "get_flow:126",
+    "ensure_flows:131",
+    "sync_rejected_flows:142",
+    "_items:158",
+    "_size:162",
+    "_counts:167",
+    "_require:180",
+    "take_meto:192",
+    "cancel_meto:207",
+    "finish_meto:219",
+    "take_tasnif:250",
+    "cancel_tasnif:261",
+    "return_tasnif:273",
+    "_validate_tasnif_values:300",
+    "finish_tasnif:313",
+    "_active_boxes:335",
+    "update_tasnif_counts:339",
+    "split_boxes:369",
+    "_positive:413",
+    "sklad_receive:418",
+    "_box_by_terminal_lookup:443",
+    "resolve_box:453",
+    "find_container:475",
+    "_set_status:480",
+    "adopt_problem:491",
+    "_adopt_old_batch_to_sklad:509",
+    "link_container:541",
+    "unlink:593",
+    "check_list:618",
+    "batch_link_progress:629",
+    "_unscanned:654",
+    "_verify:659",
+    "_require_ready:677",
+    "_require_no_open_shipment:686",
+    "give_to_patok:698",
+    "_new_shipment:732",
+    "request_verification:743",
+    "cancel_verification:763",
+    "dispatch_shipment:773",
+    "create_shipment:813",
+    "_close_if_done:821",
+    "receive_line:827",
+    "receive_shipment:854",
+    "return_line:868",
+    "release:892",
+    "check_repair_container:898",
+    "link_repair_container:909",
+    "after_initial_inspection:917",
+    "after_repair_return:927",
+    "release_for_scan:945",
+    "format_kg:957",
+    "container_state:968",
+    "container_states_by_batch:976",
+    "box_containers:995",
+    "pending_lines_prefetch:1006",
+    "pending_shipment:1012"
    ]
   },
   "production/meto_flow_views.py": {
    "module": "production.meto",
-   "lines": 1493,
-   "sha256_16": "5c2ac6b3f2f29a80",
+   "lines": 1660,
+   "sha256_16": "b226f0c402bbb5d9",
    "symbols": [
-    "_can_view_section:124",
-    "_allowed_sections:131",
-    "_allowed_tabs:135",
-    "flow_access_required:139",
-    "_flow_url:154",
-    "_deny:161",
-    "_json:166",
-    "_allowed:173",
-    "_api:179",
-    "_card:203",
-    "_flows_qs:284",
-    "_flows:293",
-    "_search_flows_qs:297",
-    "_incoming:315",
-    "_patok_rows:322",
-    "_ctx_meto:332",
-    "_ctx_tasnif:447",
-    "_ctx_stiker:569",
-    "_sklad_search:590",
-    "_sklad_flags:608",
-    "_sklad_list_ctx:620",
-    "_sklad_sections:662",
-    "_sklad_partial:680",
-    "_ctx_sklad:689",
-    "_ctx_uychi:695",
-    "_ctx_yukxat:701",
-    "_ctx_zakazlar:709",
-    "_can_open_containers:733",
-    "_hub_stats:738",
-    "flow_view:795",
-    "section_view:861",
-    "_can_use_mt_kiosk:898",
-    "_clear_mt_kiosk:903",
-    "_get_mt_kiosk_user:909",
-    "_is_mt_kiosk_post:930",
-    "_action_user:935",
-    "_parse_badge_user:940",
-    "meto_tasnif_kiosk_view:976",
-    "api_meto_tasnif_scan:1015",
-    "api_meto_tasnif_ping:1043",
-    "meto_tasnif_kiosk_exit:1054",
-    "_form_action:1070",
-    "_batch:1140",
-    "_posted_counts:1149",
-    "_name:1153",
-    "meto_take:1158",
-    "meto_cancel:1165",
-    "meto_finish:1172",
-    "tasnif_take:1179",
-    "tasnif_cancel:1186",
-    "tasnif_return:1193",
-    "tasnif_finish:1201",
-    "tasnif_update:1208",
-    "split:1215",
-    "sklad_receive:1229",
-    "beta_toggle:1236",
-    "_require_branch:1254",
-    "_ids:1259",
-    "_container_problem:1269",
-    "_box_problem:1280",
-    "api_resolve:1295",
-    "api_link:1324",
-    "api_unlink:1335",
-    "api_check:1348",
-    "api_give:1364",
-    "api_shipment_request_verification:1383",
-    "api_shipment_cancel_verification:1399",
-    "api_shipment_dispatch:1408",
-    "api_shipment_receive_all:1429",
-    "api_ship:1446",
-    "_line:1456",
-    "api_receive:1466",
-    "api_return:1476",
-    "shipment_print:1482"
+    "_can_view_section:125",
+    "_allowed_sections:132",
+    "_allowed_tabs:136",
+    "flow_access_required:140",
+    "_flow_url:155",
+    "_deny:162",
+    "_json:167",
+    "_allowed:174",
+    "_api:180",
+    "_card:204",
+    "_flows_qs:285",
+    "_flows:294",
+    "_search_flows_qs:298",
+    "_incoming:316",
+    "_patok_rows:323",
+    "_ctx_meto:333",
+    "_ctx_tasnif:450",
+    "_ctx_stiker:574",
+    "_sklad_search:595",
+    "_sklad_flags:613",
+    "_sklad_list_ctx:625",
+    "_sklad_sections:676",
+    "_sklad_partial:700",
+    "_ctx_sklad:725",
+    "_ctx_uychi:731",
+    "_ctx_yukxat:737",
+    "_ctx_zakazlar:745",
+    "_can_open_containers:769",
+    "_hub_stats:774",
+    "flow_view:834",
+    "section_view:900",
+    "_can_use_mt_kiosk:937",
+    "_clear_mt_kiosk:942",
+    "_get_mt_kiosk_user:948",
+    "_is_mt_kiosk_post:969",
+    "_action_user:974",
+    "_parse_badge_user:979",
+    "meto_tasnif_kiosk_view:1015",
+    "api_meto_tasnif_scan:1054",
+    "api_meto_tasnif_ping:1082",
+    "meto_tasnif_kiosk_exit:1093",
+    "_form_action:1109",
+    "_batch:1179",
+    "_posted_counts:1188",
+    "_name:1192",
+    "meto_take:1197",
+    "meto_cancel:1204",
+    "meto_finish:1211",
+    "tasnif_take:1218",
+    "tasnif_cancel:1225",
+    "tasnif_return:1232",
+    "tasnif_finish:1240",
+    "tasnif_update:1247",
+    "split:1254",
+    "sklad_receive:1268",
+    "beta_toggle:1275",
+    "_require_branch:1297",
+    "_ids:1302",
+    "_container_problem:1312",
+    "_box_problem:1323",
+    "_batch_by_id:1340",
+    "active_tablet_locked_progress:1351",
+    "_pastal_lock_error:1371",
+    "api_resolve:1383",
+    "api_link:1432",
+    "api_unlink:1484",
+    "api_check:1515",
+    "api_give:1531",
+    "api_shipment_request_verification:1550",
+    "api_shipment_cancel_verification:1566",
+    "api_shipment_dispatch:1575",
+    "api_shipment_receive_all:1596",
+    "api_ship:1613",
+    "_line:1623",
+    "api_receive:1633",
+    "api_return:1643",
+    "shipment_print:1649"
    ]
   },
   "production/meto_hub_urls.py": {
@@ -1022,8 +1068,8 @@
   },
   "production/meto_hub_views.py": {
    "module": "production.meto",
-   "lines": 523,
-   "sha256_16": "30f3b7d9e294ffbe",
+   "lines": 525,
+   "sha256_16": "854358318b80545b",
    "symbols": [
     "meto_hub_access_required:19",
     "_get_cart_data:44",
@@ -1043,8 +1089,8 @@
   },
   "production/meto_tablet_views.py": {
    "module": "production.meto",
-   "lines": 556,
-   "sha256_16": "7a6983b9d51949c5",
+   "lines": 550,
+   "sha256_16": "5e3077cd31d68c44",
    "symbols": [
     "_script_json:35",
     "tablet_access_required:44",
@@ -1057,8 +1103,8 @@
     "_tablet_incoming_shipments:318",
     "_tablet_patok_rows:381",
     "meto_tablet_view:402",
-    "meto_tablet_state_api:486",
-    "api_tablet_kg_receive:532"
+    "meto_tablet_state_api:473",
+    "api_tablet_kg_receive:526"
    ]
   },
   "production/meto_urls.py": {
@@ -1083,8 +1129,8 @@
   },
   "production/models.py": {
    "module": "production.models",
-   "lines": 2532,
-   "sha256_16": "b1ef3e1c7b54e1a0",
+   "lines": 2583,
+   "sha256_16": "4d19b7c92e14b5e4",
    "symbols": [
     "_generate_qr_data_uri:19",
     "Customer:39",
@@ -1096,46 +1142,47 @@
     "OperationGroupItem:394",
     "ArticleOperation:434",
     "Order:503",
-    "OrderItem:629",
-    "OrderItemSize:731",
-    "OrderItemFabric:798",
-    "OrderChangeLog:834",
-    "generate_unique_waybill_number:850",
-    "Waybill:864",
-    "CuttingBatch:966",
-    "CuttingBatchItem:1064",
-    "index_to_letters:1132",
-    "letters_to_index:1142",
-    "generate_unique_box_code:1150",
-    "ticket_order_part:1210",
-    "generate_unique_stiker_code:1232",
-    "Box:1241",
-    "BoxQualityInspectionLog:1440",
-    "DefectReason:1491",
-    "ControlSetting:1576",
-    "Ticket:1611",
-    "DailyModelProgress:1800",
-    "DailyPatokProgress:1853",
-    "CancelledBatchLog:1916",
-    "PatokAward:1949",
-    "RepairReceipt:2014",
-    "PackingBatch:2051",
-    "PackerScreen:2077",
-    "PackingScan:2103",
-    "generate_basket_code:2144",
-    "SecondSortBatch:2153",
-    "ReceiptPrinter:2192",
-    "PrintJob:2215",
-    "generate_dispatch_code:2242",
-    "SecondSortDispatchType:2251",
-    "SecondSortDispatch:2282",
-    "SecondSortDispatchItem:2317",
-    "Container:2351",
-    "ContainerEvent:2392",
-    "PastalFlow:2425",
-    "PastalFlowSize:2472",
-    "Shipment:2484",
-    "ShipmentPastal:2512"
+    "SizeTemplate:632",
+    "OrderItem:661",
+    "OrderItemSize:772",
+    "OrderItemFabric:841",
+    "OrderChangeLog:877",
+    "generate_unique_waybill_number:893",
+    "Waybill:907",
+    "CuttingBatch:1009",
+    "CuttingBatchItem:1107",
+    "index_to_letters:1175",
+    "letters_to_index:1185",
+    "generate_unique_box_code:1193",
+    "ticket_order_part:1253",
+    "generate_unique_stiker_code:1275",
+    "Box:1284",
+    "BoxQualityInspectionLog:1483",
+    "DefectReason:1534",
+    "ControlSetting:1619",
+    "Ticket:1662",
+    "DailyModelProgress:1851",
+    "DailyPatokProgress:1904",
+    "CancelledBatchLog:1967",
+    "PatokAward:2000",
+    "RepairReceipt:2065",
+    "PackingBatch:2102",
+    "PackerScreen:2128",
+    "PackingScan:2154",
+    "generate_basket_code:2195",
+    "SecondSortBatch:2204",
+    "ReceiptPrinter:2243",
+    "PrintJob:2266",
+    "generate_dispatch_code:2293",
+    "SecondSortDispatchType:2302",
+    "SecondSortDispatch:2333",
+    "SecondSortDispatchItem:2368",
+    "Container:2402",
+    "ContainerEvent:2443",
+    "PastalFlow:2476",
+    "PastalFlowSize:2523",
+    "Shipment:2535",
+    "ShipmentPastal:2563"
    ]
   },
   "production/norma_services.py": {
@@ -1336,17 +1383,23 @@
   },
   "production/print_views.py": {
    "module": "production.platform",
-   "lines": 177,
-   "sha256_16": "9194c4826091aa8e",
+   "lines": 324,
+   "sha256_16": "3e9007d6c226f92a",
    "symbols": [
-    "agent_token:40",
-    "_agent_ok:44",
-    "agent_jobs:49",
-    "agent_result:84",
-    "_valid_host:102",
-    "printers_page:113",
-    "printer_test:161",
-    "job_reprint:171"
+    "agent_token:43",
+    "_agent_ok:47",
+    "_is_ajax:51",
+    "_fmt_dt:55",
+    "_truncate:59",
+    "_printers_context:64",
+    "_live_payload:140",
+    "_no_store_json:172",
+    "agent_jobs:179",
+    "agent_result:214",
+    "_valid_host:232",
+    "printers_page:243",
+    "printer_test:302",
+    "job_reprint:315"
    ]
   },
   "production/receipt_printing.py": {
@@ -1402,30 +1455,31 @@
   },
   "production/sewing_statistics_views.py": {
    "module": "production.sewing_statistics",
-   "lines": 3476,
-   "sha256_16": "263390064f1e824b",
+   "lines": 3710,
+   "sha256_16": "bdbe2911848d9e79",
    "symbols": [
-    "manager_or_superadmin_required:26",
-    "get_dazmol_operation_ids_for_article:44",
-    "evaluate_box_progress:66",
-    "box_dazmol_time:183",
-    "get_model_pastals_analysis:214",
-    "calculate_pipeline_balance:305",
-    "get_patoks_scrap_and_warning_report:475",
-    "natural_size_sort_key:651",
-    "sewing_statistics_daily_view:665",
-    "api_sewing_statistics_daily_operations:1527",
-    "sewing_statistics_orders_view:1604",
-    "sewing_statistics_order_models_view:1782",
-    "sewing_statistics_model_detail_view:2125",
-    "api_sewing_statistics_size_boxes:2489",
-    "sewing_statistics_repairs_view:2760",
-    "api_send_telegram_daily_report_view:2925",
-    "sewing_statistics_otk_view:2979",
-    "sewing_statistics_daily_report_view:3309",
-    "api_send_branch_daily_report:3379",
-    "sewing_statistics_daily_report_image_preview:3418",
-    "export_monthly_daily_report_excel:3451"
+    "manager_or_superadmin_required:28",
+    "get_dazmol_operation_ids_for_article:46",
+    "evaluate_box_progress:68",
+    "box_dazmol_time:185",
+    "get_model_pastals_analysis:216",
+    "calculate_pipeline_balance:307",
+    "get_patoks_scrap_and_warning_report:477",
+    "natural_size_sort_key:653",
+    "sewing_statistics_daily_view:667",
+    "api_sewing_statistics_daily_operations:1562",
+    "sewing_statistics_orders_view:1639",
+    "sewing_statistics_order_models_view:1817",
+    "sewing_statistics_model_detail_view:2160",
+    "api_sewing_statistics_size_boxes:2524",
+    "sewing_statistics_repairs_view:2795",
+    "api_send_telegram_daily_report_view:2960",
+    "_parse_nazoratchi_tag:3018",
+    "sewing_statistics_otk_view:3041",
+    "sewing_statistics_daily_report_view:3527",
+    "api_send_branch_daily_report:3599",
+    "sewing_statistics_daily_report_image_preview:3642",
+    "export_monthly_daily_report_excel:3680"
    ]
   },
   "production/shifts.py": {
@@ -1527,8 +1581,8 @@
   },
   "production/telegram_reports.py": {
    "module": "production.reports",
-   "lines": 381,
-   "sha256_16": "5f26aed0147e54ba",
+   "lines": 389,
+   "sha256_16": "e4047bcf7945f74c",
    "symbols": [
     "send_daily_excel_report:15",
     "send_full_db_backup:116",
@@ -1569,11 +1623,11 @@
   },
   "production/test_daily_dazmol.py": {
    "module": "tests",
-   "lines": 321,
-   "sha256_16": "902106274e8882a1",
+   "lines": 429,
+   "sha256_16": "00c78c6efa00329f",
    "symbols": [
     "DailyDazmolRulesTest:19",
-    "MonthlyExcelUychiRowsTest:299"
+    "MonthlyExcelUychiRowsTest:407"
    ]
   },
   "production/test_gifts.py": {
@@ -1587,17 +1641,17 @@
   },
   "production/test_managers_new.py": {
    "module": "tests",
-   "lines": 214,
-   "sha256_16": "8cd190a4e8759125",
+   "lines": 669,
+   "sha256_16": "0f749d5e36476544",
    "symbols": [
-    "image_upload:21",
-    "ManagersNewTest:28"
+    "image_upload:23",
+    "ManagersNewTest:30"
    ]
   },
   "production/test_master_statistics.py": {
    "module": "tests",
-   "lines": 789,
-   "sha256_16": "d773a1520d2227fc",
+   "lines": 1049,
+   "sha256_16": "32b5659bb1789340",
    "symbols": [
     "MasterStatisticsComprehensiveTest:14"
    ]
@@ -1612,24 +1666,26 @@
   },
   "production/test_meto_flow.py": {
    "module": "tests",
-   "lines": 2089,
-   "sha256_16": "dfd0ad8f65cd6188",
+   "lines": 2568,
+   "sha256_16": "8175313757175dda",
    "symbols": [
     "MetoFlowBase:22",
     "MetoFlowStepsTest:96",
-    "ContainerLinkTest:221",
-    "DispatchTest:329",
-    "UychiShipmentTest:394",
-    "OtkV2Test:454",
-    "FlowAccessTest:546",
-    "TayyorlovMetoUpgradeTest:627",
-    "MetoTwoShiftsTest:737",
-    "MetoTabletTest:1202",
-    "TayyorlovReviewFixesTest:1520",
-    "BoshSkladListTest:1647",
-    "MetoTasnifKioskTest:1742",
-    "SharedMetoWaitTest:1986",
-    "CyrillicOrderTicketScanTest:2055"
+    "ContainerLinkTest:239",
+    "DispatchTest:347",
+    "UychiShipmentTest:412",
+    "OtkV2Test:472",
+    "FlowAccessTest:570",
+    "TayyorlovMetoUpgradeTest:651",
+    "MetoTwoShiftsTest:770",
+    "MetoTabletTest:1244",
+    "TayyorlovReviewFixesTest:1587",
+    "BoshSkladListTest:1715",
+    "MetoTasnifKioskTest:1849",
+    "SharedMetoWaitTest:2093",
+    "CyrillicOrderTicketScanTest:2162",
+    "OldPastalContainerAdoptAndOtkReleaseTest:2216",
+    "TabletPastalLockTest:2391"
    ]
   },
   "production/test_norma_canvas.py": {
@@ -1638,6 +1694,14 @@
    "sha256_16": "af77ea49d8598780",
    "symbols": [
     "NormaCanvasThumbnailTestCase:8"
+   ]
+  },
+  "production/test_otk_dual_and_norm.py": {
+   "module": "tests",
+   "lines": 438,
+   "sha256_16": "8d99dd0193731c9e",
+   "symbols": [
+    "DualOtkAndNormTests:30"
    ]
   },
   "production/test_packing_beta.py": {
@@ -1683,13 +1747,13 @@
   },
   "production/test_receipt_printing.py": {
    "module": "tests",
-   "lines": 211,
-   "sha256_16": "832ffc7919a15899",
+   "lines": 276,
+   "sha256_16": "61ce86bd7d850955",
    "symbols": [
-    "RepairReceiptTest:21",
-    "PrintAgentApiTest:128",
-    "TabletPrintApiTest:159",
-    "PrintersPageTest:186"
+    "RepairReceiptTest:23",
+    "PrintAgentApiTest:130",
+    "TabletPrintApiTest:161",
+    "PrintersPageTest:188"
    ]
   },
   "production/test_salary_freeze.py": {
@@ -1699,6 +1763,14 @@
    "symbols": [
     "SalaryFreezeAndPriceRecalculationTest:9",
     "BatchedMonthFreezeTest:269"
+   ]
+  },
+  "production/test_scheduler_memory_isolation.py": {
+   "module": "tests",
+   "lines": 163,
+   "sha256_16": "21a5c730e7447e32",
+   "symbols": [
+    "SchedulerMemoryIsolationTests:14"
    ]
   },
   "production/test_second_sort_dispatch.py": {
@@ -1747,6 +1819,14 @@
    "sha256_16": "d413aefb7c5003e8",
    "symbols": [
     "MasterWebTerminalTest:10"
+   ]
+  },
+  "production/test_ticket_code_ascii.py": {
+   "module": "tests",
+   "lines": 72,
+   "sha256_16": "4448bc71371bfde5",
+   "symbols": [
+    "TicketCodeAsciiTest:16"
    ]
   },
   "production/tests.py": {
@@ -1921,8 +2001,8 @@
   },
   "templates/control_v2/control_home.html": {
    "module": "templates",
-   "lines": 2965,
-   "sha256_16": "762e11636669a69d"
+   "lines": 3019,
+   "sha256_16": "671b7377683fa234"
   },
   "templates/cutting/base_cutting.html": {
    "module": "templates",
@@ -1996,18 +2076,18 @@
   },
   "templates/managers_new/article_form.html": {
    "module": "templates",
-   "lines": 232,
-   "sha256_16": "576b583610c0ee33"
+   "lines": 884,
+   "sha256_16": "435ba1f65e7ff386"
   },
   "templates/managers_new/base.html": {
    "module": "templates",
-   "lines": 86,
-   "sha256_16": "f45aeaf6744b9f0e"
+   "lines": 116,
+   "sha256_16": "f048b352f11a58c0"
   },
   "templates/managers_new/order_detail.html": {
    "module": "templates",
-   "lines": 215,
-   "sha256_16": "77bcf94d33358877"
+   "lines": 243,
+   "sha256_16": "b959f7be281c9e73"
   },
   "templates/managers_new/order_form.html": {
    "module": "templates",
@@ -2016,18 +2096,23 @@
   },
   "templates/managers_new/order_list.html": {
    "module": "templates",
-   "lines": 73,
-   "sha256_16": "85305faebf6f8515"
+   "lines": 91,
+   "sha256_16": "7a1f5c3cef267dfa"
   },
   "templates/managers_new/partials/fabric_row.html": {
    "module": "templates",
-   "lines": 58,
-   "sha256_16": "1b23ace178ff0b5c"
+   "lines": 59,
+   "sha256_16": "9031240408258f4a"
   },
   "templates/managers_new/partials/status_badge.html": {
    "module": "templates",
    "lines": 9,
    "sha256_16": "b1ef6ed8c2878619"
+  },
+  "templates/managers_new/size_templates.html": {
+   "module": "templates",
+   "lines": 175,
+   "sha256_16": "1660a0e372c29ef4"
   },
   "templates/meto/base_meto.html": {
    "module": "templates",
@@ -2081,8 +2166,8 @@
   },
   "templates/meto_hub/flow.html": {
    "module": "templates",
-   "lines": 187,
-   "sha256_16": "bbd21887b7e60324"
+   "lines": 210,
+   "sha256_16": "e38f6b2b3d3cbed9"
   },
   "templates/meto_hub/flow/_branch_js.html": {
    "module": "templates",
@@ -2101,8 +2186,8 @@
   },
   "templates/meto_hub/flow/_link_panel.html": {
    "module": "templates",
-   "lines": 83,
-   "sha256_16": "cdd71d8ee62b1f3a"
+   "lines": 84,
+   "sha256_16": "782332f337fe62a1"
   },
   "templates/meto_hub/flow/_patok_list.html": {
    "module": "templates",
@@ -2114,25 +2199,35 @@
    "lines": 4,
    "sha256_16": "79ce5d947e2c6b3a"
   },
+  "templates/meto_hub/flow/_sklad_dispatched_list.html": {
+   "module": "templates",
+   "lines": 37,
+   "sha256_16": "c212b6e3024f64f5"
+  },
   "templates/meto_hub/flow/_sklad_filters.html": {
    "module": "templates",
-   "lines": 46,
-   "sha256_16": "7dc29b89086cce2c"
+   "lines": 54,
+   "sha256_16": "8bd488a20b20fdd8"
   },
   "templates/meto_hub/flow/_sklad_js.html": {
    "module": "templates",
-   "lines": 185,
-   "sha256_16": "8c1a0d572a93d99d"
+   "lines": 229,
+   "sha256_16": "3a64a9584c96aaaf"
   },
   "templates/meto_hub/flow/_sklad_list.html": {
    "module": "templates",
    "lines": 167,
    "sha256_16": "0be51ec3bd1bf66b"
   },
+  "templates/meto_hub/flow/_sklad_pending_list.html": {
+   "module": "templates",
+   "lines": 35,
+   "sha256_16": "806e4312bf824587"
+  },
   "templates/meto_hub/flow/_sklad_top.html": {
    "module": "templates",
-   "lines": 71,
-   "sha256_16": "0e25433263009019"
+   "lines": 6,
+   "sha256_16": "a0886eba1247b446"
   },
   "templates/meto_hub/flow/_tasnif_edit.html": {
    "module": "templates",
@@ -2146,8 +2241,8 @@
   },
   "templates/meto_hub/flow/sklad.html": {
    "module": "templates",
-   "lines": 16,
-   "sha256_16": "f8682e5c596d17c9"
+   "lines": 62,
+   "sha256_16": "ae7a6646e6de1a64"
   },
   "templates/meto_hub/flow/stiker.html": {
    "module": "templates",
@@ -2172,7 +2267,7 @@
   "templates/meto_hub/flow/zakazlar.html": {
    "module": "templates",
    "lines": 34,
-   "sha256_16": "b90a344268eaa496"
+   "sha256_16": "ed13ca27367fbdcb"
   },
   "templates/meto_hub/hub.html": {
    "module": "templates",
@@ -2191,8 +2286,8 @@
   },
   "templates/meto_hub/tablet.html": {
    "module": "templates",
-   "lines": 2986,
-   "sha256_16": "5f757869c0ff3c87"
+   "lines": 2750,
+   "sha256_16": "2748cce7a8b137fb"
   },
   "templates/meto_hub/uychi_dashboard.html": {
    "module": "templates",
@@ -2326,8 +2421,8 @@
   },
   "templates/production/control_home.html": {
    "module": "templates",
-   "lines": 2912,
-   "sha256_16": "98277179ee432946"
+   "lines": 2966,
+   "sha256_16": "1c1379e943d266f7"
   },
   "templates/production/dashboard.html": {
    "module": "templates",
@@ -2376,13 +2471,13 @@
   },
   "templates/production/sewing_statistics_daily.html": {
    "module": "templates",
-   "lines": 1734,
-   "sha256_16": "7a477a839b9ad0d0"
+   "lines": 1743,
+   "sha256_16": "1c73d92bcc04a027"
   },
   "templates/production/sewing_statistics_daily_report.html": {
    "module": "templates",
-   "lines": 490,
-   "sha256_16": "9ce5bbd4df13adac"
+   "lines": 554,
+   "sha256_16": "6d021e5fc5a2d7b7"
   },
   "templates/production/sewing_statistics_model_detail.html": {
    "module": "templates",
@@ -2401,8 +2496,8 @@
   },
   "templates/production/sewing_statistics_otk.html": {
    "module": "templates",
-   "lines": 766,
-   "sha256_16": "1741bd0358ecf0ff"
+   "lines": 866,
+   "sha256_16": "0632961363cd0188"
   },
   "templates/production/sewing_statistics_repairs.html": {
    "module": "templates",
@@ -2459,6 +2554,11 @@
    "lines": 165,
    "sha256_16": "b4ad0f8ae650a0de"
   },
+  "templates/superadmin/_printers_jobs_rows.html": {
+   "module": "templates",
+   "lines": 32,
+   "sha256_16": "ad2024e14f872011"
+  },
   "templates/superadmin/base_superadmin.html": {
    "module": "templates",
    "lines": 392,
@@ -2471,8 +2571,8 @@
   },
   "templates/superadmin/defect_reasons.html": {
    "module": "templates",
-   "lines": 783,
-   "sha256_16": "5972cab4db2a64cd"
+   "lines": 823,
+   "sha256_16": "848d7c7d76b6e875"
   },
   "templates/superadmin/order_detail.html": {
    "module": "templates",
@@ -2501,8 +2601,8 @@
   },
   "templates/superadmin/printers.html": {
    "module": "templates",
-   "lines": 107,
-   "sha256_16": "3706f9b1ba6d842e"
+   "lines": 448,
+   "sha256_16": "086db2bafe4a2dda"
   },
   "templates/superadmin/user_badge_print.html": {
    "module": "templates",
