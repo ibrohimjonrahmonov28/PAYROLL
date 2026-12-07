@@ -574,7 +574,7 @@
    "templates/tayyorlov/stiker_order_boxes.html",
    "templates/terminal/index.html"
   ],
-  "lines": 61055,
+  "lines": 61720,
   "depends_on": []
  },
  "tests": {
@@ -609,7 +609,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 16859,
+  "lines": 16861,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

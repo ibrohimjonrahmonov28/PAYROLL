@@ -1202,12 +1202,6 @@
     "includes/theme_head.html"
    ]
   },
-  "templates/accounts/login.html": {
-   "includes": [
-    "includes/theme_head.html",
-    "includes/theme_toggle.html"
-   ]
-  },
   "templates/accounts/worker_badges_print.html": {
    "url_names": [
     "accounts:worker_list"

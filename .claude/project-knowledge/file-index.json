@@ -33,7 +33,7 @@
   "CLAUDE.md": {
    "module": "ops",
    "lines": 224,
-   "sha256_16": "b4b93d47ede0a5ea"
+   "sha256_16": "2b2d14d4ac781b9e"
   },
   "Dockerfile": {
    "module": "ops",
@@ -228,8 +228,8 @@
   },
   "accounts/tests.py": {
    "module": "tests",
-   "lines": 2504,
-   "sha256_16": "640da682f6fae2f9",
+   "lines": 2506,
+   "sha256_16": "70200ad882aeb39d",
    "symbols": [
     "SuperAdminPanelTest:13",
     "WorkerPerformanceHistoryAndBonusTest:802",
@@ -1984,8 +1984,8 @@
   },
   "templates/accounts/login.html": {
    "module": "templates",
-   "lines": 207,
-   "sha256_16": "0af48b5f2cad7fb2"
+   "lines": 872,
+   "sha256_16": "f3e7222466b8d895"
   },
   "templates/accounts/worker_badges_print.html": {
    "module": "templates",

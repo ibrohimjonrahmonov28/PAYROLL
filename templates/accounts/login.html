@@ -1,206 +1,871 @@
 {% load static %}<!DOCTYPE html>
 <html lang="uz">
-{% comment %}
-Login sahifasi — "Paxtadan tayyor mahsulotgacha" (3D, owner tanlagan 6-variant, 2026-12-07).
-- Ochiq sahifa: ichki ma'lumot yozilmaydi (skaner modeli, rol nomlari, login namunasi, kod formatlari yo'q).
-- 3D sahna: production/static/login/login_scene.js, three.js o'zimizda (static/vendor/three) — begona CDN'ga so'rov yo'q.
-  Sahna faqat bezak: yuklanmasa ham forma to'liq ishlaydi. Kuchsiz qurilmada yengil rejim, ?lite=1 bilan majburan.
-- Ranglar o'z CSS o'zgaruvchilarida (html.theme-light = Kun), Tailwind palitrasi rang uchun ishlatilmaydi.
-{% endcomment %}
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="robots" content="noindex, nofollow">
-    <title>Tizimga kirish · Terry Jar</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    {% include 'includes/theme_head.html' with keep_font=True %}
-    <style>
-        :root {
-            --bg: #070a24; --bg2: #10154a;
-            --ink: #eef0ff; --muted: rgba(199, 210, 254, .62); --faint: rgba(199, 210, 254, .38);
-            --card: rgba(16, 21, 60, .82); --card-border: rgba(129, 140, 248, .18);
-            --field: rgba(7, 10, 36, .7); --field-border: rgba(129, 140, 248, .22); --field-focus: #818cf8;
-            --btn: #4f46e5; --btn-hover: #6366f1; --btn-ink: #ffffff;
-            --shadow: 0 30px 80px -30px rgba(0, 0, 0, .7);
-            --err-bg: rgba(244, 63, 94, .14); --err-ink: #fecdd3; --err-border: rgba(244, 63, 94, .4);
-            --ok-bg: rgba(16, 185, 129, .14); --ok-ink: #a7f3d0; --ok-border: rgba(16, 185, 129, .4);
-            --warn: #fbbf24;
-        }
-        html.theme-light {
-            --bg: #eef1fb; --bg2: #dfe5fb;
-            --ink: #040361; --muted: rgba(4, 3, 97, .55); --faint: rgba(4, 3, 97, .38);
-            --card: rgba(255, 255, 255, .92); --card-border: #ffffff;
-            --field: #f3f5fc; --field-border: transparent; --field-focus: #040361;
-            --btn: #040361; --btn-hover: #13128a; --btn-ink: #ffffff;
-            --shadow: 0 30px 70px -25px rgba(4, 3, 97, .35);
-            --err-bg: #fff1f2; --err-ink: #9f1239; --err-border: #fecdd3;
-            --ok-bg: #ecfdf5; --ok-ink: #065f46; --ok-border: #a7f3d0;
-            --warn: #b45309;
-        }
-        html, body { height: 100%; }
-        body.login-page {
-            margin: 0; color: var(--ink);
-            background: radial-gradient(ellipse at 30% 40%, var(--bg2), var(--bg) 65%);
-            font-family: Inter, "Segoe UI", Roboto, system-ui, -apple-system, Arial, sans-serif;
-            overflow-x: hidden;
-        }
-        #login-scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .8s ease; }
-        #login-scene.ready { opacity: 1; }
-        .lg-card {
-            background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow);
-            backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
-        }
-        .lg-field {
-            display: flex; align-items: center; gap: .75rem; padding: 0 1rem; border-radius: 1rem;
-            background: var(--field); border: 2px solid var(--field-border); transition: border-color .15s, background .15s;
-        }
-        .lg-field:focus-within { border-color: var(--field-focus); }
-        .lg-field input {
-            flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--ink);
-            padding: .9rem 0; font-size: .95rem;
-        }
-        .lg-field input::placeholder { color: var(--faint); }
-        .lg-field > i, .lg-eye { color: var(--faint); }
-        .lg-eye { background: none; border: 0; cursor: pointer; padding: .25rem; }
-        .lg-eye:hover { color: var(--ink); }
-        .lg-btn {
-            width: 100%; padding: .95rem 1rem; border-radius: 1rem; border: 0; cursor: pointer;
-            background: var(--btn); color: var(--btn-ink); font-weight: 800; font-size: .95rem;
-            display: flex; align-items: center; justify-content: center; gap: .6rem; transition: background .15s, transform .1s;
-        }
-        .lg-btn:hover { background: var(--btn-hover); }
-        .lg-btn:active { transform: scale(.98); }
-        .lg-btn[disabled] { opacity: .75; cursor: progress; }
-        .lg-muted { color: var(--muted); }
-        .lg-faint { color: var(--faint); }
-        .lg-msg { border-radius: .9rem; padding: .8rem 1rem; font-size: .85rem; font-weight: 600; display: flex; gap: .6rem; align-items: center; border: 1px solid; }
-        .lg-msg.error { background: var(--err-bg); color: var(--err-ink); border-color: var(--err-border); }
-        .lg-msg.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-border); }
-        .lg-caps { color: var(--warn); font-size: .78rem; font-weight: 700; }
-        .lg-hero { color: var(--ink); }
-        .lg-spin { width: 1rem; height: 1rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: lgspin .7s linear infinite; }
-        @keyframes lgspin { to { transform: rotate(360deg); } }
-        @media (max-width: 1023px) {
-            #login-scene { height: 40vh; bottom: auto; }
-            .lg-main { padding-top: 34vh !important; }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tizimga kirish — Terry Jar</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="{% static 'brand/favicon.ico' %}" sizes="32x32">
+<link rel="icon" href="{% static 'brand/terryjar-icon.svg' %}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{% static 'brand/apple-touch-icon.png' %}">
+{% comment %}
+  Terry Jar · Login v7 — "Ilon izi" ishlab chiqarish liniyasi (egasi tanlagan, 2026-12-07).
+  Ip → stanok → bo'yash qozoni → lupa nazorati → sklad → kesim → qutilash →
+  tikuv patoki (+ish haqi tangalari) → taxlash → qadoqlash → yuk mashinasi (navbat bilan).
+
+  Tashqi kutubxona va shrift yo'q: bitta fayl, SVG + vanilla JS (offline ham ishlaydi).
+  Ochiq sahifa: ichki ma'lumot (skaner modeli, rol nomlari, login namunasi, kod formatlari) yozilmaydi.
+  Forma: csrf, next, server xabari #err blokida; xato bo'lsa login saqlanadi.
+  prefers-reduced-motion yoqilgan bo'lsa, animatsiya statik kadrda to'xtaydi.
+{% endcomment %}
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  :root{
+    --bg:#EEF0FA; --navy:#0A0A5E; --navy-2:#16168C; --ink:#23266E;
+    --muted:#8D91C2; --muted-2:#A9ADD4; --peri:#6E76F0;
+    --field:#F3F4FC; --danger:#D64563; --warn:#B7790F;
+  }
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--navy);overflow:hidden;
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  #scene{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0;user-select:none}
+
+  .brand{position:fixed;z-index:2;top:24px;left:28px;display:flex;align-items:center;gap:14px}
+  .brand__mark{width:50px;height:50px;border-radius:14px;background:#fff;display:grid;place-items:center;box-shadow:0 8px 20px -8px rgba(43,47,158,.28)}
+  .brand__name{font-weight:800;font-size:16px;letter-spacing:.34em;line-height:1}
+  .brand__sub{margin-top:7px;font-weight:600;font-size:10.5px;letter-spacing:.34em;color:var(--muted);line-height:1}
+
+  .hero{position:fixed;z-index:1;left:30px;top:100px;opacity:0;transition:opacity .4s;pointer-events:none}
+  .hero__title{font-size:clamp(22px,2.3vw,40px);font-weight:800;letter-spacing:-.025em;line-height:1.08}
+  .hero__sub{margin-top:8px;font-size:clamp(13px,1vw,15px);color:var(--muted)}
+
+  .card{
+    position:fixed;z-index:3;top:50%;right:clamp(20px,4vw,72px);transform:translateY(-50%);
+    width:380px;max-width:calc(100vw - 32px);background:#fff;border-radius:28px;padding:40px 34px 24px;
+    box-shadow:0 40px 80px -32px rgba(35,38,110,.32),0 2px 8px rgba(35,38,110,.05);
+    animation:rise .8s cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes rise{from{opacity:0;translate:0 18px}}
+  .card h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
+  .lead{margin:8px 0 26px;font-size:15px;color:var(--muted)}
+  .field{position:relative;margin-bottom:14px}
+  .field input{
+    width:100%;height:56px;padding:0 50px;border:1.5px solid transparent;border-radius:14px;
+    background:var(--field);color:var(--navy);font:inherit;font-size:15.5px;outline:none;
+    transition:background .2s,border-color .2s,box-shadow .2s;
+  }
+  .field input::placeholder{color:#9EA2CC}
+  .field input:hover{background:#EEF0FA}
+  .field input:focus{background:#fff;border-color:var(--peri);box-shadow:0 0 0 4px rgba(110,118,240,.16)}
+  .field .ico{position:absolute;left:18px;top:50%;width:20px;height:20px;margin-top:-10px;color:#9EA2CC;pointer-events:none;transition:color .2s}
+  .field input:focus ~ .ico{color:var(--peri)}
+  .eye{position:absolute;right:8px;top:50%;width:40px;height:40px;margin-top:-20px;border:0;border-radius:10px;background:transparent;color:#9EA2CC;cursor:pointer;display:grid;place-items:center;transition:color .2s,background .2s}
+  .eye:hover{color:var(--navy);background:#E8EAF9}
+  .eye:focus-visible{outline:2px solid var(--peri);outline-offset:1px}
+  .eye .i-off{display:none}.eye.on .i-on{display:none}.eye.on .i-off{display:block}
+  .caps{display:none;align-items:center;gap:6px;margin:-4px 2px 10px;font-size:12.5px;color:var(--warn)}
+  .caps.on{display:flex}
+  .err{margin:0 0 14px;padding:11px 14px;border-radius:12px;background:#FDEEF1;color:var(--danger);font-size:13.5px;font-weight:500}
+  .btn{
+    position:relative;margin-top:8px;width:100%;height:56px;border:0;border-radius:14px;background:var(--navy);color:#fff;
+    font:inherit;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;
+    box-shadow:0 14px 26px -14px rgba(10,10,94,.7);transition:background .2s,transform .15s,box-shadow .2s;
+  }
+  .btn:hover{background:var(--navy-2);transform:translateY(-1px);box-shadow:0 18px 30px -14px rgba(10,10,94,.7)}
+  .btn:active{transform:translateY(0)}
+  .btn:focus-visible{outline:3px solid rgba(110,118,240,.55);outline-offset:3px}
+  .btn .arrow{transition:transform .2s}
+  .btn:hover .arrow{transform:translateX(3px)}
+  .btn.loading{pointer-events:none}
+  .btn.loading .lbl,.btn.loading .arrow{opacity:0}
+  .btn.loading::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .foot{margin:24px 0 0;text-align:center;font-size:12px;color:var(--muted-2)}
+  .sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .shake{animation:shake .42s cubic-bezier(.36,.07,.19,.97)}
+  @keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+
+  @media (min-width:980px) and (max-height:600px){
+    .card{padding:26px 28px 18px}.lead{margin-bottom:16px}.field input,.btn{height:50px}.foot{margin-top:14px}
+  }
+  @media (max-width:979px){
+    body{overflow:auto}
+    .hero{display:none}
+    .card{position:relative;top:auto;right:auto;transform:none;margin:96px auto 24px}
+  }
+  @media (prefers-reduced-motion:reduce){.card{animation:none}*{transition:none!important}}
+</style>
 </head>
+<body>
 
-<body class="login-page min-h-screen">
-    <canvas id="login-scene" aria-hidden="true"></canvas>
+<svg id="scene" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5.5" flood-color="#2B2F9E" flood-opacity=".14"/>
+    </filter>
+    <pattern id="terry" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".65" fill="#fff"/></pattern>
+    <pattern id="weave" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="4" fill="#FBF8EF"/><rect width="2" height="2" fill="#E7E0CC"/><rect x="2" y="2" width="2" height="2" fill="#E7E0CC"/>
+    </pattern>
+    <clipPath id="lensClip"><circle r="21.5"/></clipPath>
+  </defs>
+  <g id="world"></g>
+</svg>
 
-    <header class="fixed top-5 left-5 lg:top-7 lg:left-8 z-20 flex items-center gap-3">
-        <img src="{% static 'brand/terryjar-icon.svg' %}" class="w-11 h-11 rounded-xl shadow-md" alt="Terry Jar">
-        <div>
-            <div class="font-black tracking-[.25em] lg-hero">TERRY JAR</div>
-            <div class="text-[11px] font-semibold tracking-widest lg-faint">TEXTILE</div>
-        </div>
-    </header>
-    <div class="fixed top-5 right-5 lg:top-7 lg:right-8 z-20">
-        {% include 'includes/theme_toggle.html' %}
+<header class="brand">
+  <div class="brand__mark">
+    <img src="{% static 'brand/terryjar-icon.svg' %}" width="40" height="40" alt="Terry Jar">
+  </div>
+  <div><div class="brand__name">TERRY JAR</div><div class="brand__sub">TEXTILE</div></div>
+</header>
+
+<div class="hero" id="hero">
+  <div class="hero__title">Ipdan — yuk mashinasigacha.</div>
+  <div class="hero__sub">Har bir bosqich, har bir dona va har bir ish haqi — bitta tizimda.</div>
+</div>
+
+<main class="card" id="card">
+  <form id="loginForm" method="post" action="" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <h1>Tizimga kirish</h1>
+    <p class="lead">Login va parolingizni kiriting</p>
+    <div class="err" id="err" role="alert"{% if not messages %} hidden{% endif %}>{% for message in messages %}{{ message }}{% if not forloop.last %} {% endif %}{% endfor %}</div>
+
+    <div class="field">
+      <label class="sr" for="username">Login yoki UID</label>
+      <input id="username" name="username" type="text" placeholder="Login yoki UID" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus value="{{ request.POST.username|default:'' }}">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
     </div>
 
-    <div class="fixed left-8 bottom-10 z-10 max-w-md pointer-events-none hidden lg:block">
-        <h2 class="text-5xl font-black leading-[1.05] lg-hero">Paxtadan<br>tayyor mahsulotgacha.</h2>
-        <p class="mt-3 lg-muted">Har bir bosqich, har bir dona va har bir ish haqi — bitta tizimda.</p>
+    <div class="field">
+      <label class="sr" for="password">Parol</label>
+      <input id="password" name="password" type="password" placeholder="Parol" autocomplete="current-password" required>
+      <svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>
+      <button type="button" class="eye" id="eye" aria-label="Parolni ko'rsatish" aria-pressed="false">
+        <svg class="i-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg class="i-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+      </button>
     </div>
 
-    <main class="lg-main relative z-10 min-h-screen flex items-start lg:items-center justify-center lg:justify-end p-5 lg:pr-[7vw]">
-        <div class="lg-card w-full max-w-sm rounded-3xl p-7 sm:p-8">
-            <h1 class="text-2xl font-black">Tizimga kirish</h1>
-            <p class="text-sm mt-1 mb-6 lg-muted">Login va parolingizni kiriting</p>
+    <div class="caps" id="caps">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>
+      Caps Lock yoqilgan
+    </div>
 
-            {% if messages %}
-            <div class="space-y-2 mb-5" role="alert">
-                {% for message in messages %}
-                <div class="lg-msg {% if message.tags == 'error' %}error{% else %}ok{% endif %}">
-                    <i class="fa-solid {% if message.tags == 'error' %}fa-triangle-exclamation{% else %}fa-circle-check{% endif %}"></i>
-                    <span>{{ message }}</span>
-                </div>
-                {% endfor %}
-            </div>
-            {% endif %}
+    <button class="btn" id="btn" type="submit">
+      <span class="lbl">Kirish</span>
+      <svg class="arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+  </form>
+  <p class="foot">Terry Jar · Ish haqi va ishlab chiqarish tizimi © 2026</p>
+</main>
 
-            <form method="POST" action="" class="space-y-4" id="login-form">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{{ next_url }}">
+<script>
+/* ======================= Login forma ======================= */
+(() => {
+  const form = document.getElementById('loginForm');
+  const pw = document.getElementById('password');
+  const eye = document.getElementById('eye');
+  const caps = document.getElementById('caps');
+  const err = document.getElementById('err');
+  const btn = document.getElementById('btn');
 
-                <label class="block">
-                    <span class="sr-only">Login yoki UID</span>
-                    <div class="lg-field">
-                        <i class="fa-regular fa-user"></i>
-                        <input type="text" name="username" id="username" required autofocus autocomplete="username"
-                            autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Login yoki UID"
-                            value="{{ request.POST.username|default:'' }}">
-                    </div>
-                </label>
+  eye.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    eye.classList.toggle('on', show);
+    eye.setAttribute('aria-pressed', String(show));
+    eye.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
+    pw.focus();
+  });
+  const capsCheck = e => caps.classList.toggle('on', !!(e.getModifierState && e.getModifierState('CapsLock')));
+  pw.addEventListener('keydown', capsCheck);
+  pw.addEventListener('keyup', capsCheck);
+  pw.addEventListener('blur', () => caps.classList.remove('on'));
+  if (form.username.value) pw.focus();
+  // Orqaga qaytilganda tugma "yuklanmoqda" holatida qolib ketmasin
+  window.addEventListener('pageshow', () => { btn.classList.remove('loading'); btn.removeAttribute('aria-busy'); });
 
-                <label class="block">
-                    <span class="sr-only">Parol</span>
-                    <div class="lg-field">
-                        <i class="fa-solid fa-lock"></i>
-                        <input type="password" name="password" id="password" required autocomplete="current-password" placeholder="Parol">
-                        <button type="button" class="lg-eye" id="toggle-password" aria-label="Parolni ko'rsatish" title="Parolni ko'rsatish">
-                            <i class="fa-regular fa-eye"></i>
-                        </button>
-                    </div>
-                    <div class="lg-caps mt-1.5 hidden" id="caps-warning"><i class="fa-solid fa-triangle-exclamation"></i> Caps Lock yoqilgan</div>
-                </label>
+  form.addEventListener('submit', e => {
+    const u = form.username.value.trim(), p = form.password.value;
+    if (!u || !p) {
+      e.preventDefault();
+      err.textContent = !u ? 'Login yoki UID kiriting' : 'Parolni kiriting';
+      err.hidden = false;
+      form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+      (!u ? form.username : form.password).focus();
+      return;
+    }
+    err.hidden = true;
+    btn.classList.add('loading');
+    btn.setAttribute('aria-busy', 'true');
+  });
+})();
 
-                <button type="submit" class="lg-btn" id="login-submit">
-                    <span>Kirish</span> <i class="fa-solid fa-arrow-right-long"></i>
-                </button>
-            </form>
+/* ======================= Ishlab chiqarish liniyasi ======================= */
+(() => {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = id => document.getElementById(id);
+  const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const f1 = n => n.toFixed(1);
+  const easeIO = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  const backOut = x => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 
-            <p class="text-center text-[11px] mt-8 lg-faint">Terry Jar · Ish haqi va ishlab chiqarish tizimi &copy; 2026</p>
-        </div>
-    </main>
+  /* ---- Geometriya: dizayn koordinatalari 1000 × 668 ---- */
+  const R1 = 108, R2 = 288, R3 = 468, GROUND = 642, DW = 1000, DH = 668;
+  const V = 62;                    // konveyer tezligi (birlik/s)
+  const TROLL = 4;                 // bitta rulon o'ralish vaqti (s)
+  const HALF = V * TROLL / 2;      // kesimdan keyin har rulondan 2 dona
+  const GAP = 36;                  // konveyerdagi minimal oraliq
+  const SEW_X = [216, 296, 376];   // patokdagi tikuv mashinalari
+  const SLOTS = [774, 560, 346];   // 0 — rampa, 1..2 — navbat
+  const ACC = 240, VMAX = 230;
+  const CHUTE_END = [832, 540];
+  const BOX_SLOTS = [[106, -47], [66, -47], [26, -47], [106, -73], [66, -73], [26, -73]];
+  const C = {
+    navy: '#0A0A5E', ink: '#23266E', ink2: '#2E3192', peri: '#6E76F0', periD: '#5A62E0', periDD: '#4F57D6',
+    periL: '#8C93F4', line: '#D5D8F2', soft: '#E4E6F8', cream: '#FBF8EF', creamD: '#E7E0CC',
+    gold: '#F2B53A', goldD: '#C98A12', kraft: '#D9AD74', kraftD: '#C49557', teal: '#1FA38A', tealD: '#178571',
+    green: '#22B07D', red: '#D64563', skin: '#E8C29E', hair: '#1B1D4F', screen: '#1B1F6E'
+  };
+  const TRUCK_COLORS = ['#2E3192', '#1FA38A', '#E8833A', '#6E76F0', '#D64563'];
+  const REDUCE = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    <script>
-        (function () {
-            var pw = document.getElementById('password');
-            var eye = document.getElementById('toggle-password');
-            eye.addEventListener('click', function () {
-                var show = pw.type === 'password';
-                pw.type = show ? 'text' : 'password';
-                eye.innerHTML = show ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
-                eye.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
-                pw.focus();
-            });
-            var caps = document.getElementById('caps-warning');
-            function checkCaps(e) { if (e.getModifierState) caps.classList.toggle('hidden', !e.getModifierState('CapsLock')); }
-            pw.addEventListener('keydown', checkCaps);
-            pw.addEventListener('keyup', checkCaps);
-            pw.addEventListener('blur', function () { caps.classList.add('hidden'); });
+  const MAIN = `L372 ${R1} C398 ${R1} 400 ${R1 + 54} 426 ${R1 + 54} L494 ${R1 + 54} C520 ${R1 + 54} 522 ${R1} 548 ${R1} ` +
+               `L890 ${R1} A90 90 0 0 1 890 ${R2} L110 ${R2} A90 90 0 0 0 110 ${R3} L760 ${R3}`;
+  const CHUTE = `C790 ${R3} 814 ${R3 + 24} ${CHUTE_END[0]} ${CHUTE_END[1]}`;
 
-            // Xato bo'lsa login saqlanadi, kursor parolga o'tadi
-            var user = document.getElementById('username');
-            if (user.value) pw.focus();
+  const svg = $('scene'), world = $('world'), defs = svg.querySelector('defs');
+  const card = $('card'), hero = $('hero');
 
-            // Ikki marta bosilmasin
-            var form = document.getElementById('login-form'), btn = document.getElementById('login-submit');
-            form.addEventListener('submit', function () {
-                btn.disabled = true;
-                btn.innerHTML = '<span class="lg-spin"></span><span>Kirilmoqda...</span>';
-            });
-            window.addEventListener('pageshow', function () {
-                btn.disabled = false;
-                btn.innerHTML = '<span>Kirish</span> <i class="fa-solid fa-arrow-right-long"></i>';
-            });
-        })();
-    </script>
-    <script type="module">
-        // 3D sahna — forma ishlashiga ta'sir qilmaydi; xato bo'lsa jim o'tkaziladi.
-        const canvas = document.getElementById('login-scene');
-        const params = new URLSearchParams(location.search);
-        const lite = params.has('lite') || (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2);
-        const boot = () => import("{% static 'login/login_scene.js' %}")
-            .then(m => { if (m.initLoginScene(canvas, { lite })) canvas.classList.add('ready'); })
-            .catch(() => { });
-        if ('requestIdleCallback' in window) requestIdleCallback(boot, { timeout: 800 }); else setTimeout(boot, 200);
-    </script>
+  /* ---------------- Sahna qismlari ---------------- */
+  function ground() {
+    return `<rect x="-6000" y="${GROUND}" width="14000" height="3000" fill="#E3E6F7"/>
+      <rect x="-6000" y="${GROUND}" width="14000" height="2" fill="#CDD1F0"/>
+      <path d="M-6000 ${GROUND + 14}H8000" stroke="#F4F5FD" stroke-width="2.5" stroke-dasharray="26 22"/>`;
+  }
+
+  function belt() {
+    const d = `M172 ${R1} L238 ${R1} ${MAIN}`, ch = `M760 ${R3} ${CHUTE}`;
+    return `<rect x="803" y="510" width="5" height="${GROUND - 510}" fill="#C9CDEE"/>
+      <path d="${d}" fill="none" stroke="#CBCFEF" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${d}" fill="none" stroke="#E6E8F8" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="rollers" d="${d}" fill="none" stroke="#D3D6F2" stroke-width="20" stroke-dasharray="2 11"/>
+      <path d="${ch}" fill="none" stroke="#C3C7EC" stroke-width="30" stroke-linecap="round"/>
+      <path d="${ch}" fill="none" stroke="#EEF0FB" stroke-width="22" stroke-linecap="round"/>
+      <path id="chuteRollers" d="${ch}" fill="none" stroke="#D8DBF3" stroke-width="22" stroke-dasharray="1.5 8"/>`;
+  }
+
+  // 01 · Ip — aylanayotgan bobinalar
+  function creel() {
+    const xs = [52, 82, 112], b = R1 + 18, top = b - 32;
+    let s = `<g filter="url(#sh)"><rect x="36" y="${b}" width="94" height="6" rx="3" fill="${C.ink}"/>
+      <rect x="44" y="${b + 5}" width="4" height="15" fill="${C.ink}"/><rect x="118" y="${b + 5}" width="4" height="15" fill="${C.ink}"/>`;
+    let clips = '';
+    xs.forEach((x, i) => {
+      const poly = `${x - 11},${b} ${x + 11},${b} ${x + 4},${top} ${x - 4},${top}`;
+      clips += `<clipPath id="cone${i}"><polygon points="${poly}"/></clipPath>`;
+      let st = ''; for (let k = -2; k < 9; k++) st += `M${x - 16 + k * 5} ${b}L${x - 9 + k * 5} ${top}`;
+      s += `<polygon points="${poly}" fill="${C.cream}" stroke="${C.creamD}"/>
+        <g clip-path="url(#cone${i})"><path class="cone-st" d="${st}" stroke="${C.creamD}" stroke-width="1.6"/></g>
+        <rect x="${x - 3}" y="${top - 5}" width="6" height="6" rx="1.5" fill="${C.peri}"/>`;
+    });
+    s += '</g>';
+    xs.forEach((x, i) => {
+      const y0 = top - 5;
+      s += `<path class="thread" d="M${x} ${y0} C${x + 18} ${y0 - 16} 138 ${R1 - 12 + i * 6} 160 ${R1 - 8 + i * 6}" fill="none" stroke="#D3C9AC" stroke-width="1.3" stroke-dasharray="3 3"/>`;
+    });
+    defs.innerHTML += clips;
+    return s;
+  }
+
+  // 02 · Stanok — to'quv dastgohi
+  function loom() {
+    let warp = ''; for (let k = 0; k < 8; k++) warp += `M158 ${R1 - 39 + k * 4.6}H214`;
+    return `<g filter="url(#sh)">
+        <rect x="150" y="${R1 - 52}" width="102" height="82" rx="8" fill="#fff" stroke="${C.line}"/>
+        <rect x="146" y="${R1 - 60}" width="110" height="10" rx="4" fill="${C.ink}"/>
+      </g>
+      <rect x="158" y="${R1 - 42}" width="86" height="38" rx="3" fill="#F3F4FD"/>
+      <path d="${warp}" stroke="#E3DCC6" stroke-width="1"/>
+      <g id="heddleA"><rect x="170" y="${R1 - 46}" width="9" height="44" rx="2" fill="none" stroke="${C.periDD}" stroke-width="2"/><path d="M174.5 ${R1 - 44}V${R1 - 4}" stroke="${C.periDD}"/></g>
+      <g id="heddleB"><rect x="184" y="${R1 - 46}" width="9" height="44" rx="2" fill="none" stroke="${C.peri}" stroke-width="2"/><path d="M188.5 ${R1 - 44}V${R1 - 4}" stroke="${C.peri}"/></g>
+      <g id="reed"><rect x="200" y="${R1 - 46}" width="5" height="44" rx="2" fill="${C.ink}"/></g>
+      <rect x="212" y="${R1 - 38}" width="32" height="30" fill="url(#weave)"/>
+      <rect x="160" y="${R1 + 4}" width="40" height="16" rx="3" fill="${C.screen}"/>
+      <path d="M164 ${R1 + 16}l5 -5 5 3 5 -6 5 4 5 -3 5 2" stroke="#5EE0B0" stroke-width="1.2" fill="none" stroke-linejoin="round"/>
+      <circle cx="212" cy="${R1 + 12}" r="3" fill="${C.green}"/>
+      <circle id="loomLed" cx="222" cy="${R1 + 12}" r="3" fill="${C.gold}"/>
+      <circle cx="238" cy="${R1 + 12}" r="6" fill="${C.soft}" stroke="${C.line}"/>`;
+  }
+
+  // 03 · Bo'yash qozoni
+  function vatBack() {
+    const top = R1 + 10;
+    return `<ellipse cx="460" cy="${top}" rx="92" ry="9" fill="${C.periDD}"/>
+      <ellipse cx="460" cy="${top - 1}" rx="80" ry="5" fill="${C.periD}" opacity=".7"/>
+      <g id="bubbles"></g>
+      <ellipse cx="460" cy="${top}" rx="92" ry="9" fill="none" stroke="${C.ink}" stroke-width="3.5"/>`;
+  }
+  function vatFront() {
+    const top = R1 + 10, bot = R1 + 74;
+    return `<g filter="url(#sh)">
+        <rect x="392" y="${bot - 2}" width="136" height="6" rx="3" fill="${C.ink}"/>
+        <path d="M368 ${top} A92 9 0 0 0 552 ${top} L552 ${bot - 16} Q552 ${bot} 536 ${bot} L384 ${bot} Q368 ${bot} 368 ${bot - 16} Z" fill="#fff" stroke="${C.line}"/>
+      </g>
+      <path d="M368 ${top} A92 9 0 0 0 552 ${top}" fill="none" stroke="${C.ink}" stroke-width="3.5" stroke-linecap="round"/>
+      <rect x="369" y="${top + 20}" width="182" height="8" fill="#E3E6FA"/>
+      <path d="M452 ${top + 44}c0 -6 8 -12 8 -12s8 6 8 12a8 8 0 0 1 -16 0z" fill="${C.peri}"/>
+      <circle cx="526" cy="${top + 44}" r="9" fill="#fff" stroke="${C.ink}" stroke-width="2"/>
+      <line id="gauge" x1="526" y1="${top + 44}" x2="526" y2="${top + 37}" stroke="${C.red}" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="526" cy="${top + 44}" r="1.6" fill="${C.ink}"/>
+      <g id="steam"></g>`;
+  }
+
+  // 04 · Lupa nazorati (OTK)
+  function lens() {
+    let tex = ''; for (let k = -4; k <= 4; k++) tex += `<rect x="${k * 14 - 3}" y="-24" width="6" height="48" fill="${C.periD}"/>`;
+    let wl = ''; for (let k = -4; k <= 4; k++) wl += `M-24 ${k * 5}H24`;
+    return `<g id="lens" transform="translate(664 ${R1})">
+        <ellipse cx="6" cy="16" rx="20" ry="4" fill="#2A2D7A" opacity=".1"/>
+        <g clip-path="url(#lensClip)">
+          <rect x="-24" y="-24" width="48" height="48" fill="${C.peri}"/>
+          <g id="lensTex">${tex}</g>
+          <path d="${wl}" stroke="#fff" stroke-opacity=".16"/>
+          <rect id="scan" x="-24" y="-1" width="48" height="2" fill="#A7F3D6" opacity=".9"/>
+        </g>
+        <circle r="23" fill="none" stroke="${C.ink}" stroke-width="5"/>
+        <path d="M-13 -11A16 16 0 0 1 3 -17" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".75"/>
+        <line x1="18" y1="-18" x2="40" y2="-40" stroke="${C.ink}" stroke-width="7" stroke-linecap="round"/>
+        <line x1="30" y1="-30" x2="40" y2="-40" stroke="${C.peri}" stroke-width="9" stroke-linecap="round"/>
+      </g>
+      <g id="ok" transform="translate(694 ${R1 + 22}) scale(0)">
+        <circle r="8" fill="${C.green}"/><path d="M-3.5 0l2.5 2.5 4.5-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>`;
+  }
+
+  function winderStand() {
+    return `<path d="M800 ${R1 + 14}L812 ${R1 - 4}L824 ${R1 + 14}" stroke="${C.ink}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+
+  // 05 · Sklad
+  function rack() {
+    const x0 = 758, x1 = 870, cols = [C.peri, C.cream, C.ink2, C.periL, C.teal];
+    const rl = (x, y, c) => {
+      const cr = c === C.cream;
+      return `<circle cx="${x}" cy="${y}" r="9" fill="${c}" stroke="${cr ? C.creamD : 'rgba(0,0,0,.18)'}"/>
+        <circle cx="${x}" cy="${y}" r="5" fill="none" stroke="${cr ? C.creamD : 'rgba(255,255,255,.35)'}"/>
+        <circle cx="${x}" cy="${y}" r="2.2" fill="#fff"/>`;
+    };
+    const row = (y, o) => [777, 796, 815, 834, 852].map((x, i) => rl(x, y, cols[(i + o) % 5])).join('');
+    return `<g filter="url(#sh)">
+        <rect x="${x0 + 2}" y="${R2 - 72}" width="6" height="90" rx="2" fill="${C.ink}"/>
+        <rect x="${x1 - 8}" y="${R2 - 72}" width="6" height="90" rx="2" fill="${C.ink}"/>
+        <rect x="${x0}" y="${R2 - 74}" width="${x1 - x0}" height="6" rx="2" fill="${C.ink}"/>
+        <rect x="${x0}" y="${R2 - 48}" width="${x1 - x0}" height="4" rx="2" fill="${C.ink}"/>
+        ${row(R2 - 57, 0)}${row(R2 - 29, 2)}
+        <rect x="${x0}" y="${R2 - 20}" width="${x1 - x0}" height="36" rx="6" fill="#fff" stroke="${C.line}"/>
+      </g>
+      <rect x="${x0 + 12}" y="${R2 - 10}" width="${x1 - x0 - 24}" height="17" rx="4" fill="${C.screen}"/>
+      <text id="rackN" x="${(x0 + x1) / 2}" y="${R2 - 1.5}" text-anchor="middle" dominant-baseline="central" font-size="9.5" font-weight="700"
+        letter-spacing="1" fill="#9AF0CF" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">RULON 0128</text>`;
+  }
+
+  // 06 · Kesim — kater apparati
+  function cutter() {
+    return `<g filter="url(#sh)">
+        <rect x="562" y="${R2 + 12}" width="5" height="16" fill="${C.ink}"/><rect x="673" y="${R2 + 12}" width="5" height="16" fill="${C.ink}"/>
+        <rect x="556" y="${R2 - 18}" width="128" height="34" rx="6" fill="#fff" stroke="${C.line}"/>
+      </g>
+      <rect x="552" y="${R2 - 22}" width="136" height="5" rx="2" fill="${C.ink}"/>
+      <rect x="564" y="${R2 - 34}" width="112" height="4" rx="1" fill="${C.periL}"/>
+      <rect x="564" y="${R2 - 30}" width="112" height="4" fill="${C.peri}"/>
+      <rect x="564" y="${R2 - 26}" width="112" height="4" fill="${C.periD}"/>
+      <path d="M592 ${R2 - 34}v12M620 ${R2 - 34}v12M648 ${R2 - 34}v12" stroke="#fff" stroke-width="1" stroke-dasharray="2 2" opacity=".8"/>
+      <rect x="566" y="${R2 - 6}" width="36" height="4" rx="2" fill="${C.soft}"/>
+      <circle cx="668" cy="${R2 - 1}" r="3" fill="${C.green}"/>
+      <g id="cutterHead">
+        <rect x="-2.5" y="${R2 - 62}" width="5" height="26" fill="${C.ink}"/>
+        <rect id="blade" x="-1.5" y="${R2 - 40}" width="4" height="18" rx="1" fill="#E3E6F2" stroke="#9AA0C8" stroke-width=".8"/>
+        <rect x="-11" y="${R2 - 25}" width="23" height="3" rx="1.5" fill="${C.ink}"/>
+        <rect x="-12" y="${R2 - 74}" width="25" height="14" rx="4" fill="${C.peri}"/>
+        <rect x="-7" y="${R2 - 70}" width="10" height="2.5" rx="1" fill="#fff" opacity=".7"/>
+        <path d="M13 ${R2 - 69}q10 0 10 9" stroke="${C.ink}" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>`;
+  }
+
+  // 07 · Qutilash
+  function crater() {
+    const crate = (x, y) => `<rect x="${x}" y="${y}" width="36" height="12" rx="2.5" fill="${C.teal}"/>` +
+      [4, 14.5, 25].map(o => `<rect x="${x + o}" y="${y + 3}" width="7" height="6" rx="1.5" fill="${C.tealD}"/>`).join('');
+    return `<g filter="url(#sh)">
+        <rect x="350" y="${R2 - 26}" width="80" height="42" rx="7" fill="#fff" stroke="${C.line}"/>
+        ${crate(360, R2 - 38)}${crate(363, R2 - 50)}
+      </g>
+      <path d="M410 ${R2 - 15}v11m-5 -5l5 5 5 -5" stroke="${C.peri}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="362" y="${R2 - 14}" width="30" height="4" rx="2" fill="${C.soft}"/>
+      <circle cx="368" cy="${R2 + 5}" r="3" fill="${C.green}"/>`;
+  }
+
+  // 08 · Tikuv patoki
+  function workers() {
+    const shirts = [C.ink2, C.peri, C.teal], caps = [C.hair, C.periDD, C.hair];
+    return SEW_X.map((mx, i) => {
+      const sh = shirts[i], hx = mx + 15, hy = R3 - 63;
+      return `<rect x="${mx + 3}" y="${R3 - 54}" width="24" height="34" rx="11" fill="${sh}"/>
+        <path d="M${mx + 8} ${R3 - 44}q-12 6 -24 9" stroke="${sh}" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <circle cx="${hx}" cy="${hy}" r="7.5" fill="${C.skin}"/>
+        <path d="M${hx - 7.6} ${hy - .5}a7.6 7.6 0 0 1 15.2 0c-3 -2.5 -12 -2.5 -15.2 0z" fill="${caps[i]}"/>`;
+    }).join('');
+  }
+  function patok() {
+    let s = `<g filter="url(#sh)">
+        <rect x="166" y="${R3 + 14}" width="5" height="14" fill="${C.ink}"/><rect x="396" y="${R3 + 14}" width="5" height="14" fill="${C.ink}"/>
+        <rect x="158" y="${R3 - 19}" width="250" height="35" rx="6" fill="#fff" stroke="${C.line}"/>
+      </g>
+      <rect x="154" y="${R3 - 24}" width="258" height="5" rx="2" fill="${C.ink}"/>
+      <rect x="158" y="${R3 + 3}" width="250" height="4" fill="#E3E6FA"/>`;
+    SEW_X.forEach(mx => {
+      s += `<g filter="url(#sh)">
+          <rect x="${mx - 24}" y="${R3 - 30}" width="46" height="6" rx="2" fill="${C.ink}"/>
+          <rect x="${mx + 8}" y="${R3 - 55}" width="9" height="26" rx="2" fill="#fff" stroke="#C7CBEE"/>
+          <rect x="${mx - 21}" y="${R3 - 59}" width="38" height="9" rx="3" fill="#fff" stroke="#C7CBEE"/>
+          <rect x="${mx - 25}" y="${R3 - 59}" width="9" height="19" rx="2" fill="#fff" stroke="#C7CBEE"/>
+        </g>
+        <rect x="${mx - 14}" y="${R3 - 56}" width="22" height="2.5" rx="1" fill="${C.peri}"/>
+        <circle cx="${mx + 19}" cy="${R3 - 47}" r="5" fill="${C.ink}"/>
+        <rect x="${mx - 3}" y="${R3 - 66}" width="6" height="7" rx="1.5" fill="${C.gold}"/>
+        <line class="needle" x1="${mx - 20.5}" x2="${mx - 20.5}" y1="${R3 - 40}" y2="${R3 - 33}" stroke="${C.ink}" stroke-width="1.6" stroke-linecap="round"/>`;
+    });
+    return s;
+  }
+
+  // 09 · Taxlash
+  function folder() {
+    return `<g filter="url(#sh)"><rect x="466" y="${R3 - 30}" width="70" height="46" rx="7" fill="#fff" stroke="${C.line}"/></g>
+      <rect x="462" y="${R3 - 35}" width="78" height="5" rx="2" fill="${C.ink}"/>
+      <rect x="501" y="${R3 - 39}" width="30" height="4" rx="1" fill="${C.peri}"/>
+      <g id="flap"><rect x="471" y="${R3 - 39}" width="30" height="4" rx="1" fill="${C.periL}"/></g>
+      <circle cx="501" cy="${R3 - 37}" r="2.5" fill="${C.ink}"/>
+      <rect x="476" y="${R3 - 21}" width="30" height="16" rx="3" fill="${C.screen}"/>
+      <path d="M482 ${R3 - 16}h18M482 ${R3 - 13}h18M482 ${R3 - 10}h18" stroke="${C.periL}" stroke-width="1.6"/>
+      <circle cx="522" cy="${R3 - 12}" r="3" fill="${C.green}"/>`;
+  }
+
+  // 10 · Qadoqlash (karobka)
+  function boxer() {
+    const cy = R3 - 52;
+    return `<g filter="url(#sh)"><rect x="598" y="${R3 - 28}" width="70" height="44" rx="7" fill="#fff" stroke="${C.line}"/></g>
+      <rect x="594" y="${R3 - 33}" width="78" height="5" rx="2" fill="${C.ink}"/>
+      <rect x="615" y="${cy}" width="36" height="19" fill="${C.kraft}"/>
+      <rect x="615" y="${cy}" width="36" height="4" fill="${C.kraftD}"/>
+      <g id="flapL"><rect x="615" y="${cy - 3}" width="18" height="3" fill="${C.kraftD}"/></g>
+      <g id="flapR"><rect x="633" y="${cy - 3}" width="18" height="3" fill="${C.kraftD}"/></g>
+      <rect id="tape" x="630" y="${cy - 3}" width="6" height="10" fill="#BF8A4A" opacity="0"/>
+      <rect x="608" y="${R3 - 19}" width="30" height="16" rx="3" fill="${C.screen}"/>
+      <rect x="613" y="${R3 - 14}" width="9" height="7" rx="1" fill="${C.kraft}"/>
+      <circle cx="654" cy="${R3 - 10}" r="3" fill="${C.green}"/>`;
+  }
+
+  /* ---------------- Konveyerdagi mahsulot shablonlari (markaz 0,0) ---------------- */
+  const SHADOW = (rx, cy) => `<ellipse cx="0" cy="${cy}" rx="${rx}" ry="2.6" fill="#2A2D7A" opacity=".12"/>`;
+  const ROLL = `<g class="spin"><circle r="15" fill="${C.peri}" stroke="${C.periDD}" stroke-width="1.5"/>
+    <circle r="10" fill="none" stroke="${C.periD}" stroke-width="1.2"/><circle r="5.5" fill="none" stroke="${C.periD}" stroke-width="1.2"/>
+    <circle r="2.8" fill="#fff" stroke="${C.periDD}"/><path d="M0 -14.2V-3.5" stroke="#B9BEF7" stroke-width="1.6" stroke-linecap="round"/></g>`;
+  const BOX = `<rect x="-16" y="-12" width="32" height="24" rx="2" fill="${C.kraft}"/>
+    <rect x="-16" y="-12" width="32" height="6" rx="2" fill="${C.kraftD}"/>
+    <rect x="-3" y="-12" width="6" height="24" fill="#BF8A4A" opacity=".5"/>
+    <rect x="5" y="0" width="9" height="7" rx="1" fill="#fff"/><path d="M6.5 2.3H12.5M6.5 4.6H10.5" stroke="${C.ink}" stroke-width=".8"/>`;
+  const TPL = {
+    roll: SHADOW(12, 14) + ROLL,
+    pieces: SHADOW(16, 9) +
+      `<rect x="-16" y="-1" width="32" height="7" rx="1.5" fill="${C.periD}"/><rect x="-15" y="-6" width="30" height="7" rx="1.5" fill="${C.peri}"/>
+       <rect x="-14" y="-11" width="28" height="7" rx="1.5" fill="${C.periL}"/>
+       <path d="M-6 -11V6M7 -11V6" stroke="#fff" stroke-width="1" stroke-dasharray="2 2" opacity=".7"/>`,
+    crate: SHADOW(18, 12) +
+      `<rect x="-13" y="-17" width="10" height="11" rx="1" fill="${C.periL}" transform="rotate(-9 -8 -11)"/>
+       <rect x="-1" y="-18" width="13" height="12" rx="1" fill="${C.peri}" transform="rotate(7 5 -12)"/>
+       <rect x="-17" y="-8" width="34" height="18" rx="3" fill="${C.teal}"/><rect x="-17" y="-8" width="34" height="3.5" rx="1.5" fill="#2BB89D"/>
+       <rect x="-12.5" y="-2" width="6" height="8" rx="1.5" fill="${C.tealD}"/><rect x="-3" y="-2" width="6" height="8" rx="1.5" fill="${C.tealD}"/>
+       <rect x="6.5" y="-2" width="6" height="8" rx="1.5" fill="${C.tealD}"/>`,
+    towel: SHADOW(18, 11) +
+      `<rect x="-17" y="-9" width="34" height="18" rx="2" fill="${C.peri}"/><rect x="-17" y="-9" width="34" height="18" rx="2" fill="url(#terry)" opacity=".35"/>
+       <rect x="-17" y="-9" width="5" height="18" fill="${C.periDD}"/><rect x="12" y="-9" width="5" height="18" fill="${C.periDD}"/>
+       <path d="M-11 -9V9M11 -9V9" stroke="#fff" stroke-width=".9" stroke-dasharray="1.6 1.6"/><rect x="-3" y="-9" width="6" height="4" rx=".5" fill="#fff"/>`,
+    folded: SHADOW(14, 10) +
+      `<rect x="-13" y="-1" width="26" height="8" rx="2.5" fill="${C.periDD}"/><rect x="-13" y="-8" width="26" height="8" rx="2.5" fill="${C.peri}"/>
+       <rect x="-13" y="-15" width="26" height="8" rx="2.5" fill="${C.periL}"/>
+       <path d="M-9 -11H13M-9 -4H13M-9 3H13" stroke="#fff" stroke-width=".8" opacity=".45"/>`,
+    box: SHADOW(17, 13) + BOX
+  };
+  const COIN = `<ellipse rx="6" ry="6" fill="${C.gold}" stroke="${C.goldD}" stroke-width="1.2"/><ellipse rx="3" ry="3" fill="none" stroke="${C.goldD}" stroke-width=".9" opacity=".8"/>`;
+
+  function truckTpl(col, no) {
+    const wheels = [30, 104, 170].map(cx =>
+      `<g transform="translate(${cx} -11)"><circle r="11" fill="#1E1F4A"/><circle r="5.5" fill="#D5D8F2"/><g class="wh"><path d="M-5 0H5M0 -5V5" stroke="#1E1F4A" stroke-width="1.6"/></g></g>`).join('');
+    return `<ellipse cx="98" cy="1" rx="104" ry="3.5" fill="#2A2D7A" opacity=".12"/>
+      <rect x="0" y="-30" width="192" height="6" rx="2" fill="#23266E"/>
+      <rect x="0" y="-96" width="132" height="66" rx="3" fill="#F7F8FE"/>
+      <path d="M44 -94V-34M88 -94V-34" stroke="#E6E8F8" stroke-width="1.5"/>
+      <g class="boxes"></g>
+      <rect x="0" y="-35" width="132" height="5" fill="#C9CDEE"/>
+      <rect x="1" y="-95" width="130" height="64" rx="3" fill="none" stroke="#BFC4EB" stroke-width="2"/>
+      <svg x="0" y="-96" width="132" height="66" overflow="hidden"><g class="shutter" transform="translate(0 -66)">
+        <rect width="132" height="66" rx="3" fill="#fff"/>
+        <path d="M0 8H132M0 16H132M0 24H132M0 32H132M0 40H132M0 48H132M0 56H132" stroke="#EEF0FA" stroke-width="1.5"/>
+        <text x="66" y="33" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="800" letter-spacing="2.6" fill="${C.navy}">TERRY JAR</text>
+        <rect x="0" y="62" width="132" height="4" fill="#C9CDEE"/>
+      </g></svg>
+      <rect x="-2" y="-42" width="4" height="9" rx="1.5" fill="#E2475F"/>
+      <path d="M138 -30V-80Q138 -88 146 -88H170Q178 -88 182 -80L192 -58Q194 -54 194 -48V-30Z" fill="${col}"/>
+      <path d="M162 -82H171Q174.5 -82 176.5 -78L185 -61H162Z" fill="#DCE3FF"/>
+      <path d="M156 -84V-34" stroke="rgba(0,0,0,.14)" stroke-width="1.2"/>
+      <text x="147" y="-62" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">${no}</text>
+      <rect x="160" y="-52" width="7" height="2.2" rx="1" fill="rgba(255,255,255,.6)"/>
+      <rect x="189" y="-52" width="5" height="7" rx="1.5" fill="#FFE08A"/>
+      <rect x="186" y="-35" width="10" height="6" rx="2" fill="#23266E"/>
+      ${wheels}`;
+  }
+
+  /* ---------------- Sahnani yig'ish ---------------- */
+  world.innerHTML = `
+    <g>${ground()}</g>
+    <g>${belt()}</g>
+    <g>${creel()}${vatBack()}${winderStand()}${workers()}</g>
+    <g id="lFabric"></g>
+    <g id="lWinder"><g id="winder">${ROLL}</g></g>
+    <g id="lItems"></g>
+    <g>${loom()}${vatFront()}${lens()}${rack()}${cutter()}${crater()}${patok()}${folder()}${boxer()}</g>
+    <g id="lTrucks"></g>
+    <g id="lFx"><g id="coinStack" transform="translate(176 ${R3 - 24})"></g></g>
+    <g id="lLabels"></g>
+    <path id="motion" d="M238 ${R1} ${MAIN} ${CHUTE}" fill="none"/>`;
+
+  /* ---- Yo'l bo'yicha nuqtalar jadvali (LUT) ---- */
+  const motion = $('motion');
+  const LT = motion.getTotalLength(), N = Math.ceil(LT);
+  const lx = new Float32Array(N + 2), ly = new Float32Array(N + 2);
+  for (let i = 0; i <= N + 1; i++) { const p = motion.getPointAtLength(Math.min(i, LT)); lx[i] = p.x; ly[i] = p.y; }
+  const pt = L => {
+    L = L < 0 ? 0 : L > LT ? LT : L;
+    const i = Math.min(N, L | 0), f = L - i;
+    return [lx[i] + (lx[i + 1] - lx[i]) * f, ly[i] + (ly[i + 1] - ly[i]) * f];
+  };
+  const Lof = (x, y) => { let b = 0, bd = Infinity; for (let i = 0; i <= N; i++) { const d = (lx[i] - x) ** 2 + (ly[i] - y) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+
+  const L_MID = Lof(460, R1 + 54), L_WIND = Lof(812, R1), L_RACK = Lof(814, R2), L_CUT = Lof(620, R2),
+        L_CRATE = Lof(390, R2), L_SEW = SEW_X.map(x => Lof(x - 20, R3)), L_FOLD = Lof(501, R3),
+        L_BOX = Lof(633, R3), LEND = LT;
+
+  // Uzluksiz mato: bo'yalmagan → (qozon) → bo'yalgan → rulon
+  const subD = (a, b) => {
+    let d = '';
+    for (let L = a; L < b; L += 2) { const [x, y] = pt(L); d += (d ? 'L' : 'M') + f1(x) + ' ' + f1(y); }
+    const [x, y] = pt(b); return d + 'L' + f1(x) + ' ' + f1(y);
+  };
+  const dRaw = subD(0, L_MID), dDye = subD(L_MID, L_WIND);
+  $('lFabric').innerHTML = `
+    <path d="${dRaw}" fill="none" stroke="${C.creamD}" stroke-width="20" stroke-linejoin="round"/>
+    <path d="${dRaw}" fill="none" stroke="${C.cream}" stroke-width="17" stroke-linejoin="round"/>
+    <path id="fabRaw" d="${dRaw}" fill="none" stroke="${C.creamD}" stroke-width="17" stroke-dasharray="2 6"/>
+    <path d="${dDye}" fill="none" stroke="${C.periDD}" stroke-width="20" stroke-linejoin="round"/>
+    <path d="${dDye}" fill="none" stroke="${C.peri}" stroke-width="17" stroke-linejoin="round"/>
+    <path id="fabDye" d="${dDye}" fill="none" stroke="${C.periD}" stroke-width="17" stroke-dasharray="3 6"/>`;
+
+  const el = {
+    rollers: $('rollers'), chuteRollers: $('chuteRollers'), fabRaw: $('fabRaw'), fabDye: $('fabDye'),
+    threads: [...world.querySelectorAll('.thread')], coneSt: [...world.querySelectorAll('.cone-st')],
+    heddleA: $('heddleA'), heddleB: $('heddleB'), reed: $('reed'), loomLed: $('loomLed'), gauge: $('gauge'),
+    lens: $('lens'), lensTex: $('lensTex'), scan: $('scan'), ok: $('ok'), cutter: $('cutterHead'), blade: $('blade'),
+    needles: [...world.querySelectorAll('.needle')], flap: $('flap'), flapL: $('flapL'), flapR: $('flapR'), tape: $('tape'),
+    winder: $('winder'), winderSpin: $('winder').querySelector('.spin'), rackN: $('rackN'), stack: $('coinStack'),
+    fx: $('lFx'), items: $('lItems'), trucks: $('lTrucks'), labels: $('lLabels')
+  };
+  const steam = [0, 1, 2].map(() => $('steam').appendChild(mk('circle', { fill: '#C9CDEF' })));
+  const bubbles = [0, 1, 2, 3].map(i => $('bubbles').appendChild(mk('circle', {
+    cx: 418 + i * 26 + 6 * Math.sin(i * 7.3), cy: R1 + 10 + (i % 2 ? -2 : 2), r: 0, fill: '#fff', opacity: .55
+  })));
+
+  /* ---------------- Yorliqlar ---------------- */
+  const LABELS = [
+    ['Ip', 80, 34], ["To'quv", 200, 34], ["Bo'yash", 460, 34], ['Nazorat', 610, 34],
+    ['Sklad', 814, 200], ['Kesim', 620, 200], ['Qutilash', 390, 200],
+    ['Tikuv patoki', 283, R3 - 90], ['Taxlash', 500, R3 - 90], ['Qadoqlash', 633, R3 - 90],
+    ["Jo'natish", 900, R3 + 34]
+  ];
+  function buildLabels(fs) {
+    el.labels.textContent = '';
+    const h = fs * 1.75, pad = fs * .8;
+    for (const [name, x, y] of LABELS) {
+      const g = mk('g', { transform: `translate(${x} ${y})` });
+      const rect = mk('rect', { fill: '#fff', stroke: '#DDE0F6', 'stroke-width': 1 });
+      const txt = mk('text', { 'font-size': fs, 'dominant-baseline': 'central', y: fs * .04, fill: C.navy, 'font-weight': 650 });
+      txt.textContent = name;
+      g.append(rect, txt); el.labels.appendChild(g);
+      const w = txt.getBBox().width;
+      txt.setAttribute('x', f1(-w / 2));
+      rect.setAttribute('x', f1(-w / 2 - pad)); rect.setAttribute('y', f1(-h / 2));
+      rect.setAttribute('width', f1(w + pad * 2)); rect.setAttribute('height', f1(h)); rect.setAttribute('rx', f1(h / 2));
+    }
+  }
+
+  /* ---------------- Joylashuv (responsive) ---------------- */
+  let s = 1, ox = 0, oy = 0, leftEdge = -300, rightEdge = 1300, lastFs = 0;
+  function layout() {
+    const W = window.innerWidth, H = window.innerHeight, wide = W >= 980;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    let ax0, ax1, ay0, ay1;
+    if (wide) { const r = card.getBoundingClientRect(); ax0 = 20; ax1 = r.left - 28; ay0 = 96; ay1 = H - 6; }
+    else { ax0 = 6; ax1 = W - 6; ay0 = 0; ay1 = H - 4; }
+    s = wide ? Math.min((ax1 - ax0) / DW, (ay1 - ay0) / DH, 1.45) : Math.min((ax1 - ax0) / DW, 1.2);
+    ox = ax0 + ((ax1 - ax0) - DW * s) / 2;
+    oy = ay1 - DH * s;
+    world.setAttribute('transform', `translate(${f1(ox)} ${f1(oy)}) scale(${s.toFixed(4)})`);
+    leftEdge = -ox / s; rightEdge = (W - ox) / s;
+
+    const fs = Math.max(12, Math.min(17, 10.5 / s));
+    if (Math.abs(fs - lastFs) > .3) { buildLabels(fs); lastFs = fs; }
+
+    if (wide) {
+      const top = 92, avail = oy + 16 * s - top - 10, h = hero.offsetHeight;
+      if (h <= avail) { hero.style.top = (top + Math.max(0, (avail - h) / 2)) + 'px'; hero.style.opacity = 1; }
+      else hero.style.opacity = 0;
+    }
+  }
+
+  /* ---------------- Simulyatsiya holati ---------------- */
+  let t = 0, wind = .35, windAng = 0, rackN = 128, stackN = 0, truckNo = 41, rackDirty = true, stackDirty = true;
+  const items = [], coins = [], pops = [], trucks = [];
+
+  function setKind(it, k) { it.kind = k; it.g.innerHTML = TPL[k]; it.spin = it.g.querySelector('.spin'); }
+  function addItem(kind, L, hid = 0) {
+    const g = mk('g'); el.items.appendChild(g);
+    const it = { kind, L, g, hid, ang: 0, px: pt(L)[0] };
+    setKind(it, kind); items.push(it);
+    return it;
+  }
+  function spawnCoin(k) {
+    const g = mk('g'); g.innerHTML = COIN; el.fx.appendChild(g);
+    coins.push({ g, t: 0, x0: SEW_X[k] - 20, y0: R3 - 36 });
+  }
+  function spawnPop() {
+    const g = mk('text', { 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 800, fill: C.goldD });
+    g.textContent = '+ish haqi'; el.fx.appendChild(g); pops.push({ g, t: 0 });
+  }
+  function spawnTruck(slot, x) {
+    const g = mk('g'); g.innerHTML = truckTpl(TRUCK_COLORS[truckNo % TRUCK_COLORS.length], truckNo); el.trucks.appendChild(g);
+    const tr = {
+      g, slot, target: SLOTS[slot], x: x ?? (leftEdge - 230), v: 0, state: 'move', boxes: [], cl: 0,
+      wheels: [...g.querySelectorAll('.wh')], sh: g.querySelector('.shutter'), bl: g.querySelector('.boxes')
+    };
+    trucks.push(tr); truckNo++;
+    return tr;
+  }
+  function loadBox(tr) {
+    const idx = tr.boxes.length, e = mk('g'); e.innerHTML = BOX; tr.bl.appendChild(e);
+    tr.boxes.push({ e, t: 0, sx: CHUTE_END[0] - tr.x, sy: CHUTE_END[1] - 3 - GROUND, tx: BOX_SLOTS[idx][0], ty: BOX_SLOTS[idx][1] });
+  }
+  function drive(tr, dt) {
+    const d = tr.target - tr.x;
+    if (d <= .25) { tr.x = tr.target; tr.v = 0; return true; }
+    tr.v = Math.min(tr.v + ACC * dt, VMAX, Math.sqrt(2 * ACC * d));
+    tr.x = Math.min(tr.target, tr.x + tr.v * dt);
+    if (tr.target - tr.x <= .25) { tr.x = tr.target; tr.v = 0; return true; }
+    return false;
+  }
+
+  function update(dt) {
+    t += dt;
+
+    // Rulon o'ralishi
+    wind += dt / TROLL;
+    if (wind >= 1) {
+      const last = items[items.length - 1];
+      if (!last || last.L >= L_WIND + GAP + 4) { addItem('roll', L_WIND); wind = 0; } else wind = 1;
+    }
+    windAng += V * dt / (8 + 7 * wind) * 57.2958;
+
+    // Konveyer: oldingi mahsulotga urilmaslik + bosqichlarda o'zgarish
+    const spawn = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], a = it.L;
+      let lim = LEND; if (i > 0) lim = Math.min(lim, items[i - 1].L - GAP);
+      let b = Math.min(a + V * dt, lim); if (b < a) b = a;
+      it.L = b;
+      if (it.hid && b >= it.hid) it.hid = 0;
+      if (b === a) continue;
+      const cross = x => a < x && b >= x;
+      if (it.kind === 'roll') {
+        if (cross(L_RACK)) { rackN++; rackDirty = true; }
+        if (cross(L_CUT)) { setKind(it, 'pieces'); spawn.push(b - HALF); }
+      } else if (it.kind === 'pieces' && cross(L_CRATE)) setKind(it, 'crate');
+      if (it.kind === 'crate' || it.kind === 'towel') {
+        for (let k = 0; k < 3; k++) if (cross(L_SEW[k])) { if (k === 0) setKind(it, 'towel'); spawnCoin(k); }
+      }
+      if (it.kind === 'towel' && cross(L_FOLD)) setKind(it, 'folded');
+      else if (it.kind === 'folded' && cross(L_BOX)) setKind(it, 'box');
+    }
+    if (spawn.length) { spawn.forEach(L => addItem('pieces', L, L_CUT)); items.sort((p, q) => q.L - p.L); }
+
+    // Yuk mashinasiga yuklash
+    const f = items[0];
+    if (f && f.L >= LEND - .5) {
+      const tr = trucks.find(q => q.state === 'dock');
+      if (f.kind !== 'box') { items.shift(); f.g.remove(); }
+      else if (tr && tr.boxes.length < 6) { items.shift(); f.g.remove(); loadBox(tr); }
+    }
+
+    // Tangalar (ish haqi)
+    for (const c of coins) {
+      c.t += dt / .85;
+      if (c.t >= 1) { c.dead = true; c.g.remove(); stackN++; stackDirty = true; if (stackN >= 10) { stackN = 0; spawnPop(); } }
+    }
+    for (let i = coins.length - 1; i >= 0; i--) if (coins[i].dead) coins.splice(i, 1);
+    for (const p of pops) { p.t += dt / 1.4; if (p.t >= 1) { p.dead = true; p.g.remove(); } }
+    for (let i = pops.length - 1; i >= 0; i--) if (pops[i].dead) pops.splice(i, 1);
+
+    // Yuk mashinalari navbati
+    let shift = false;
+    for (const tr of trucks) {
+      for (const bx of tr.boxes) if (bx.t < 1) bx.t = Math.min(1, bx.t + dt / .45);
+      if (tr.state === 'leaving') {
+        tr.v = Math.min(tr.v + ACC * dt, 340); tr.x += tr.v * dt;
+        if (tr.x > rightEdge + 60) tr.dead = true;
+        continue;
+      }
+      const arrived = drive(tr, dt);
+      if (tr.state === 'move' && arrived && tr.slot === 0) tr.state = 'dock';
+      if (tr.state === 'dock' && tr.boxes.length >= 6 && tr.boxes[5].t >= 1) { tr.state = 'closing'; tr.cl = 0; }
+      if (tr.state === 'closing') { tr.cl += dt / .7; if (tr.cl >= 1.4) { tr.state = 'leaving'; tr.slot = -1; shift = true; } }
+    }
+    if (shift) {
+      for (const tr of trucks) if (tr.state !== 'leaving') { tr.slot--; tr.target = SLOTS[tr.slot]; tr.state = 'move'; }
+      spawnTruck(2);
+    }
+    for (let i = trucks.length - 1; i >= 0; i--) if (trucks[i].dead) { trucks[i].g.remove(); trucks.splice(i, 1); }
+  }
+
+  /* ---------------- Chizish ---------------- */
+  function periodic() {
+    el.rollers.setAttribute('stroke-dashoffset', f1(-(t * V) % 13));
+    el.chuteRollers.setAttribute('stroke-dashoffset', f1(-(t * V) % 9.5));
+    el.fabRaw.setAttribute('stroke-dashoffset', f1(-(t * V) % 8));
+    el.fabDye.setAttribute('stroke-dashoffset', f1(-(t * V) % 9));
+    const th = f1(-(t * V * .7) % 6); el.threads.forEach(p => p.setAttribute('stroke-dashoffset', th));
+    const cs = `translate(${f1((t * 14) % 5)} 0)`; el.coneSt.forEach(p => p.setAttribute('transform', cs));
+
+    const hd = 4 * Math.sin(t * 7);
+    el.heddleA.setAttribute('transform', `translate(0 ${f1(hd)})`);
+    el.heddleB.setAttribute('transform', `translate(0 ${f1(-hd)})`);
+    el.reed.setAttribute('transform', `translate(${f1(3 * Math.sin(t * 14))} 0)`);
+    el.loomLed.setAttribute('opacity', Math.sin(t * 5) > 0 ? 1 : .25);
+
+    steam.forEach((c, i) => {
+      const p = (t * .42 + i / 3) % 1;
+      c.setAttribute('cx', f1(432 + i * 28 + 6 * Math.sin(t * 1.4 + i * 2)));
+      c.setAttribute('cy', f1(R1 + 4 - p * 50));
+      c.setAttribute('r', f1(4 + p * 9));
+      c.setAttribute('opacity', (.6 * (1 - p) * Math.min(1, p * 6)).toFixed(2));
+    });
+    bubbles.forEach((c, i) => { const p = (t * .9 + i * .27) % 1; c.setAttribute('r', (2.6 * Math.sin(Math.PI * p)).toFixed(2)); });
+    el.gauge.setAttribute('transform', `rotate(${f1(30 + 22 * Math.sin(t * .9))} 526 ${R1 + 54})`);
+
+    el.lens.setAttribute('transform', `translate(664 ${f1(R1 + 2 * Math.sin(t * 1.7))})`);
+    el.lensTex.setAttribute('transform', `translate(${f1((t * V * 2.2) % 14)} 0)`);
+    el.scan.setAttribute('y', f1(-1 + 17 * Math.sin(t * 2.3)));
+    const op = (t % 3) / 3;
+    const sc = op < .12 ? backOut(op / .12) : op < .55 ? 1 : op < .64 ? 1 - (op - .55) / .09 : 0;
+    el.ok.setAttribute('transform', `translate(694 ${R1 + 22}) scale(${Math.max(0, sc).toFixed(3)})`);
+
+    el.cutter.setAttribute('transform', `translate(${f1(574 + 92 * (.5 - .5 * Math.cos(t * 1.1)))} 0)`);
+    el.blade.setAttribute('transform', `translate(0 ${f1(1.6 * Math.sin(t * 57))})`);
+    el.needles.forEach((n, i) => n.setAttribute('transform', `translate(0 ${f1(3.2 * Math.abs(Math.sin(t * 17 + i * 1.3)))})`));
+
+    const fp = (t % 2.2) / 2.2;
+    const fa = fp < .32 ? 180 * easeIO(fp / .32) : fp < .55 ? 180 : fp < .85 ? 180 * (1 - easeIO((fp - .55) / .3)) : 0;
+    el.flap.setAttribute('transform', `rotate(${f1(fa)} 501 ${R3 - 37})`);
+
+    const bp = (t % 2.4) / 2.4;
+    let ba = 110, tape = 0;
+    if (bp >= .18 && bp < .42) ba = 110 * (1 - easeIO((bp - .18) / .24));
+    else if (bp >= .42 && bp < .78) { ba = 0; tape = 1; }
+    else if (bp >= .78 && bp < .95) ba = 110 * easeIO((bp - .78) / .17);
+    el.flapL.setAttribute('transform', `rotate(${f1(-ba)} 615 ${R3 - 53.5})`);
+    el.flapR.setAttribute('transform', `rotate(${f1(ba)} 651 ${R3 - 53.5})`);
+    el.tape.setAttribute('opacity', tape);
+  }
+
+  function render() {
+    periodic();
+
+    el.winder.setAttribute('transform', `translate(812 ${R1 - 3}) scale(${((8 + 7 * wind) / 15).toFixed(3)})`);
+    el.winderSpin.setAttribute('transform', `rotate(${f1(windAng % 360)})`);
+
+    for (const it of items) {
+      const [x, y] = pt(it.L);
+      if (it.spin) { it.ang += (x - it.px) / 15 * 57.2958; it.spin.setAttribute('transform', `rotate(${f1(it.ang % 360)})`); }
+      it.px = x;
+      it.g.setAttribute('transform', `translate(${f1(x)} ${f1(y - 3)})`);
+      const disp = it.hid ? 'none' : '';
+      if (it.g.style.display !== disp) it.g.style.display = disp;
+    }
+
+    const topY = R3 - 26 - stackN * 3.4 - 2;
+    for (const c of coins) {
+      const e = c.t, x = c.x0 + (176 - c.x0) * e, y = c.y0 + (topY - c.y0) * e - 44 * Math.sin(Math.PI * e);
+      const sx = Math.max(.15, Math.abs(Math.cos(c.t * 16)));
+      c.g.setAttribute('transform', `translate(${f1(x)} ${f1(y)}) scale(${sx.toFixed(2)} 1)`);
+    }
+    for (const p of pops) {
+      p.g.setAttribute('x', 176); p.g.setAttribute('y', f1(R3 - 58 - p.t * 30));
+      p.g.setAttribute('opacity', (1 - p.t * p.t).toFixed(2));
+    }
+    if (stackDirty) {
+      let h = '';
+      for (let k = 0; k < stackN; k++) h += `<ellipse cy="${f1(-2 - k * 3.4)}" rx="8" ry="3" fill="${C.gold}" stroke="${C.goldD}"/>`;
+      el.stack.innerHTML = h; stackDirty = false;
+    }
+    if (rackDirty) { el.rackN.textContent = 'RULON ' + String(rackN).padStart(4, '0'); rackDirty = false; }
+
+    for (const tr of trucks) {
+      tr.g.setAttribute('transform', `translate(${f1(tr.x)} ${GROUND})`);
+      const wa = `rotate(${f1((tr.x / 11 * 57.2958) % 360)})`;
+      tr.wheels.forEach(w => w.setAttribute('transform', wa));
+      const p = tr.state === 'leaving' ? 1 : tr.state === 'closing' ? Math.min(1, easeIO(Math.min(1, tr.cl))) : 0;
+      tr.sh.setAttribute('transform', `translate(0 ${f1(-66 + 66 * p)})`);
+      for (const bx of tr.boxes) {
+        if (bx.done) continue;
+        const e = bx.t, x = bx.sx + (bx.tx - bx.sx) * (1 - Math.pow(1 - e, 3)), y = bx.sy + (bx.ty - bx.sy) * e * e;
+        bx.e.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+        if (e >= 1) bx.done = true;
+      }
+    }
+  }
+
+  /* ---------------- Ishga tushirish ---------------- */
+  layout();
+  SLOTS.forEach((x, i) => spawnTruck(i, x));
+  for (let i = 0; i < 1800; i++) update(1 / 30);   // liniya ochilishda to'la bo'lsin
+  render();
+
+  let raf = 0;
+  window.addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { layout(); if (REDUCE) render(); }); });
+
+  if (!REDUCE) {
+    let last = performance.now();
+    const frame = now => {
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      update(dt); render();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+})();
+</script>
 </body>
-
 </html>
