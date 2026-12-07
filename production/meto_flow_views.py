@@ -1512,6 +1512,31 @@ def api_unlink(request):
 
 
 @_api('ship_any')
+@require_POST
+def api_unlink_all(request):
+    """Planshet: boshlangan pastalning barcha konteynerlarini bo'shatish va qulfdan chiqarish (egasi 2026-12-07)."""
+    data = _json(request)
+    batch_ids = _ids([data.get('batch_id')])
+    batch = _batch_by_id(batch_ids[0]) if batch_ids else None
+    if batch is None:
+        raise FlowError("Pastal topilmadi.")
+    flow = PastalFlow.objects.filter(batch=batch).first()
+    _require_branch(request.user, flow.branch if flow else 'HQ')
+    containers = flow_logic.unlink_batch(batch, request.user)
+    if request.session.get(TABLET_LOCK_SESSION_KEY) == batch.id:
+        request.session.pop(TABLET_LOCK_SESSION_KEY, None)
+    return JsonResponse({
+        'status': 'OK',
+        'message': (f"{_name(batch)}: {len(containers)} ta konteyner bo'shatildi — pastal qulfdan chiqdi, "
+                    f"qutilari endi konteynerga biriktirilmagan."),
+        'batch_id': batch.id,
+        'released': [c.code for c in containers],
+        'pastal_progress': flow_logic.batch_link_progress(batch),
+        'locked_pastal': active_tablet_locked_progress(request),
+    })
+
+
+@_api('ship_any')
 def api_check(request):
     shipment_id = request.GET.get('shipment')
     if shipment_id and shipment_id.isdigit():

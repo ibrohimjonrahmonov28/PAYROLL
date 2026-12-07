@@ -613,6 +613,35 @@ def unlink(raw, user):
     return container, box
 
 
+def unlink_batch(batch, user):
+    """«Hammasini bo'shatish» (egasi 2026-12-07): planshetda boshlangan pastalni yakunlamay qoldirish kerak bo'lsa —
+    shu pastalning barcha konteynerlari bo'shatiladi, qutilari bazada biriktirilmagan bo'lib qoladi va planshet
+    qulfi ochiladi. Faqat skladdagi pastal; har bir konteyner uchun UNLINKED hodisasi yoziladi. Qutilar va
+    stikerlarga tegilmaydi (oltin qoida)."""
+    with transaction.atomic():
+        batch = CuttingBatch.objects.select_for_update().get(id=batch.id)
+        name = batch.pastal_code or batch.name
+        flow = PastalFlow.objects.filter(batch=batch).first()
+        if flow is not None and flow.stage != PastalFlow.Stage.SKLAD:
+            raise FlowError(f"{name} skladda emas ({flow.get_stage_display()}) — konteynerlarini bo'shatib bo'lmaydi.")
+        containers = list(
+            Container.objects.select_for_update(of=('self',)).select_related('box')
+            .filter(box__cutting_batch_item__batch=batch).order_by('number')
+        )
+        if not containers:
+            raise FlowError(f"{name} pastalida biriktirilgan konteyner yo'q.")
+        busy = [c.code for c in containers
+                if c.status != Container.Status.FILLED and c.box.status != Box.Status.CANCELLED]
+        if busy:
+            raise FlowError(f"{name}: {', '.join(busy[:3])} skladda emas — bo'shatib bo'lmaydi.")
+        for container in containers:
+            box = container.box
+            container.box, container.linked_at = None, None
+            _set_status(container, Container.Status.EMPTY, ContainerEvent.Action.UNLINKED, user, box=box,
+                        note="hammasini bo'shatish (pastal yakunlanmadi)")
+    return containers
+
+
 # ------------------------------------------------------------------ tekshiruv (yashil / qizil)
 
 def check_list(batch):

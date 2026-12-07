@@ -172,6 +172,7 @@
   ],
   "openpyxl": [
    "accounts/superadmin_views.py",
+   "accounts/tests.py",
    "production/excel_reports.py",
    "production/manager_new_excel.py",
    "production/test_daily_dazmol.py",
@@ -1697,7 +1698,8 @@
     "meto_hub_flow_api_give",
     "meto_hub_flow_api_link",
     "meto_hub_flow_api_resolve",
-    "meto_hub_flow_api_unlink"
+    "meto_hub_flow_api_unlink",
+    "meto_hub_flow_api_unlink_all"
    ]
   },
   "templates/meto_hub/uychi_dashboard.html": {

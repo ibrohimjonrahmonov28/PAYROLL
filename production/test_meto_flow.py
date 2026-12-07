@@ -2524,6 +2524,64 @@ class TabletPastalLockTest(MetoFlowBase):
         self.assertEqual(u1['locked_pastal']['batch_id'], batch_a.id)
         self.assertEqual((u1['locked_pastal']['linked'], u1['locked_pastal']['remaining']), (1, 1))
 
+    def test_tablet_unlink_all_releases_containers_and_lock(self):
+        """«Hammasini bo'shatish» (egasi 2026-12-07): boshlangan pastalning barcha konteynerlari bo'shaydi,
+        qutilar biriktirilmagan bo'lib qoladi va planshet qulfi ochiladi."""
+        batch_a, boxes_a = self._split_batch('ALL-A', m_boxes=2, l_boxes=1)   # 3 ta quti
+        batch_b, boxes_b = self._split_batch('ALL-B', m_boxes=1, l_boxes=1)
+        c1, c2, c3 = self.new_containers(3)
+        self.client.force_login(self.sklad)
+        for box, cont in ((boxes_a[0], c1), (boxes_a[1], c2)):
+            self.post_json(self.sklad, reverse('meto_hub_flow_api_link'), {
+                'box': box.box_code, 'container': cont.code, 'enforce_lock': True,
+            })
+        self.assertEqual(self.client.session.get('tablet_link_batch_id'), batch_a.id)
+
+        # Ruxsati yo'q rol (TASNIF) bo'shata olmaydi; METO / METO_SKLAD — sklad ishlari (STEP_ROLES['sklad'])
+        denied = self.post_json(self.tasnif, reverse('meto_hub_flow_api_unlink_all'), {'batch_id': batch_a.id})
+        self.assertIn(denied.status_code, (302, 403))
+        self.assertEqual(Container.objects.filter(box__cutting_batch_item__batch=batch_a).count(), 2)
+
+        self.client.force_login(self.sklad)
+        r = self.post_json(self.sklad, reverse('meto_hub_flow_api_unlink_all'), {'batch_id': batch_a.id}).json()
+        self.assertEqual(r['status'], 'OK')
+        self.assertEqual(sorted(r['released']), sorted([c1.code, c2.code]))
+        self.assertIsNone(r['locked_pastal'])
+        self.assertEqual((r['pastal_progress']['linked'], r['pastal_progress']['remaining']), (0, 3))
+        self.assertNotIn('tablet_link_batch_id', self.client.session)
+
+        for cont in (c1, c2):
+            cont.refresh_from_db()
+            self.assertEqual((cont.status, cont.box_id), (Container.Status.EMPTY, None))
+            ev = ContainerEvent.objects.filter(container=cont).order_by('-id').first()
+            self.assertEqual(ev.action, ContainerEvent.Action.UNLINKED)
+            self.assertIn("hammasini bo'shatish", ev.note)
+        # Qutilar va stikerlar joyida (oltin qoida), pastal skladda qoladi
+        self.assertEqual(Box.objects.filter(cutting_batch_item__batch=batch_a).exclude(status=Box.Status.CANCELLED).count(), 3)
+        self.assertEqual(meto_flow.get_flow(batch_a).stage, PastalFlow.Stage.SKLAD)
+
+        # Endi boshqa pastalga o'tish mumkin; bo'shagan konteyner qayta ishlatiladi
+        self.assertIsNone(self._resolve(f'CONTROL:{boxes_b[0].box_code}').json()['problem'])
+        ok = self.post_json(self.sklad, reverse('meto_hub_flow_api_link'), {
+            'box': boxes_b[0].box_code, 'container': c1.code, 'enforce_lock': True,
+        }).json()
+        self.assertEqual(ok['status'], 'OK')
+
+        # Biriktirilgan konteyneri yo'q pastal — tushunarli xato
+        again = self.post_json(self.sklad, reverse('meto_hub_flow_api_unlink_all'), {'batch_id': batch_a.id})
+        self.assertEqual(again.status_code, 400)
+        self.assertIn("biriktirilgan konteyner yo'q", again.json()['message'])
+
+    def test_unlink_all_refused_when_pastal_left_sklad(self):
+        batch_a, boxes_a = self._split_batch('ALL-C', m_boxes=1, l_boxes=1)
+        c1 = self.new_containers(1)[0]
+        meto_flow.link_container(f'CONTROL:{boxes_a[0].box_code}', c1.code, self.sklad)
+        PastalFlow.objects.filter(batch=batch_a).update(stage=PastalFlow.Stage.AT_PATOK)
+        with self.assertRaisesMessage(FlowError, 'skladda emas'):
+            meto_flow.unlink_batch(batch_a, self.sklad)
+        c1.refresh_from_db()
+        self.assertEqual(c1.box_id, boxes_a[0].id)
+
     def test_tablet_lock_auto_releases_when_remaining_box_cancelled_or_completed_elsewhere(self):
         batch_a, boxes_a = self._split_batch('AUTO-A', m_boxes=1, l_boxes=1)
         batch_b, boxes_b = self._split_batch('AUTO-B', m_boxes=1, l_boxes=1)

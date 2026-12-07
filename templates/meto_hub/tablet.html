@@ -418,6 +418,12 @@
                             </div>
                             <span id="pastal-progress-pct"
                                 class="text-xs font-mono font-black text-slate-300 w-10 text-right flex-shrink-0">0%</span>
+                            <!-- Hammasini bo'shatish: boshlangan pastalni yakunlamay qoldirish (egasi 2026-12-07) -->
+                            <button type="button" id="pastal-unlink-all-btn" onclick="unlinkAllPastal()"
+                                class="hidden flex-shrink-0 px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/50 text-rose-300 hover:bg-rose-500/25 text-[11px] font-black inline-flex items-center gap-1.5"
+                                title="Pastalning barcha konteynerlarini bo'shatib, qulfdan chiqarish">
+                                <i class="fa-solid fa-lock-open"></i> Hammasini bo'shatish
+                            </button>
                         </div>
 
                         <!-- Boxes Checklist (Remaining First, Then Linked) -->
@@ -1659,6 +1665,9 @@
             }
             if (pctEl) pctEl.textContent = `${pct}%`;
 
+            const unlinkAllBtn = document.getElementById('pastal-unlink-all-btn');
+            if (unlinkAllBtn) unlinkAllBtn.classList.toggle('hidden', !(p.linked > 0 && !isComplete));
+
             // Render boxes checklist: unlinked first (highlighted), then linked
             const wrap = document.getElementById('pastal-boxes-wrap');
             if (!wrap) return;
@@ -1844,6 +1853,31 @@
                 displayedPastal = null;
             }
             renderPastalPanel();
+        }
+
+        async function unlinkAllPastal() {
+            const p = displayedPastal;
+            if (!p || !p.batch_id || !(p.linked > 0)) return;
+            if (!confirm(`⚠️ DIQQAT! ${p.pastal} pastalining ${p.linked} ta konteyneri bo'shatiladi.\n` +
+                         `Pastal qulfdan chiqadi va uning qutilari bazada konteynerga biriktirilmagan bo'lib qoladi.\n\nTasdiqlaysizmi?`)) {
+                scanInput?.focus();
+                return;
+            }
+            const btn = document.getElementById('pastal-unlink-all-btn');
+            if (btn) btn.disabled = true;
+            const r = await postJSON(`{% url 'meto_hub_flow_api_unlink_all' %}`, { batch_id: p.batch_id });
+            if (btn) btn.disabled = false;
+            if (r.ok) {
+                playSoundSuccess();
+                applyUnlinkState(r.data);
+                addSessionLog(true, r.data.message);
+                setStatus(r.data.message, 'success');
+            } else {
+                playSoundError();
+                addSessionLog(false, r.data.message || 'Xatolik');
+                setStatus(r.data.message || "Bo'shatib bo'lmadi.", 'error');
+            }
+            scanInput?.focus();
         }
 
         async function undoLink(code) {

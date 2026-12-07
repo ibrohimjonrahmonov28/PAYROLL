@@ -6,8 +6,8 @@
    "latest": "0025_alter_user_role"
   },
   "production": {
-   "count": 61,
-   "latest": "0061_orderitem_comment_and_size_codes"
+   "count": 62,
+   "latest": "0062_restore_box_quantity_from_tickets"
   },
   "screens": {
    "count": 0,

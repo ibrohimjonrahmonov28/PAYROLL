@@ -1,6 +1,6 @@
 {
  "_note": "Generated from Django's URL resolver (authoritative). Paths are full; 'name' is reverse() name incl. namespace. Access is additionally filtered by accounts/middleware.py allow-lists per role.",
- "route_count": 289,
+ "route_count": 290,
  "routes": [
   {
    "path": "/favicon.ico",
@@ -1798,6 +1798,16 @@
    "path": "/tayyorlov/api/unlink/",
    "name": "meto_hub_flow_api_unlink",
    "view": "production.meto_flow_views.api_unlink",
+   "urlconf": "production.tayyorlov_urls",
+   "decorators": [
+    "_api",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tayyorlov/api/unlink-all/",
+   "name": "meto_hub_flow_api_unlink_all",
+   "view": "production.meto_flow_views.api_unlink_all",
    "urlconf": "production.tayyorlov_urls",
    "decorators": [
     "_api",

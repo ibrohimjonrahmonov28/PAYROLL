@@ -52,6 +52,7 @@ urlpatterns = [
     path('api/resolve/', flow.api_resolve, name='meto_hub_flow_api_resolve'),
     path('api/link/', flow.api_link, name='meto_hub_flow_api_link'),
     path('api/unlink/', flow.api_unlink, name='meto_hub_flow_api_unlink'),
+    path('api/unlink-all/', flow.api_unlink_all, name='meto_hub_flow_api_unlink_all'),
     path('api/check/', flow.api_check, name='meto_hub_flow_api_check'),
     path('api/give/', flow.api_give, name='meto_hub_flow_api_give'),
     path('api/ship/', flow.api_ship, name='meto_hub_flow_api_ship'),
