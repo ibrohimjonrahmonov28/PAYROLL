@@ -230,13 +230,17 @@
             </div>
 
             <!-- 4. Hozir Patokda / Tikuvda (Real WIP) -->
-            <div class="bg-slate-950 p-3 rounded-xl border border-sky-500/40 text-center bg-gradient-to-b from-sky-950/30 to-transparent flex flex-col justify-between ring-1 ring-sky-500/20 shadow-md">
+            <div onclick="openWipPatoksModal()"
+                class="bg-slate-950 p-3 rounded-xl border border-sky-500/40 text-center bg-gradient-to-b from-sky-950/30 to-transparent hover:border-sky-400 flex flex-col justify-between ring-1 ring-sky-500/20 shadow-md cursor-pointer hover:scale-[1.02] transition group"
+                title="Patoklar kesimida hozirgi tikuv va ta'mir qoldig'ini ko'rish uchun bosing">
                 <div class="flex items-center justify-between">
-                    <span class="text-[9px] uppercase font-bold text-sky-400">4. Hozir Patokda</span>
-                    <span class="text-[8px] font-mono font-bold text-sky-300 bg-sky-500/20 px-1 py-0.5 rounded border border-sky-500/30">WIP</span>
+                    <span class="text-[9px] uppercase font-bold text-sky-400 group-hover:text-sky-300">4. Hozir Patokda</span>
+                    <span class="text-[8px] font-mono font-bold text-sky-300 bg-sky-500/20 group-hover:bg-sky-500/30 px-1 py-0.5 rounded border border-sky-500/30 flex items-center gap-1">
+                        WIP <i class="fa-solid fa-list-ul text-[7px]"></i>
+                    </span>
                 </div>
                 <div class="my-1">
-                    <span class="text-base font-black text-sky-300 digital-font block">{{ model_totals.real_wip_sewing }}</span>
+                    <span class="text-base font-black text-sky-300 group-hover:text-sky-200 digital-font block">{{ model_totals.real_wip_sewing }}</span>
                     <div class="text-[10px] font-mono leading-none mt-1 text-slate-300 flex items-center justify-center gap-1"
                         title="Dazmolgacha tikuvda: {{ model_totals.in_sewing_pre_dazmol }} | Ta'mirdagi ishlar: +{{ model_totals.in_repair }}">
                         <span class="text-sky-300 font-bold">{{ model_totals.in_sewing_pre_dazmol }} tikuv</span>
@@ -244,7 +248,9 @@
                         <span class="{% if model_totals.in_repair > 0 %}text-amber-400 font-bold{% else %}text-slate-500{% endif %}">{{ model_totals.in_repair }} ta'mir</span>
                     </div>
                 </div>
-                <span class="text-[9px] text-sky-400/90 block font-mono font-bold">({{ model_totals.real_wip_sewing_boxes }} quti jarayonda)</span>
+                <span class="text-[9px] text-sky-400/90 group-hover:text-sky-300 block font-mono font-bold">
+                    ({{ model_totals.real_wip_sewing_boxes }} quti{% if model_totals.wip_patoks_count %} · {{ model_totals.wip_patoks_count }} patok{% else %} jarayonda{% endif %})
+                </span>
             </div>
 
             <!-- 5. Dazmoldan O'tgan -->
@@ -661,6 +667,204 @@
     </div>
 </div>
 
+<!-- Modal: Hozir Patokda (WIP) — Patoklar Kesimida -->
+<div id="modal-wip-patoks" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 transition-all duration-200">
+    <div class="bg-slate-900 border border-sky-500/40 w-full max-w-5xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+
+        <!-- Modal Header -->
+        <div class="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-400 flex items-center justify-center text-lg shadow-inner">
+                    <i class="fa-solid fa-industry"></i>
+                </div>
+                <div>
+                    <h3 class="text-base sm:text-lg font-black text-white flex flex-wrap items-center gap-2">
+                        <span>Hozir Patokda (WIP) — Patoklar Kesimida</span>
+                        <span class="text-xs font-mono px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold">
+                            {{ article.code }}
+                        </span>
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">
+                        Model / Artikul: <strong class="text-cyan-400">{{ article.name }}</strong>
+                        &bull; Tikimga kirib hali dazmoldan o'tmagan + hozir ta'mirda turgan ishlar patoklar kesimida
+                    </p>
+                </div>
+            </div>
+            <button type="button" onclick="closeWipPatoksModal()"
+                class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition border border-slate-700 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <!-- Modal Summary Ribbon -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-950/40 border-b border-slate-800/80 text-center">
+            <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800">
+                <span class="text-[10px] text-slate-400 uppercase font-bold block">Patoklar Soni</span>
+                <span class="text-lg font-black text-white font-mono">{{ model_totals.wip_patoks_count }} ta patok</span>
+            </div>
+            <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800">
+                <span class="text-[10px] text-slate-400 uppercase font-bold block">Tikuvda (Dazmolgacha)</span>
+                <span class="text-lg font-black text-sky-300 font-mono">{{ model_totals.in_sewing_pre_dazmol }} dona</span>
+                <span class="text-[10px] text-slate-400 font-mono block">({{ model_totals.in_sewing_pre_dazmol_boxes }} quti)</span>
+            </div>
+            <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800">
+                <span class="text-[10px] text-slate-400 uppercase font-bold block">Ta'mirda</span>
+                <span class="text-lg font-black {% if model_totals.in_repair > 0 %}text-amber-400{% else %}text-slate-500{% endif %} font-mono">{{ model_totals.in_repair }} dona</span>
+                <span class="text-[10px] text-slate-400 font-mono block">({{ model_totals.in_repair_boxes }} quti)</span>
+            </div>
+            <div class="bg-slate-900/80 p-2.5 rounded-xl border border-sky-500/30">
+                <span class="text-[10px] text-sky-400 uppercase font-bold block">Jami Patokda (WIP)</span>
+                <span class="text-lg font-black text-emerald-400 font-mono">{{ model_totals.real_wip_sewing }} dona</span>
+                <span class="text-[10px] text-sky-300/80 font-mono block">({{ model_totals.real_wip_sewing_boxes }} quti)</span>
+            </div>
+        </div>
+
+        {% if model_totals.wip_branches.koson_qty > 0 or model_totals.wip_branches.uychi_qty > 0 or model_totals.wip_branches.other_qty > 0 %}
+        <!-- Branch Breakdown Strip -->
+        <div class="px-4 py-2.5 bg-slate-950/60 border-b border-slate-800/80 flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[10px] text-slate-400 uppercase font-bold mr-1">Filiallar kesimida:</span>
+            {% if model_totals.wip_branches.koson_qty > 0 %}
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-200 font-mono">
+                <strong class="text-sky-300">Koson:</strong> {{ model_totals.wip_branches.koson_qty }} dona
+                <span class="text-[10px] text-sky-300/80">({{ model_totals.wip_branches.koson_boxes }} quti · {{ model_totals.wip_branches.koson_patoks }} patok)</span>
+            </span>
+            {% endif %}
+            {% if model_totals.wip_branches.uychi_qty > 0 %}
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/15 border border-violet-500/30 text-violet-200 font-mono">
+                <strong class="text-violet-300">Uychi:</strong> {{ model_totals.wip_branches.uychi_qty }} dona
+                <span class="text-[10px] text-violet-300/80">({{ model_totals.wip_branches.uychi_boxes }} quti · {{ model_totals.wip_branches.uychi_patoks }} patok)</span>
+            </span>
+            {% endif %}
+            {% if model_totals.wip_branches.other_qty > 0 %}
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 font-mono">
+                <strong>Noma'lum:</strong> {{ model_totals.wip_branches.other_qty }} dona
+                <span class="text-[10px] text-slate-400">({{ model_totals.wip_branches.other_boxes }} quti)</span>
+            </span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Modal Body / Table -->
+        <div class="p-4 sm:p-5 overflow-y-auto flex-1">
+            {% if model_totals.wip_patoks %}
+            <div class="overflow-x-auto rounded-xl border border-slate-800 shadow-inner">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="bg-slate-950 text-slate-400 uppercase tracking-wider text-[10px] border-b border-slate-800">
+                            <th class="py-3 px-3 text-center">#</th>
+                            <th class="py-3 px-3">Patok</th>
+                            <th class="py-3 px-3 text-right">Tikuvda</th>
+                            <th class="py-3 px-3 text-right">Ta'mirda</th>
+                            <th class="py-3 px-3 text-right">Jami (WIP)</th>
+                            <th class="py-3 px-3 text-center">Ulush</th>
+                            <th class="py-3 px-3">Razmerlar</th>
+                            <th class="py-3 px-3">Pastallar</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60 font-mono">
+                        {% for p in model_totals.wip_patoks %}
+                        <tr class="hover:bg-slate-800/50 transition">
+                            <td class="py-3 px-3 text-center text-slate-500 font-bold">{{ forloop.counter }}</td>
+                            <td class="py-3 px-3 font-sans">
+                                <div class="flex items-center gap-2">
+                                    {% if p.branch == 'HQ' %}
+                                    <span class="px-2 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-black border border-sky-500/30 font-mono text-xs">{{ p.patok_code }}</span>
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">{{ p.branch_label }}</span>
+                                    {% elif p.branch == 'UYCHI' %}
+                                    <span class="px-2 py-1 rounded-lg bg-violet-500/15 text-violet-300 font-black border border-violet-500/30 font-mono text-xs">{{ p.patok_code }}</span>
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-300 border border-violet-500/20">{{ p.branch_label }}</span>
+                                    {% else %}
+                                    <span class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 font-black border border-slate-700 font-mono text-xs">{{ p.patok_code }}</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="py-3 px-3 text-right">
+                                <span class="font-bold text-sky-300">{{ p.in_sewing_qty }}</span>
+                                <span class="text-[10px] text-slate-500 block">{{ p.in_sewing_boxes }} quti</span>
+                            </td>
+                            <td class="py-3 px-3 text-right">
+                                {% if p.in_repair_qty > 0 %}
+                                <span class="font-bold text-amber-400">{{ p.in_repair_qty }}</span>
+                                <span class="text-[10px] text-amber-400/80 block">{{ p.in_repair_boxes }} quti</span>
+                                {% else %}
+                                <span class="text-slate-600">0</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-3 text-right">
+                                <span class="font-black text-emerald-400 text-sm">{{ p.total_wip_qty }}</span>
+                                <span class="text-[10px] text-slate-400 block">{{ p.total_wip_boxes }} quti</span>
+                            </td>
+                            <td class="py-3 px-3 text-center">
+                                <span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold text-[11px]">{{ p.share_pct }}%</span>
+                            </td>
+                            <td class="py-3 px-3">
+                                <div class="flex flex-wrap gap-1">
+                                    {% for sz in p.sizes_list %}
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[11px]">
+                                        <strong class="text-cyan-400">{{ sz.size }}:</strong> {{ sz.qty }}
+                                    </span>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                            <td class="py-3 px-3">
+                                {% if p.pastals %}
+                                <div class="flex flex-wrap gap-1">
+                                    {% for pastal in p.pastals %}
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-800 text-[10px]">{{ pastal }}</span>
+                                    {% endfor %}
+                                </div>
+                                {% else %}
+                                <span class="text-slate-600">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-slate-950/90 border-t-2 border-slate-700 font-mono font-black text-white">
+                            <td colspan="2" class="py-3 px-3 font-sans uppercase text-[11px] text-slate-300">Jami ({{ model_totals.wip_patoks_count }} patok)</td>
+                            <td class="py-3 px-3 text-right text-sky-300">
+                                {{ model_totals.in_sewing_pre_dazmol }}
+                                <span class="text-[10px] text-slate-400 font-normal block">{{ model_totals.in_sewing_pre_dazmol_boxes }} quti</span>
+                            </td>
+                            <td class="py-3 px-3 text-right text-amber-400">
+                                {{ model_totals.in_repair }}
+                                <span class="text-[10px] text-slate-400 font-normal block">{{ model_totals.in_repair_boxes }} quti</span>
+                            </td>
+                            <td class="py-3 px-3 text-right text-emerald-400 text-sm">
+                                {{ model_totals.real_wip_sewing }}
+                                <span class="text-[10px] text-slate-400 font-normal block">{{ model_totals.real_wip_sewing_boxes }} quti</span>
+                            </td>
+                            <td class="py-3 px-3 text-center text-sky-300">100%</td>
+                            <td colspan="2" class="py-3 px-3"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            {% else %}
+            <div class="py-12 text-center text-slate-400">
+                <i class="fa-solid fa-circle-check text-emerald-400 text-4xl mb-3 block"></i>
+                <h4 class="text-white font-bold text-base">Hozir patoklarda jarayonda turgan ish yo'q!</h4>
+                <p class="text-xs text-slate-500 mt-1">Barcha qutilar dazmoldan o'tgan yoki hali tikimga kirmagan.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="p-3 sm:p-4 border-t border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400">
+                <i class="fa-solid fa-circle-info mr-1 text-sky-400"></i>
+                Hozir Patokda (WIP) = Dazmolgacha tikuvdagi ishlar + OTKdan ta'mirga qaytgan ishlar.
+            </span>
+            <button type="button" onclick="closeWipPatoksModal()"
+                class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition border border-slate-700 cursor-pointer">
+                Yopish
+            </button>
+        </div>
+
+    </div>
+</div>
+
 <!-- JavaScript for Dynamic Lazy-Loading of Size Boxes and Modals -->
 <script>
     function openWaitingPastalsModal() {
@@ -679,15 +883,38 @@
         }
     }
 
+    function openWipPatoksModal() {
+        const modal = document.getElementById('modal-wip-patoks');
+        if (modal) {
+            modal.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        }
+    }
+
+    function closeWipPatoksModal() {
+        const modal = document.getElementById('modal-wip-patoks');
+        if (modal) {
+            modal.classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        }
+    }
+
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             closeWaitingPastalsModal();
+            closeWipPatoksModal();
         }
     });
 
     document.getElementById('modal-waiting-pastals')?.addEventListener('click', function(e) {
         if (e.target === this) {
             closeWaitingPastalsModal();
+        }
+    });
+
+    document.getElementById('modal-wip-patoks')?.addEventListener('click', function(e) {
+        if (e.target === this) {
+            closeWipPatoksModal();
         }
     });
     const loadedSizeBoxes = {};

@@ -304,6 +304,155 @@ def get_model_pastals_analysis(boxes):
     }
 
 
+def resolve_box_patok_screen(box):
+    """Qutining patok ekran raqamini allaqachon prefetch qilingan ma'lumotlardan aniqlash (qo'shimcha so'rovsiz)."""
+    tickets = list(box.tickets.all())
+    scanned = [t for t in tickets if t.status == Ticket.Status.SCANNED and t.screen_number]
+    if scanned:
+        latest = max(
+            scanned,
+            key=lambda t: (
+                t.scanned_at.timestamp() if t.scanned_at else 0,
+                t.article_operation.sequence if t.article_operation else 0,
+                t.id,
+            ),
+        )
+        return latest.screen_number
+    if getattr(box, 'assigned_screen', None):
+        return box.assigned_screen
+    cbi = getattr(box, 'cutting_batch_item', None)
+    if cbi and getattr(cbi, 'batch', None) and cbi.batch.assigned_screen:
+        return cbi.batch.assigned_screen
+    with_screen = [t for t in tickets if t.screen_number]
+    if with_screen:
+        return with_screen[-1].screen_number
+    if getattr(box, 'controlled_by', None):
+        sn = parse_patok_number(box.controlled_by.username)
+        if sn:
+            return sn
+    return None
+
+
+def get_model_wip_by_patok(boxes, dazmol_ao_ids=None, size_order=None):
+    """Hozir patokda (WIP = dazmolgacha tikuvda + ta'mirda) turgan ishlarni patoklar kesimida guruhlash."""
+    patoks_map = {}
+    grand_total_wip_qty = 0
+    grand_total_wip_boxes = 0
+    grand_in_sewing_qty = 0
+    grand_in_sewing_boxes = 0
+    grand_in_repair_qty = 0
+    grand_in_repair_boxes = 0
+
+    for b in boxes:
+        if getattr(b, 'status', None) == Box.Status.CANCELLED:
+            continue
+        b_eval = evaluate_box_progress(b, dazmol_ao_ids)
+        is_pre = bool(b_eval['has_entered_sewing'] and b_eval['is_in_sewing_pre_dazmol'])
+        is_rep = bool(b_eval['is_in_repair'])
+        if not is_pre and not is_rep:
+            continue
+
+        sn = resolve_box_patok_screen(b)
+        key = sn if sn is not None else -1
+        if key not in patoks_map:
+            branch = ('HQ' if sn <= 13 else 'UYCHI') if sn else 'OTHER'
+            branch_label = 'Koson' if branch == 'HQ' else ('Uychi' if branch == 'UYCHI' else "Noma'lum")
+            patoks_map[key] = {
+                'screen_number': sn,
+                'patok_code': get_patok_code(sn) if sn else "Noma'lum",
+                'patok_name': get_patok_name(sn) if sn else "Noma'lum Patok",
+                'branch': branch,
+                'branch_label': branch_label,
+                'in_sewing_qty': 0,
+                'in_sewing_boxes': 0,
+                'in_repair_qty': 0,
+                'in_repair_boxes': 0,
+                'total_wip_qty': 0,
+                'total_wip_boxes': 0,
+                'sizes_qty': {},
+                'pastals_set': set(),
+            }
+
+        row = patoks_map[key]
+        box_wip_qty = 0
+        if is_pre:
+            row['in_sewing_qty'] += b.quantity
+            row['in_sewing_boxes'] += 1
+            grand_in_sewing_qty += b.quantity
+            grand_in_sewing_boxes += 1
+            box_wip_qty += b.quantity
+        if is_rep:
+            rep_qty = b.controlled_repair_qty or b.quantity
+            row['in_repair_qty'] += rep_qty
+            row['in_repair_boxes'] += 1
+            grand_in_repair_qty += rep_qty
+            grand_in_repair_boxes += 1
+            box_wip_qty += rep_qty
+
+        row['total_wip_qty'] = row['in_sewing_qty'] + row['in_repair_qty']
+        row['total_wip_boxes'] = row['in_sewing_boxes'] + row['in_repair_boxes']
+        grand_total_wip_qty += box_wip_qty
+        grand_total_wip_boxes += (1 if is_pre else 0) + (1 if is_rep else 0)
+
+        rz = (b.razmer or '').strip().upper()
+        if rz:
+            row['sizes_qty'][rz] = row['sizes_qty'].get(rz, 0) + box_wip_qty
+
+        pcode = (b.pastal_code or b.pastal_number or '').strip()
+        if pcode:
+            row['pastals_set'].add(pcode)
+
+    wip_branches = {
+        'koson_qty': 0,
+        'koson_boxes': 0,
+        'koson_patoks': 0,
+        'uychi_qty': 0,
+        'uychi_boxes': 0,
+        'uychi_patoks': 0,
+        'other_qty': 0,
+        'other_boxes': 0,
+    }
+    wip_patoks = []
+    for row in patoks_map.values():
+        row['share_pct'] = round((row['total_wip_qty'] / grand_total_wip_qty * 100), 1) if grand_total_wip_qty > 0 else 0.0
+        row['sizes_list'] = [
+            {'size': sz, 'qty': qty}
+            for sz, qty in sorted(
+                row['sizes_qty'].items(),
+                key=lambda x: ((size_order or {}).get(x[0], 999999), x[0]),
+            )
+        ]
+        row['pastals'] = sorted(row['pastals_set'])
+        del row['sizes_qty']
+        del row['pastals_set']
+
+        if row['branch'] == 'HQ':
+            wip_branches['koson_qty'] += row['total_wip_qty']
+            wip_branches['koson_boxes'] += row['total_wip_boxes']
+            wip_branches['koson_patoks'] += 1
+        elif row['branch'] == 'UYCHI':
+            wip_branches['uychi_qty'] += row['total_wip_qty']
+            wip_branches['uychi_boxes'] += row['total_wip_boxes']
+            wip_branches['uychi_patoks'] += 1
+        else:
+            wip_branches['other_qty'] += row['total_wip_qty']
+            wip_branches['other_boxes'] += row['total_wip_boxes']
+        wip_patoks.append(row)
+
+    wip_patoks.sort(key=lambda r: (-r['total_wip_qty'], r['screen_number'] or 9999))
+    return {
+        'wip_patoks': wip_patoks,
+        'wip_patoks_count': len(wip_patoks),
+        'wip_branches': wip_branches,
+        'total_wip_qty': grand_total_wip_qty,
+        'total_wip_boxes': grand_total_wip_boxes,
+        'in_sewing_qty': grand_in_sewing_qty,
+        'in_sewing_boxes': grand_in_sewing_boxes,
+        'in_repair_qty': grand_in_repair_qty,
+        'in_repair_boxes': grand_in_repair_boxes,
+    }
+
+
 def calculate_pipeline_balance(boxes, planned_qty=0, cut_qty=0, dazmol_ao_ids=None, pastals_info=None):
     """
     Rahbariyat savollariga to'liq javob beruvchi Ishlab chiqarish va Nazorat Balansi:
@@ -2241,6 +2390,9 @@ def sewing_statistics_model_detail_view(request, order_id: int, order_item_id: i
 
     # Pastallar tahlili: Tikim Kutmoqda (0 stiker) vs Tikimga Kirgan
     pastals_info = get_model_pastals_analysis(boxes)
+    counted_boxes = [b for b in boxes if (b.razmer or '').strip().upper() in all_size_names_set]
+    size_order = {name: idx for idx, name in enumerate(sorted_size_names)}
+    wip_patoks_info = get_model_wip_by_patok(counted_boxes, dazmol_ao_ids, size_order=size_order)
 
     sizes_breakdown = []
     model_totals = {
@@ -2256,6 +2408,9 @@ def sewing_statistics_model_detail_view(request, order_id: int, order_item_id: i
         'waiting_sewing_boxes': pastals_info['waiting_sewing_boxes'],
         'waiting_pastals_count': pastals_info['waiting_pastals_count'],
         'waiting_pastals': pastals_info['waiting_pastals'],
+        'wip_patoks': wip_patoks_info['wip_patoks'],
+        'wip_patoks_count': wip_patoks_info['wip_patoks_count'],
+        'wip_branches': wip_patoks_info['wip_branches'],
         'sewing_prior': 0,
         'sewing_today': 0,
         'sewing_total': 0,

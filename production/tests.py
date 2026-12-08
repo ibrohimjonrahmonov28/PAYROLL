@@ -2517,6 +2517,79 @@ class SewingStatisticsFeatureTest(TestCase):
         self.assertEqual(mt_yesterday['first_sort_today'], 0)
         self.assertEqual(mt_yesterday['first_sort_total'], 0)
 
+    def test_sewing_statistics_model_detail_wip_patoks_breakdown(self):
+        # box1 (M, 30) allaqachon K2 (screen=2) patogida tikuvda (pre-dazmol)
+        # 1) K2 ga ta'mirdagi quti qo'shamiz (qty=20, controlled_repair_qty=6 -> 6 ta'mir WIP)
+        box_rep = Box.objects.create(
+            order=self.order, article=self.article, razmer="L", box_number=4,
+            box_code="STAT-BX-04", quantity=20, pastal_number="P-STAT-4",
+            controlled_first_sort_qty=14, controlled_repair_qty=6,
+            controlled_by=self.superadmin, controlled_at=timezone.now(),
+        )
+        Ticket.objects.create(box=box_rep, article_operation=self.ao1, quantity=20, price_per_unit=500, worker=self.worker, status=Ticket.Status.SCANNED, screen_number=2, scanned_at=timezone.now())
+        Ticket.objects.create(box=box_rep, article_operation=self.ao2, quantity=20, price_per_unit=300, worker=self.worker, status=Ticket.Status.SCANNED, screen_number=2, scanned_at=timezone.now())
+
+        # 2) U4 (screen=17) patogiga assigned_screen orqali pre-dazmol quti (M, 45)
+        box_u4 = Box.objects.create(
+            order=self.order, article=self.article, razmer="M", box_number=5,
+            box_code="STAT-BX-05", quantity=45, pastal_number="P-STAT-5",
+            assigned_screen=17,
+        )
+        Ticket.objects.create(box=box_u4, article_operation=self.ao1, quantity=45, price_per_unit=500, worker=self.worker, status=Ticket.Status.SCANNED, screen_number=None, scanned_at=timezone.now())
+        Ticket.objects.create(box=box_u4, article_operation=self.ao2, quantity=45, price_per_unit=300, status=Ticket.Status.PENDING)
+
+        # 3) Hisobga kirmasligi kerak: kutayotgan (0 skan) va bekor qilingan (CANCELLED) qutilar
+        box_wait = Box.objects.create(
+            order=self.order, article=self.article, razmer="M", box_number=6,
+            box_code="STAT-BX-06", quantity=25, pastal_number="P-STAT-6", assigned_screen=5,
+        )
+        Ticket.objects.create(box=box_wait, article_operation=self.ao1, quantity=25, price_per_unit=500, status=Ticket.Status.PENDING)
+        Ticket.objects.create(box=box_wait, article_operation=self.ao2, quantity=25, price_per_unit=300, status=Ticket.Status.PENDING)
+
+        box_cancelled = Box.objects.create(
+            order=self.order, article=self.article, razmer="M", box_number=7,
+            box_code="STAT-BX-07", quantity=50, pastal_number="P-STAT-7",
+            assigned_screen=6, status=Box.Status.CANCELLED,
+        )
+        Ticket.objects.create(box=box_cancelled, article_operation=self.ao1, quantity=50, price_per_unit=500, worker=self.worker, status=Ticket.Status.SCANNED, screen_number=6, scanned_at=timezone.now())
+
+        self.client.login(username="superadmin_stat", password="password123")
+        url = reverse('production:sewing_statistics_model_detail', kwargs={'order_id': self.order.id, 'order_item_id': self.item.id})
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        mt = res.context['model_totals']
+        self.assertEqual(mt['wip_patoks_count'], 2)
+        self.assertEqual(mt['real_wip_sewing'], 81)
+        self.assertEqual(mt['real_wip_sewing_boxes'], 3)
+
+        patoks = mt['wip_patoks']
+        self.assertEqual([p['patok_code'] for p in patoks], ['U4', 'K2'])
+
+        u4, k2 = patoks[0], patoks[1]
+        self.assertEqual((u4['branch_label'], u4['in_sewing_qty'], u4['in_repair_qty'], u4['total_wip_qty'], u4['total_wip_boxes']),
+                         ('Uychi', 45, 0, 45, 1))
+        self.assertEqual(u4['sizes_list'], [{'size': 'M', 'qty': 45}])
+        self.assertEqual(u4['pastals'], ['P-STAT-5'])
+
+        self.assertEqual((k2['branch_label'], k2['in_sewing_qty'], k2['in_repair_qty'], k2['total_wip_qty'], k2['total_wip_boxes']),
+                         ('Koson', 30, 6, 36, 2))
+        self.assertEqual(k2['sizes_list'], [{'size': 'M', 'qty': 30}, {'size': 'L', 'qty': 6}])
+        self.assertEqual(k2['pastals'], ['P-STAT-1', 'P-STAT-4'])
+
+        # Patoklar yig'indisi har doim model_totals.real_wip_sewing bilan aynan teng
+        self.assertEqual(sum(p['total_wip_qty'] for p in patoks), mt['real_wip_sewing'])
+        self.assertEqual(sum(p['total_wip_boxes'] for p in patoks), mt['real_wip_sewing_boxes'])
+        self.assertEqual((mt['wip_branches']['koson_qty'], mt['wip_branches']['uychi_qty']), (36, 45))
+
+        html = res.content.decode()
+        self.assertIn('openWipPatoksModal()', html)
+        self.assertIn('modal-wip-patoks', html)
+        self.assertIn('U4', html)
+        self.assertIn('K2', html)
+        self.assertIn('Koson', html)
+        self.assertIn('Uychi', html)
+
     def test_api_sewing_statistics_size_boxes_html_and_json(self):
         self.client.login(username="superadmin_stat", password="password123")
         url = reverse('production:api_sewing_statistics_size_boxes')
