@@ -221,6 +221,30 @@
                     stikerlar yangi narxlarga avtomatik yangilanadi.
                     {% endif %}
                 </p>
+
+                {% if freeze_stats %}
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                    {% if not is_current_month and freeze_stats.all_frozen and freeze_stats.has_any_data %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                        <i class="fa-solid fa-circle-check text-emerald-400"></i>
+                        100% barcha stikerlar muzlagan: {{ freeze_stats.tickets_frozen_fmt }} / {{ freeze_stats.tickets_total_fmt }} ta (Ochiq: 0)
+                        {% if freeze_stats.taxlov_total %}· Taxlov: {{ freeze_stats.taxlov_frozen_fmt }} / {{ freeze_stats.taxlov_total_fmt }}{% endif %}
+                    </span>
+                    {% elif not is_current_month and closing_info.status == 'FROZEN' and not freeze_stats.all_frozen %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-500/40 font-bold">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
+                        Hali ochiq stikerlar bor: {{ freeze_stats.tickets_unfrozen_fmt }} ta (Muzlagan: {{ freeze_stats.tickets_frozen_fmt }} / {{ freeze_stats.tickets_total_fmt }} — {{ freeze_stats.tickets_frozen_pct }}%)
+                        {% if freeze_stats.taxlov_unfrozen %}· Taxlov ochiq: {{ freeze_stats.taxlov_unfrozen_fmt }}{% endif %}
+                    </span>
+                    {% else %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/60 text-slate-300 border border-slate-700/70 font-semibold">
+                        <i class="fa-solid fa-ticket text-slate-400"></i>
+                        Stikerlar: {{ freeze_stats.tickets_total_fmt }} ta · Muzlagan: <b class="text-emerald-300">{{ freeze_stats.tickets_frozen_fmt }}</b> · Ochiq: <b class="text-amber-300">{{ freeze_stats.tickets_unfrozen_fmt }}</b>
+                        {% if freeze_stats.taxlov_total %}· Taxlov: {{ freeze_stats.taxlov_frozen_fmt }} / {{ freeze_stats.taxlov_total_fmt }}{% endif %}
+                    </span>
+                    {% endif %}
+                </div>
+                {% endif %}
             </div>
         </div>
 
@@ -314,6 +338,19 @@
                 </button>
             </form>
             {% elif closing_info.status == 'FROZEN' %}
+            {% if freeze_stats and not freeze_stats.all_frozen %}
+            <form method="POST" action="{% url 'superadmin_month_freeze_toggle' %}" class="inline">
+                {% csrf_token %}
+                <input type="hidden" name="year" value="{{ selected_year }}">
+                <input type="hidden" name="month" value="{{ selected_month }}">
+                <input type="hidden" name="action" value="freeze">
+                <button type="submit"
+                    onclick="return confirm('Qolgan barcha ochiq stikerlarni hoziroq muzlatishni xohlaysizmi?');"
+                    class="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-xl transition flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-lock"></i> Qolganlarini muzlatish
+                </button>
+            </form>
+            {% endif %}
             <!-- Superadmin unfreeze override -->
             <form method="POST" action="{% url 'superadmin_month_freeze_toggle' %}" class="inline">
                 {% csrf_token %}

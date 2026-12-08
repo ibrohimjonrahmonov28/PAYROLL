@@ -1207,8 +1207,9 @@ def superadmin_payroll(request):
 
     # O'tgan oylarni muzlatish va 7 kunlik taymerlar endi sahifa ochilganda emas, scheduler'da har soatda bo'lib-bo'lib
     # bajariladi (2026-11-11: sahifa ichidagi katta muzlatish butun saytni 504 qilgan)
-    from accounts.freeze_services import get_monthly_closing_status
+    from accounts.freeze_services import get_month_freeze_stats, get_monthly_closing_status
     closing_info = get_monthly_closing_status(selected_year, selected_month)
+    freeze_stats = get_month_freeze_stats(selected_year, selected_month)
     is_current_month = (selected_year == today.year and selected_month == today.month)
 
     # Yillar ro'yxati (oxirgi 2 yil va kelgusi 1 yil)
@@ -1417,6 +1418,7 @@ def superadmin_payroll(request):
         'selected_month': selected_month,
         'selected_month_name': selected_month_name,
         'closing_info': closing_info,
+        'freeze_stats': freeze_stats,
         'years_list': years_list,
         'months_list': MONTHS_LIST,
         'grand_gross_month': grand_gross_month,

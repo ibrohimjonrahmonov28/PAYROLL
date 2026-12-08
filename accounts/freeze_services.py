@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.utils import timezone
 from django.db import connection
-from django.db.models import Sum, Q
+from django.db.models import Count, Sum, Q
 from accounts.models import MonthlyClosing, WorkerPayout
 from production.models import PackingScan, Ticket
 
@@ -329,5 +329,56 @@ def get_monthly_closing_status(year: int, month: int):
         'is_current_month': False,
         'is_past_month': is_past,
         'is_future_month': is_future,
+    }
+
+
+def _fmt_int(value: int) -> str:
+    return f"{int(value or 0):,}".replace(",", " ")
+
+
+def get_month_freeze_stats(year: int, month: int):
+    """Tanlangan oyda nechta skanerlangan stiker va taxlov yozuvi real muzlagan / ochiq ekanini qaytaradi."""
+    start, end = month_bounds(year, month)
+    t_agg = Ticket.objects.filter(
+        status=Ticket.Status.SCANNED,
+        scanned_at__gte=start,
+        scanned_at__lt=end,
+    ).aggregate(
+        total=Count('id'),
+        frozen=Count('id', filter=Q(is_frozen=True)),
+        unfrozen=Count('id', filter=Q(is_frozen=False)),
+    )
+    p_agg = _taxlov_scans(
+        credited_at__gte=start,
+        credited_at__lt=end,
+    ).aggregate(
+        total=Count('id'),
+        frozen=Count('id', filter=Q(is_frozen=True)),
+        unfrozen=Count('id', filter=Q(is_frozen=False)),
+    )
+
+    t_total = int(t_agg['total'] or 0)
+    t_frozen = int(t_agg['frozen'] or 0)
+    t_unfrozen = int(t_agg['unfrozen'] or 0)
+    p_total = int(p_agg['total'] or 0)
+    p_frozen = int(p_agg['frozen'] or 0)
+    p_unfrozen = int(p_agg['unfrozen'] or 0)
+
+    return {
+        'tickets_total': t_total,
+        'tickets_frozen': t_frozen,
+        'tickets_unfrozen': t_unfrozen,
+        'tickets_total_fmt': _fmt_int(t_total),
+        'tickets_frozen_fmt': _fmt_int(t_frozen),
+        'tickets_unfrozen_fmt': _fmt_int(t_unfrozen),
+        'tickets_frozen_pct': 100.0 if t_total == 0 else round(t_frozen / t_total * 100, 1),
+        'taxlov_total': p_total,
+        'taxlov_frozen': p_frozen,
+        'taxlov_unfrozen': p_unfrozen,
+        'taxlov_total_fmt': _fmt_int(p_total),
+        'taxlov_frozen_fmt': _fmt_int(p_frozen),
+        'taxlov_unfrozen_fmt': _fmt_int(p_unfrozen),
+        'all_frozen': (t_unfrozen == 0 and p_unfrozen == 0),
+        'has_any_data': (t_total > 0 or p_total > 0),
     }
 

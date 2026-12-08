@@ -2674,3 +2674,63 @@ class LoginCsrfFailureTest(TestCase):
         res = self.client.post('/tayyorlov/api/unlink-all/', data='{}', content_type='application/json')
         self.assertEqual(res.status_code, 403)
         self.assertIn('Sahifa eskirgan', res.json()['message'])
+
+
+@override_settings(FREEZE_IN_BACKGROUND=False)
+class MonthFreezeStatsTest(TestCase):
+    """O'tgan oy stikerlari real muzlagan/ochiq ekanini /superadmin/payroll/ bannerida ko'rsatish."""
+
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username='freeze_sa', password='x', role=User.Role.SUPER_ADMIN,
+        )
+        self.worker = Worker.objects.create(worker_id='W-FRZ1', first_name='Ali', last_name='Valiyev')
+        self.art = Article.objects.create(code='FRZ-1', name='Model')
+        self.op = Operation.objects.create(code='OP-FRZ', name='Tikish')
+        self.ao = ArticleOperation.objects.create(
+            article=self.art, operation=self.op, price_per_unit=Decimal('1000.00'), sequence=1, is_active=True,
+        )
+        self.order = Order.objects.create(order_number='ORD-FRZ', client_name='Mijoz', total_quantity=20)
+        self.box = Box.objects.create(order=self.order, article=self.art, box_number=1, quantity=20)
+
+    def test_payroll_banner_shows_real_frozen_and_unfrozen_ticket_counts(self):
+        import datetime
+        from accounts.freeze_services import freeze_month_tickets, get_month_freeze_stats
+        from accounts.models import MonthlyClosing
+
+        today = timezone.localdate()
+        past_year, past_month = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+        tz = timezone.get_current_timezone()
+        past_dt = timezone.make_aware(datetime.datetime(past_year, past_month, 10, 12, 0), tz)
+
+        t1 = Ticket.objects.create(
+            box=self.box, article_operation=self.ao, quantity=10, price_per_unit=Decimal('1000.00'),
+            status=Ticket.Status.SCANNED, worker=self.worker, scanned_at=past_dt, is_frozen=True,
+        )
+        t2 = Ticket.objects.create(
+            box=self.box, article_operation=self.ao, quantity=10, price_per_unit=Decimal('1000.00'),
+            status=Ticket.Status.SCANNED, worker=self.worker, scanned_at=past_dt, is_frozen=False,
+        )
+        MonthlyClosing.objects.create(year=past_year, month=past_month, status=MonthlyClosing.Status.FROZEN)
+
+        # 1) Hali 1 ta ochiq stiker bor -> ogohlantirish va "Qolganlarini muzlatish" tugmasi chiqadi
+        stats = get_month_freeze_stats(past_year, past_month)
+        self.assertEqual((stats['tickets_total'], stats['tickets_frozen'], stats['tickets_unfrozen']), (2, 1, 1))
+        self.assertFalse(stats['all_frozen'])
+
+        self.client.force_login(self.superadmin)
+        res = self.client.get(reverse('superadmin_payroll'), {'year': past_year, 'month': past_month})
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Hali ochiq stikerlar bor: 1 ta')
+        self.assertContains(res, 'Qolganlarini muzlatish')
+
+        # 2) Qolgani ham muzlatilgach -> "100% barcha stikerlar muzlagan ... (Ochiq: 0)" chiqadi
+        freeze_month_tickets(past_year, past_month)
+        res2 = self.client.get(reverse('superadmin_payroll'), {'year': past_year, 'month': past_month})
+        self.assertEqual(res2.status_code, 200)
+        self.assertTrue(res2.context['freeze_stats']['all_frozen'])
+        self.assertContains(res2, '100% barcha stikerlar muzlagan: 2 / 2 ta (Ochiq: 0)')
+        self.assertNotContains(res2, 'Qolganlarini muzlatish')
+        t1.refresh_from_db()
+        t2.refresh_from_db()
+        self.assertTrue(t1.is_frozen and t2.is_frozen)
