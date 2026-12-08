@@ -13,8 +13,10 @@ from django.urls import reverse
 from PIL import Image
 
 from accounts.models import User
+from production.manager_new_fabrics import build_order_fabric_batches
 from production.models import (
-    Article, CuttingBatch, CuttingBatchItem, Order, OrderChangeLog, OrderItem, SizeTemplate,
+    Article, CuttingBatch, CuttingBatchItem, Order, OrderChangeLog, OrderFabricReceipt, OrderItem, OrderItemFabric,
+    SizeTemplate,
 )
 
 MEDIA_TMP = tempfile.mkdtemp()
@@ -726,3 +728,177 @@ class ManagersNewTest(TestCase):
         self.assertEqual(ws_f.cell(itogo_row, 13).value, '=SUM(M6:M7)')
         self.assertEqual(ws_f.page_setup.orientation, ws_f.ORIENTATION_LANDSCAPE)
         self.assertEqual(ws_f.page_setup.fitToWidth, 1)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TMP)
+class FabricCategoryAndBatchReceiptTests(TestCase):
+    """Asosiy mato / Aksesuar ajratish, bir xil parametrli partiyalarni birlashtirish va sklad qabuli (%)."""
+
+    def setUp(self):
+        self.manager = User.objects.create_user(username='mn_fab_mgr', password='x', role=User.Role.MANAGER)
+        self.other_mgr = User.objects.create_user(username='mn_fab_other', password='x', role=User.Role.MANAGER)
+        self.superadmin = User.objects.create_superuser(username='mn_fab_sa', password='x', role=User.Role.SUPER_ADMIN)
+        self.order = Order.objects.create(
+            order_number='ORD-FAB-01',
+            client_name='Toshkent Test',
+            total_quantity=1000,
+            is_new_flow=True,
+            manager=self.manager,
+            status=Order.Status.IN_PROGRESS,
+        )
+        self.art1 = Article.objects.create(code='M1 · ORD-FAB-01', name='Futbolka')
+        self.item1 = OrderItem.objects.create(
+            order=self.order, article=self.art1, article_code='M1', quantity=1000, prosjyot=1000,
+        )
+        # 1) Asosiy mato Suprem: 0.400 kg × 1000 = 400 kg (185 sm, 180 gr, C-01, 100% paxta)
+        self.f_main = OrderItemFabric.objects.create(
+            order_item=self.item1, fabric_type=OrderItemFabric.FabricType.MAIN,
+            name='Suprem', composition='100% paxta', width_cm=185, density_gsm=180,
+            color='Qora', factory_color_code='C-01', kg_per_piece=Decimal('0.4000'),
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+        # 2) Aksesuar Beka (10 kg) va Arabeyka (5 kg) — eni, gr/m2, rang kodi, tarkibi bir xil → 415 kg bitta partiya
+        self.f_beka = OrderItemFabric.objects.create(
+            order_item=self.item1, fabric_type=OrderItemFabric.FabricType.ACCESSORY,
+            name='Beka', composition='100% paxta', width_cm=185, density_gsm=180,
+            color='Qora', factory_color_code='C-01', kg_per_piece=Decimal('0.0100'),
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+        self.f_arab = OrderItemFabric.objects.create(
+            order_item=self.item1, fabric_type=OrderItemFabric.FabricType.ACCESSORY,
+            name='Arabeyka', composition=' 100%   paxta ', width_cm=185, density_gsm=180,
+            color='Qora', factory_color_code='c-01', kg_per_piece=Decimal('0.0050'),
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+        # 3) Aksesuar Ribana: 240 gr, 120 sm, 95% paxta 5% laykra → alohida partiya (30 kg)
+        self.f_ribana = OrderItemFabric.objects.create(
+            order_item=self.item1, fabric_type=OrderItemFabric.FabricType.ACCESSORY,
+            name='Ribana', composition='95% paxta 5% laykra', width_cm=120, density_gsm=240,
+            color='Qora', factory_color_code='C-01', kg_per_piece=Decimal('0.0300'),
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+
+    def test_article_form_saves_fabric_types_and_creates_two_categories(self):
+        draft = Order.objects.create(
+            order_number='ORD-FAB-DRAFT', client_name='C', is_new_flow=True,
+            manager=self.manager, status=Order.Status.DRAFT,
+        )
+        self.client.force_login(self.manager)
+        res = self.client.post(reverse('managers_new:article_create', args=[draft.id]), {
+            'article_code': 'F-01', 'model_name': 'Mayka', 'size_mode': 'manual',
+            'size_labels': 'M', 'size-0': '100', 'prosjyot': '100',
+            'model_image': image_upload('m.png'),
+            'fabric_row': ['0', '1'],
+            'fabric-0-fabric_type': 'MAIN', 'fabric-0-name': 'Suprem', 'fabric-0-composition': '100% paxta',
+            'fabric-0-width_cm': '185', 'fabric-0-density_gsm': '180', 'fabric-0-factory_color_code': 'BLK',
+            'fabric-0-kg_per_piece': '0.200', 'fabric-0-prosjyot_percent': '85', 'fabric-0-raw_percent': '10',
+            'fabric-1-fabric_type': 'ACCESSORY', 'fabric-1-name': 'Ribana', 'fabric-1-composition': '95/5',
+            'fabric-1-width_cm': '120', 'fabric-1-density_gsm': '240', 'fabric-1-factory_color_code': 'BLK',
+            'fabric-1-kg_per_piece': '0.025', 'fabric-1-prosjyot_percent': '85', 'fabric-1-raw_percent': '10',
+        })
+        self.assertEqual(res.status_code, 302)
+        saved = OrderItem.objects.get(order=draft, article_code='F-01')
+        self.assertEqual(saved.fabrics.get(name='Suprem').fabric_type, OrderItemFabric.FabricType.MAIN)
+        self.assertEqual(saved.fabrics.get(name='Ribana').fabric_type, OrderItemFabric.FabricType.ACCESSORY)
+
+    def test_order_wide_batch_merging_and_incomplete_rows_stay_separate(self):
+        # Boshqa artikulda ham xuddi shu parametrli aksesuar bo'lsa o'sha partiyaga qo'shiladi
+        art2 = Article.objects.create(code='M2 · ORD-FAB-01', name='Shortik')
+        item2 = OrderItem.objects.create(order=self.order, article=art2, article_code='M2', quantity=500, prosjyot=500)
+        OrderItemFabric.objects.create(
+            order_item=item2, fabric_type=OrderItemFabric.FabricType.ACCESSORY,
+            name='Kamarcha', composition='100% paxta', width_cm=185, density_gsm=180,
+            color='Qora', factory_color_code='C-01', kg_per_piece=Decimal('0.0100'),  # +5 kg → jami 420 kg
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+        # Eni kiritilmagan qatorlar hech qachon tasodifan birlashmaydi
+        OrderItemFabric.objects.create(
+            order_item=item2, fabric_type=OrderItemFabric.FabricType.ACCESSORY,
+            name='Planka', composition='', width_cm=None, density_gsm=180,
+            color='Qora', factory_color_code='C-01', kg_per_piece=Decimal('0.0100'),
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+        OrderItemFabric.objects.create(
+            order_item=item2, fabric_type=OrderItemFabric.FabricType.ACCESSORY,
+            name='Yoqa', composition='', width_cm=None, density_gsm=180,
+            color='Qora', factory_color_code='C-01', kg_per_piece=Decimal('0.0100'),
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+
+        plan = build_order_fabric_batches(self.order)
+        self.assertEqual(plan['summary']['batch_count'], 4)
+        self.assertEqual(plan['summary']['merged_batch_count'], 1)
+        merged = plan['batches'][0]
+        self.assertTrue(merged['is_merged'])
+        self.assertEqual(len(merged['parts']), 4)
+        self.assertEqual(merged['planned_finished_kg'], Decimal('420.0000'))
+        self.assertEqual(merged['article_codes'], ['M1', 'M2'])
+
+    def test_receipt_add_delete_closure_pct_permissions_and_excel_sheet(self):
+        plan = build_order_fabric_batches(self.order)
+        self.assertEqual(len(plan['batches']), 2)
+        suprem_batch = plan['batches'][0]
+        self.assertEqual(suprem_batch['planned_finished_kg'], Decimal('415.0000'))
+
+        # Boshqa menejer kira olmaydi (404)
+        self.client.force_login(self.other_mgr)
+        r_forbid = self.client.post(reverse('managers_new:fabric_receipt_add', args=[self.order.id]), {
+            'batch_key': suprem_batch['key'], 'received_kg': '420',
+        })
+        self.assertEqual(r_forbid.status_code, 404)
+
+        # Zakaz egasi (Jarayonda holatida ham!) 420 kg qabul kiritadi → 101.2%, +5 kg (+1.2%)
+        self.client.force_login(self.manager)
+        r_add = self.client.post(reverse('managers_new:fabric_receipt_add', args=[self.order.id]), {
+            'batch_key': suprem_batch['key'],
+            'received_kg': '420',
+            'lot_code': 'LOT-42',
+            'received_date': '2026-12-08',
+            'note': "Bo'yoqxona partiyasi",
+        })
+        self.assertEqual(r_add.status_code, 302)
+
+        updated = build_order_fabric_batches(self.order)
+        b0 = updated['batches'][0]
+        self.assertEqual(b0['received_kg'], Decimal('420.00'))
+        self.assertEqual(b0['diff_kg'], Decimal('5.0000'))
+        self.assertEqual(b0['closure_pct'], Decimal('101.2'))
+        self.assertEqual(b0['diff_pct'], Decimal('1.2'))
+        self.assertEqual(b0['status'], 'over')
+        # Umumiy zakaz bo'yicha: 420 / (415 + 30 = 445) = 94.4%
+        self.assertEqual(updated['summary']['planned_finished_kg'], Decimal('445.0000'))
+        self.assertEqual(updated['summary']['received_kg'], Decimal('420.00'))
+        self.assertEqual(updated['summary']['closure_pct'], Decimal('94.4'))
+
+        # Detail va List sahifalarida foiz ko'rinadi
+        detail = self.client.get(reverse('managers_new:order_detail', args=[self.order.id]))
+        self.assertContains(detail, '101.2%')
+        self.assertContains(detail, '+1.2%')
+        self.assertContains(detail, 'Birlashgan (3 qism)')
+        lst = self.client.get(reverse('managers_new:order_list'))
+        self.assertContains(lst, '94.4%')
+
+        # Excel: 1-varaq o'zgarmagan + 2-varaq "Партии (Тайёр мато омбори)"
+        xls = self.client.get(reverse('managers_new:export_fabric_order', args=[self.order.id]))
+        self.assertEqual(xls.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(xls.content))
+        self.assertIn('Партии (Тайёр мато омбори)', wb.sheetnames)
+        ws2 = wb['Партии (Тайёр мато омбори)']
+        self.assertEqual(ws2['H4'].value, 415.0)
+        self.assertEqual(ws2['J4'].value, 420.0)
+        self.assertEqual(ws2['L4'].value, '=IF(H4>0,J4/H4,0)')
+        self.assertEqual(ws2['L6'].value, '=IF(H6>0,J6/H6,0)')
+
+        # Arxivlangan zakazga menejer qabul kirita olmaydi, superadmin esa kirita oladi
+        rec = OrderFabricReceipt.objects.get(order=self.order)
+        self.order.status = Order.Status.ARCHIVED
+        self.order.save(update_fields=['status'])
+        self.client.post(reverse('managers_new:fabric_receipt_delete', args=[self.order.id, rec.id]))
+        self.assertTrue(OrderFabricReceipt.objects.filter(id=rec.id).exists())
+
+        # O'chirish (superadmin) va qayta hisoblash
+        self.client.force_login(self.superadmin)
+        self.client.post(reverse('managers_new:fabric_receipt_delete', args=[self.order.id, rec.id]))
+        self.assertFalse(OrderFabricReceipt.objects.filter(id=rec.id).exists())
+        self.assertEqual(build_order_fabric_batches(self.order)['summary']['received_kg'], Decimal('0'))
+

@@ -31,12 +31,15 @@ from django.db.models import Count, Max, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import User
 from production.gift_views import _prepare_award_image as prepare_image  # rasmni tekshiradi, 1600 px JPEG qiladi
 from production.manager_new_excel import build_fabric_order_xlsx, build_order_list_xlsx
+from production.manager_new_fabrics import build_order_fabric_batches, order_fabric_closure_map
 from production.models import (
-    Article, Box, CuttingBatch, Order, OrderChangeLog, OrderItem, OrderItemFabric, OrderItemSize, SizeTemplate,
+    Article, Box, CuttingBatch, Order, OrderChangeLog, OrderFabricReceipt, OrderItem, OrderItemFabric,
+    OrderItemSize, SizeTemplate,
 )
 
 SIZE_PRESETS = (
@@ -60,12 +63,12 @@ LOCKED_STATUSES = {
 }
 # Bekor qilingan zakaz ham tahrirlanmaydi (menejer avval "Qoralama"ga qaytaradi)
 EDIT_LOCKED_STATUSES = LOCKED_STATUSES | {Order.Status.CANCELLED}
-FABRIC_FIELDS = ('id', 'name', 'composition', 'width_cm', 'density_gsm', 'color', 'factory_color_code',
-                 'kg_per_piece', 'prosjyot_percent', 'raw_percent', 'export_date')
+FABRIC_FIELDS = ('id', 'fabric_type', 'name', 'composition', 'width_cm', 'density_gsm', 'color',
+                 'factory_color_code', 'kg_per_piece', 'prosjyot_percent', 'raw_percent', 'export_date')
 FABRIC_LABELS = {
-    'name': "nomi", 'composition': "tarkibi", 'width_cm': "eni", 'density_gsm': "gr/m2", 'color': "rangi",
-    'factory_color_code': "fabrika rang kodi", 'kg_per_piece': "1 dona kg", 'prosjyot_percent': "prosjyot %",
-    'raw_percent': "xom %", 'export_date': "eksport sanasi",
+    'fabric_type': "turi", 'name': "nomi", 'composition': "tarkibi", 'width_cm': "eni", 'density_gsm': "gr/m2",
+    'color': "rangi", 'factory_color_code': "fabrika rang kodi", 'kg_per_piece': "1 dona kg",
+    'prosjyot_percent': "prosjyot %", 'raw_percent': "xom %", 'export_date': "eksport sanasi",
 }
 ORDERS_PAGE_SIZE = 50
 MAX_PIECES = 1_000_000          # bitta razmer / artikul soni uchun aqlli chegara (ШК adashib yozilsa ushlaydi)
@@ -113,6 +116,11 @@ def _get_order(request, order_id):
 
 def _can_edit(user, order):
     return user.is_superadmin() or order.status not in EDIT_LOCKED_STATUSES
+
+
+def _can_receive_fabric(user, order):
+    """Sklad qabulini kiritish: arxivlanmagan/bekor qilinmagan zakazda menejer ham, superadmin esa har doim."""
+    return user.is_superadmin() or order.status not in (Order.Status.ARCHIVED, Order.Status.CANCELLED)
 
 
 def _lock_message(order):
@@ -453,10 +461,14 @@ def order_list(request):
         ).distinct()
 
     page_obj = Paginator(orders.order_by('-created_at', '-id'), ORDERS_PAGE_SIZE).get_page(request.GET.get('page'))
+    page_orders = list(page_obj.object_list)
+    closure_map = order_fabric_closure_map([o.id for o in page_orders])
+    for o in page_orders:
+        o.fabric_closure = closure_map.get(o.id)
     query = request.GET.copy()
     query.pop('page', None)
     return render(request, 'managers_new/order_list.html', {
-        'orders': page_obj.object_list,
+        'orders': page_orders,
         'page_obj': page_obj,
         'page_query': query.urlencode(),
         'status': status,
@@ -555,6 +567,8 @@ def order_detail(request, order_id):
         fabrics = list(item.fabrics.all())
         finished = sum((f.finished_kg for f in fabrics), Decimal('0'))
         raw = sum((f.raw_kg for f in fabrics), Decimal('0'))
+        main_fin = sum((f.finished_kg for f in fabrics if f.fabric_type != OrderItemFabric.FabricType.ACCESSORY), Decimal('0'))
+        acc_fin = sum((f.finished_kg for f in fabrics if f.fabric_type == OrderItemFabric.FabricType.ACCESSORY), Decimal('0'))
         rows.append({
             'item': item,
             'sizes': [(s, size_map.get(s, 0)) for s in item.size_list],
@@ -564,6 +578,8 @@ def order_detail(request, order_id):
             'fabrics': fabrics,
             'finished_kg': finished,
             'raw_kg': raw,
+            'main_finished_kg': main_fin,
+            'accessory_finished_kg': acc_fin,
         })
         name = item.article.name
         by_model[name] = by_model.get(name, 0) + item.quantity
@@ -572,6 +588,7 @@ def order_detail(request, order_id):
         totals['finished_kg'] += finished
         totals['raw_kg'] += raw
 
+    fabric_plan = build_order_fabric_batches(order, items=[r['item'] for r in rows])
     is_super = request.user.is_superadmin()
     managers = list(_active_managers()) if is_super else []
     return render(request, 'managers_new/order_detail.html', {
@@ -579,6 +596,11 @@ def order_detail(request, order_id):
         'rows': rows,
         'by_model': by_model,
         'totals': totals,
+        'fabric_batches': fabric_plan['batches'],
+        'unmatched_receipts': fabric_plan['unmatched_receipts'],
+        'fabric_summary': fabric_plan['summary'],
+        'can_receive_fabric': _can_receive_fabric(request.user, order),
+        'today_iso': timezone.localdate().isoformat(),
         'can_edit': _can_edit(request.user, order),
         'lock_message': _lock_message(order),
         'status_label': STATUS_LABELS.get(order.status, order.get_status_display()),
@@ -662,10 +684,12 @@ def _fabric_rows_from_post(request):
     rows = []
     for idx in request.POST.getlist('fabric_row'):
         row = {key: (request.POST.get(f'fabric-{idx}-{key}') or '').strip() for key in FABRIC_FIELDS}
+        if not row['fabric_type']:
+            row['fabric_type'] = OrderItemFabric.FabricType.MAIN
         row['idx'] = idx
         row['lab_card'] = request.FILES.get(f'fabric-{idx}-lab_card')
         row['lab_token'] = (request.POST.get(f'fabric-{idx}-lab_card_token') or '').strip()
-        if any(row[key] for key in FABRIC_FIELDS if key not in ('id', 'raw_percent')) or row['lab_card'] or row['lab_token']:
+        if any(row[key] for key in FABRIC_FIELDS if key not in ('id', 'fabric_type', 'raw_percent')) or row['lab_card'] or row['lab_token']:
             rows.append(row)
     return rows
 
@@ -692,7 +716,9 @@ def _fabric_rows_from_item(item):
 
 
 def _fabric_snapshot(fabric):
-    return {key: _plain(getattr(fabric, key)) for key in FABRIC_LABELS}
+    snap = {key: _plain(getattr(fabric, key)) for key in FABRIC_LABELS}
+    snap['fabric_type'] = fabric.get_fabric_type_display()
+    return snap
 
 
 def _item_snapshot(item):
@@ -1067,6 +1093,10 @@ def article_form(request, order_id, item_id=None):
         parsed_fabrics = []
         for number, row in enumerate(fabric_rows, start=1):
             row_errors = []
+            fabric_type = row['fabric_type'] or OrderItemFabric.FabricType.MAIN
+            if fabric_type not in OrderItemFabric.FabricType.values:
+                row_errors.append("noto'g'ri mato turi")
+                fabric_type = OrderItemFabric.FabricType.MAIN
             if not row['name']:
                 row_errors.append("mato nomini yozing")
             for key in ('name', 'composition', 'color', 'factory_color_code'):
@@ -1087,8 +1117,9 @@ def article_form(request, order_id, item_id=None):
             if row_errors:
                 errors.append(f"{number}-mato: {', '.join(row_errors)}")
             parsed_fabrics.append((row, {
-                'name': row['name'], 'composition': row['composition'], 'width_cm': width, 'density_gsm': density,
-                'color': row['color'], 'factory_color_code': row['factory_color_code'], 'kg_per_piece': kg,
+                'fabric_type': fabric_type, 'name': row['name'], 'composition': row['composition'],
+                'width_cm': width, 'density_gsm': density, 'color': row['color'],
+                'factory_color_code': row['factory_color_code'], 'kg_per_piece': kg,
                 'prosjyot_percent': percent, 'raw_percent': raw_percent if raw_percent is not None else Decimal('10'),
                 'export_date': export_date,
             }))
@@ -1205,6 +1236,7 @@ def article_form(request, order_id, item_id=None):
         'has_size_codes': any(sub or bc for sub, bc in zip(size_sub_articles, size_barcodes)),
         'size_presets': SIZE_PRESETS,
         'fabric_rows': fabric_rows,
+        'fabric_types': OrderItemFabric.FabricType.choices,
     })
 
 
@@ -1250,3 +1282,72 @@ def export_order_list(request, order_id):
 def export_fabric_order(request, order_id):
     order = _get_order(request, order_id)
     return _xlsx_response(build_fabric_order_xlsx(order), f"mato_zakazi_{_safe_name(order)}.xlsx")
+
+
+@manager_new_required
+def fabric_receipt_add(request, order_id):
+    order = _get_order(request, order_id)
+    target_url = f"{reverse('managers_new:order_detail', args=[order.id])}#fabric-batches"
+    if request.method != 'POST':
+        return redirect(target_url)
+    if not _can_receive_fabric(request.user, order):
+        messages.error(request, "Arxivlangan yoki bekor qilingan zakazga tayyor mato ombori qabulini kiritib bo'lmaydi.")
+        return redirect(target_url)
+
+    batch_key = (request.POST.get('batch_key') or '').strip()
+    lot_code = (request.POST.get('lot_code') or '').strip()
+    note = (request.POST.get('note') or '').strip()
+    errors = []
+    received_kg = _parse_decimal(
+        request.POST.get('received_kg'), "Qabul qilingan (kg)", errors, required=True,
+        field=OrderFabricReceipt._meta.get_field('received_kg'),
+    )
+    if received_kg is not None and received_kg <= 0:
+        errors.append("Qabul qilingan kg 0 dan katta bo'lsin")
+    raw_date = (request.POST.get('received_date') or '').strip()
+    received_date = _parse_date(raw_date, "Qabul sanasi", errors) if raw_date else timezone.localdate()
+    _check_len(lot_code, "Partiya / rulon raqami", _max_len(OrderFabricReceipt, 'lot_code'), errors)
+    _check_len(note, "Izoh", _max_len(OrderFabricReceipt, 'note'), errors)
+
+    batches = {b['key']: b for b in build_order_fabric_batches(order)['batches']}
+    batch = batches.get(batch_key)
+    if batch is None:
+        errors.append("Mato partiyasi topilmadi")
+
+    if errors:
+        messages.error(request, '. '.join(errors) + '.')
+        return redirect(target_url)
+
+    receipt = OrderFabricReceipt.objects.create(
+        order=order,
+        batch_key=batch_key,
+        batch_label=batch['label'][:250],
+        received_kg=received_kg,
+        lot_code=lot_code,
+        received_date=received_date,
+        note=note,
+        received_by=request.user,
+    )
+    lot_part = f" (Partiya: {lot_code})" if lot_code else ""
+    _log(order, request.user, f"Mato qabuli: {receipt.batch_label} — {_plain(received_kg)} kg{lot_part}")
+    messages.success(request, f"«{receipt.batch_label}» uchun {_plain(received_kg)} kg qabul qilindi.")
+    return redirect(target_url)
+
+
+@manager_new_required
+def fabric_receipt_delete(request, order_id, receipt_id):
+    order = _get_order(request, order_id)
+    target_url = f"{reverse('managers_new:order_detail', args=[order.id])}#fabric-batches"
+    if request.method != 'POST':
+        return redirect(target_url)
+    if not _can_receive_fabric(request.user, order):
+        messages.error(request, "Arxivlangan yoki bekor qilingan zakazdan tayyor mato ombori qabulini o'chirib bo'lmaydi.")
+        return redirect(target_url)
+
+    receipt = get_object_or_404(OrderFabricReceipt, id=receipt_id, order=order)
+    label = receipt.batch_label or receipt.batch_key
+    kg_str = _plain(receipt.received_kg)
+    receipt.delete()
+    _log(order, request.user, f"Mato qabuli o'chirildi: {label} — {kg_str} kg")
+    messages.success(request, f"«{label}» ({kg_str} kg) qabuli o'chirildi.")
+    return redirect(target_url)

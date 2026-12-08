@@ -843,7 +843,18 @@ class OrderItemFabric(models.Model):
     Managerlar NEW: artikulning mato qismi (mato zakazi qatori). Rang har bir mato qismida alohida.
     Tayyor mato kg = 1 dona uchun kg × Просчет; xom mato kg = tayyor + xom %.
     """
+    class FabricType(models.TextChoices):
+        MAIN = 'MAIN', 'Asosiy mato'
+        ACCESSORY = 'ACCESSORY', 'Aksesuar'
+
     order_item = models.ForeignKey(OrderItem, on_delete=models.CASCADE, related_name='fabrics', verbose_name="Zakaz modeli")
+    fabric_type = models.CharField(
+        max_length=12,
+        choices=FabricType.choices,
+        default=FabricType.MAIN,
+        db_index=True,
+        verbose_name="Mato turi",
+    )
     name = models.CharField(max_length=120, verbose_name="Mato nomi")
     composition = models.CharField(max_length=150, blank=True, verbose_name="Tarkibi")
     width_cm = models.PositiveIntegerField(null=True, blank=True, verbose_name="Eni (sm)")
@@ -872,6 +883,37 @@ class OrderItemFabric(models.Model):
 
     def __str__(self):
         return f"{self.order_item.article.code}: {self.name} ({self.color})"
+
+
+class OrderFabricReceipt(models.Model):
+    """
+    Managerlar NEW / Mato skladi (TMO): zakaz ichidagi bir xil (eni + gr/m2 + rang kodi + tarkibi)
+    bo'yoqxona partiyasi bo'yicha skladda qabul qilingan haqiqiy mato (kg).
+    """
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='fabric_receipts', verbose_name="Zakaz")
+    batch_key = models.CharField(max_length=320, db_index=True, verbose_name="Partiya kaliti")
+    batch_label = models.CharField(max_length=250, blank=True, verbose_name="Partiya nomi")
+    received_kg = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Qabul qilingan (kg)")
+    lot_code = models.CharField(max_length=100, blank=True, verbose_name="Partiya / Rulon raqami")
+    received_date = models.DateField(default=timezone.localdate, verbose_name="Qabul sanasi")
+    note = models.CharField(max_length=250, blank=True, verbose_name="Izoh")
+    received_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Qabul qilgan",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Tayyor mato ombori qabuli"
+        verbose_name_plural = "Tayyor mato ombori qabullari"
+        ordering = ['-received_date', '-id']
+
+    def __str__(self):
+        return f"{self.order.order_number}: {self.batch_label or self.batch_key} — {self.received_kg} kg"
 
 
 class OrderChangeLog(models.Model):

@@ -761,6 +761,97 @@ def build_fabric_order_xlsx(order):
 
     _configure_print(ws, landscape=True, title_rows='1:5')
 
+    _build_fabric_batches_sheet(wb, order, items)
+
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+BATCH_HEADERS = (
+    "№", "Таркиб қисмлари (Асосий + Аксессуар)", "Артикуллар", "Ранг / Код",
+    "Таркиб", "Эн (см)", "Гр/м2", "Режа тайёр (кг)", "Режа хом (кг)",
+    "Тайёр мато омбори (кг)", "Фарқ (кг)", "Ёпилиш %", "Ҳолат",
+)
+
+
+def _build_fabric_batches_sheet(wb, order, items):
+    """Mato zakazi 2-varaq: bo'yoqxona / tayyor mato ombori partiyalari (bir xil parametrlar birlashgan holda)."""
+    from production.manager_new_fabrics import build_order_fabric_batches
+
+    plan = build_order_fabric_batches(order, items=items)
+    batches = plan['batches']
+
+    ws = wb.create_sheet(title="Партии (Тайёр мато омбори)")
+    cols_count = len(BATCH_HEADERS)  # 13 (A..M)
+
+    _merge_and_style(
+        ws, 1, 1, 1, cols_count,
+        f"ПАРТИИ ТКАНИ (БОЁҚХОНА / ТАЙЁР МАТО ОМБОРИ) — {order.order_number}",
+        font=FONT_TITLE, fill=FILL_NAVY, align=CENTER,
+    )
+    ws.row_dimensions[1].height = 28
+
+    for col, title in enumerate(BATCH_HEADERS, start=1):
+        _cell(ws, 3, col, title, font=FONT_HEAD_DARK, fill=FILL_NAVY, align=CENTER)
+    _apply_outer_border(ws, 3, 1, 3, cols_count, MED_DARK)
+    ws.row_dimensions[3].height = 30
+    ws.freeze_panes = 'A4'
+
+    col_widths = {
+        1: 5.0, 2: 34.0, 3: 20.0, 4: 22.0, 5: 22.0, 6: 9.0, 7: 9.0,
+        8: 14.0, 9: 14.0, 10: 15.0, 11: 13.0, 12: 12.0, 13: 18.0,
+    }
+    status_texts = {
+        'over': "Ортиқча билан",
+        'exact': "100% ёпилди",
+        'partial': "Қисман қабул",
+        'waiting': "Кутилмоқда",
+    }
+
+    r = 4
+    last_data_row = 3
+    for batch in batches:
+        fill = FILL_WHITE if batch['index'] % 2 == 1 else FILL_ZEBRA
+        parts_text = "\n".join(
+            f"{p['fabric_type_label']}: {p['article_code']} · {p['name']} ({float(p['finished_kg']):.1f} кг)"
+            for p in batch['parts']
+        )
+        color_text = " / ".join(x for x in (batch['factory_color_code'], batch['color']) if x) or "—"
+        articles_text = ", ".join(batch['article_codes']) or "—"
+
+        _cell(ws, r, 1, batch['index'], font=FONT_BODY_BOLD, fill=fill)
+        _cell(ws, r, 2, parts_text, font=FONT_BODY, fill=fill, align=LEFT)
+        _cell(ws, r, 3, articles_text, font=FONT_BODY, fill=fill, align=LEFT)
+        _cell(ws, r, 4, color_text, font=FONT_BODY, fill=fill, align=LEFT)
+        _cell(ws, r, 5, batch['composition'] or "—", font=FONT_BODY, fill=fill, align=LEFT)
+        _cell(ws, r, 6, batch['width_cm'], font=FONT_BODY, fill=fill)
+        _cell(ws, r, 7, batch['density_gsm'], font=FONT_BODY, fill=fill)
+        _cell(ws, r, 8, float(batch['planned_finished_kg']), font=FONT_GREEN_BOLD, fill=FILL_GREEN_SOFT, fmt='#,##0.0')
+        _cell(ws, r, 9, float(batch['planned_raw_kg']), font=FONT_NAVY_BOLD, fill=FILL_BLUE_SOFT, fmt='#,##0.0')
+        _cell(ws, r, 10, float(batch['received_kg']), font=FONT_BODY_BOLD, fill=fill, fmt='#,##0.0')
+        _cell(ws, r, 11, f"=J{r}-H{r}", font=FONT_BODY_BOLD, fill=fill, fmt='+#,##0.0;-#,##0.0;0.0')
+        _cell(ws, r, 12, f"=IF(H{r}>0,J{r}/H{r},0)", font=FONT_BODY_BOLD, fill=fill, fmt='0.0%')
+        _cell(ws, r, 13, status_texts.get(batch['status'], "—"), font=FONT_BODY, fill=fill)
+
+        ws.row_dimensions[r].height = _calc_row_height(
+            [(parts_text, col_widths[2]), (articles_text, col_widths[3]), (color_text, col_widths[4])],
+            min_height=22.0,
+        )
+        last_data_row = r
+        r += 1
+
+    if batches:
+        _merge_and_style(ws, r, 1, r, 7, "ИТОГО:", font=FONT_BODY_BOLD, fill=FILL_HEAD_BLUE, align=RIGHT)
+        _cell(ws, r, 8, f"=SUM(H4:H{last_data_row})", font=FONT_GREEN_BOLD, fill=FILL_HEAD_BLUE, fmt='#,##0.0')
+        _cell(ws, r, 9, f"=SUM(I4:I{last_data_row})", font=FONT_NAVY_BOLD, fill=FILL_HEAD_BLUE, fmt='#,##0.0')
+        _cell(ws, r, 10, f"=SUM(J4:J{last_data_row})", font=FONT_BODY_BOLD, fill=FILL_HEAD_BLUE, fmt='#,##0.0')
+        _cell(ws, r, 11, f"=J{r}-H{r}", font=FONT_BODY_BOLD, fill=FILL_HEAD_BLUE, fmt='+#,##0.0;-#,##0.0;0.0')
+        _cell(ws, r, 12, f"=IF(H{r}>0,J{r}/H{r},0)", font=FONT_BODY_BOLD, fill=FILL_HEAD_BLUE, fmt='0.0%')
+        _cell(ws, r, 13, status_texts.get(plan['summary']['status'], "—"), font=FONT_BODY_BOLD, fill=FILL_HEAD_BLUE)
+        _apply_outer_border(ws, r, 1, r, cols_count, MED_DARK)
+        ws.row_dimensions[r].height = 24
+
+    for col in range(1, cols_count + 1):
+        ws.column_dimensions[get_column_letter(col)].width = col_widths.get(col, 12.0)
+    _configure_print(ws, landscape=True, title_rows='1:3')

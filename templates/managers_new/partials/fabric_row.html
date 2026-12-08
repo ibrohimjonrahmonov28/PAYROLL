@@ -16,16 +16,22 @@ Keng ekranda (>= 1536 px) jadval qatori: ustun sarlavhalari article_form.html da
         </button>
     </div>
 
+    <label class="col-span-2 2xl:col-span-1"><span class="{{ lbl }}">Turi *</span>
+        <select name="fabric-{{ fid }}-fabric_type" class="fabric-type-select {{ inp }} font-bold text-xs">
+            <option value="MAIN" {% if row.fabric_type|default:'MAIN' == 'MAIN' %}selected{% endif %}>Asosiy mato</option>
+            <option value="ACCESSORY" {% if row.fabric_type == 'ACCESSORY' %}selected{% endif %}>Aksesuar</option>
+        </select>
+    </label>
     <label class="col-span-2 2xl:col-span-1"><span class="{{ lbl }}">Mato nomi *</span>
-        <input name="fabric-{{ fid }}-name" value="{{ row.name|default:'' }}" required maxlength="120" placeholder="Супрем" class="{{ inp }} font-bold"></label>
+        <input name="fabric-{{ fid }}-name" value="{{ row.name|default:'' }}" required maxlength="120" placeholder="Супрем" class="fabric-name-input {{ inp }} font-bold"></label>
     <label class="col-span-2 2xl:col-span-1"><span class="{{ lbl }}">Rang (nomi va Pantone)</span>
-        <input name="fabric-{{ fid }}-color" value="{{ row.color|default:'' }}" maxlength="120" placeholder="Белый 11-0601" class="{{ inp }}"></label>
+        <input name="fabric-{{ fid }}-color" value="{{ row.color|default:'' }}" maxlength="120" placeholder="Белый 11-0601" class="fabric-color-input {{ inp }}"></label>
     <label class="col-span-2 2xl:col-span-1"><span class="{{ lbl }}">Tarkibi</span>
-        <input name="fabric-{{ fid }}-composition" value="{{ row.composition|default:'' }}" maxlength="150" placeholder="100% хлопок" class="{{ inp }}"></label>
+        <input name="fabric-{{ fid }}-composition" value="{{ row.composition|default:'' }}" maxlength="150" placeholder="100% хлопок" class="fabric-comp-input {{ inp }}"></label>
     <label><span class="{{ lbl }}">Eni, sm</span>
-        <input name="fabric-{{ fid }}-width_cm" value="{{ row.width_cm|default:'' }}" inputmode="numeric" placeholder="185" class="{{ inp }} text-center"></label>
+        <input name="fabric-{{ fid }}-width_cm" value="{{ row.width_cm|default:'' }}" inputmode="numeric" placeholder="185" class="fabric-width-input {{ inp }} text-center"></label>
     <label><span class="{{ lbl }}">Gr/m2</span>
-        <input name="fabric-{{ fid }}-density_gsm" value="{{ row.density_gsm|default:'' }}" inputmode="numeric" placeholder="165" class="{{ inp }} text-center"></label>
+        <input name="fabric-{{ fid }}-density_gsm" value="{{ row.density_gsm|default:'' }}" inputmode="numeric" placeholder="165" class="fabric-gsm-input {{ inp }} text-center"></label>
     <label><span class="{{ lbl }}">1 dona kg *</span>
         <input name="fabric-{{ fid }}-kg_per_piece" value="{{ row.kg_per_piece|default:'' }}" required inputmode="decimal" placeholder="0,255" class="kg-input {{ inp }} text-center"></label>
     <label><span class="{{ lbl }}">Prosjyot % *</span>
@@ -33,7 +39,7 @@ Keng ekranda (>= 1536 px) jadval qatori: ustun sarlavhalari article_form.html da
     <label><span class="{{ lbl }}">Xom %</span>
         <input name="fabric-{{ fid }}-raw_percent" value="{{ row.raw_percent|default:'10' }}" inputmode="decimal" class="raw-input {{ inp }} text-center"></label>
     <label><span class="{{ lbl }}">Fabrika rang kodi</span>
-        <input name="fabric-{{ fid }}-factory_color_code" value="{{ row.factory_color_code|default:'' }}" maxlength="60" class="{{ inp }}"></label>
+        <input name="fabric-{{ fid }}-factory_color_code" value="{{ row.factory_color_code|default:'' }}" maxlength="60" class="fabric-code-input {{ inp }}"></label>
     <label class="col-span-2 2xl:col-span-1"><span class="{{ lbl }}">Eksport sanasi</span>
         <input type="date" name="fabric-{{ fid }}-export_date" value="{{ row.export_date|default:'' }}" class="{{ inp }}"></label>
 

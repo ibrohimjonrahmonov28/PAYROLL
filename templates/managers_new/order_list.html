@@ -43,6 +43,7 @@
                     <th class="px-4 py-3 text-left">Buyurtma sanasi</th>
                     <th class="px-4 py-3 text-right">Artikullar</th>
                     <th class="px-4 py-3 text-right">Jami dona</th>
+                    <th class="px-4 py-3 text-left">Tayyor mato ombori</th>
                     <th class="px-4 py-3 text-left">Status</th>
                     {% if request.user.is_superadmin %}<th class="px-4 py-3 text-left">Menejer</th>{% endif %}
                 </tr>
@@ -55,12 +56,24 @@
                     <td class="px-4 py-3 text-slate-300">{{ o.order_date|date:"d.m.Y" }}</td>
                     <td class="px-4 py-3 text-right text-slate-300">{{ o.items_count }}</td>
                     <td class="px-4 py-3 text-right font-bold text-white">{{ o.total_quantity }}</td>
+                    <td class="px-4 py-3 text-xs">
+                        {% if o.fabric_closure and o.fabric_closure.has_receipts %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-black {% if o.fabric_closure.status == 'over' or o.fabric_closure.status == 'exact' %}bg-emerald-500/15 text-emerald-300 border border-emerald-500/30{% else %}bg-amber-500/15 text-amber-300 border border-amber-500/30{% endif %}">
+                                {{ o.fabric_closure.closure_pct|floatformat:1 }}%
+                                {% if o.fabric_closure.diff_pct > 0 %}
+                                    <span>(+{{ o.fabric_closure.diff_pct|floatformat:1 }}%)</span>
+                                {% endif %}
+                            </span>
+                        {% else %}
+                            <span class="text-slate-500">—</span>
+                        {% endif %}
+                    </td>
                     <td class="px-4 py-3">{% include 'managers_new/partials/status_badge.html' with status=o.status %}</td>
                     {% if request.user.is_superadmin %}<td class="px-4 py-3 text-slate-300">{{ o.manager.get_full_name|default:o.manager.username|default:"—" }}</td>{% endif %}
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="7" class="px-4 py-10 text-center text-slate-400">
+                    <td colspan="8" class="px-4 py-10 text-center text-slate-400">
                         Hali zakaz yo'q. <a href="{% url 'managers_new:order_create' %}" class="text-emerald-400 font-bold">Yangi zakaz oching</a>.
                     </td>
                 </tr>
