@@ -2716,4 +2716,197 @@ class OtkAcceptContainerReleaseTest(MetoFlowBase):
         self.assertEqual(self.box.status, Box.Status.CANCELLED)
 
 
+class ShipmentRecallToBoshSkladTest(MetoFlowBase):
+    """Jo'natilgan (yo'ldagi) yuk xati yoki undagi alohida pastalni Bosh skladga qaytarish."""
+
+    def _ship_two(self):
+        batch2 = self.cut('11-2', m=30, l=20)
+        codes1 = self.ready(self.batch, kg='12.5')
+        codes2 = self.ready(batch2, kg='8.0')
+        shipment = meto_flow.create_shipment(
+            [self.batch, batch2],
+            codes1 + codes2,
+            self.sklad,
+            vehicle='50A123BC',
+            driver='Ali',
+        )
+        return batch2, codes1, codes2, shipment
+
+    def test_full_shipment_recall_returns_all_pastals_directly_to_bosh_sklad(self):
+        batch2, codes1, codes2, shipment = self._ship_two()
+        box_count_before = Box.objects.exclude(status=Box.Status.CANCELLED).count()
+        total_shipments_before = Shipment.objects.count()
+
+        res = self.post_json(
+            self.sklad,
+            reverse('meto_hub_flow_api_shipment_recall', args=[shipment.id]),
+            {'note': "Xato yuklandi"},
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        data = res.json()
+        self.assertEqual((data['status'], data['recalled_count'], data['closed']), ('OK', 2, True))
+        self.assertIn("avtomatik Bosh skladga tushdi", data['message'])
+
+        shipment.refresh_from_db()
+        self.assertEqual(shipment.status, Shipment.Status.CLOSED)
+        self.assertIsNotNone(shipment.closed_at)
+        for line in shipment.lines.all():
+            self.assertEqual(line.status, ShipmentPastal.Status.RETURNED)
+            self.assertEqual(line.resolved_by_id, self.sklad.id)
+            self.assertIsNotNone(line.resolved_at)
+            self.assertIn('Xato yuklandi', line.note)
+
+        # Pastallar darhol Bosh skladga (SKLAD / HQ) tushgan, kg va qabul ma'lumoti saqlangan
+        for batch, expected_kg in ((self.batch, Decimal('12.5')), (batch2, Decimal('8.0'))):
+            batch.refresh_from_db()
+            flow = meto_flow.get_flow(batch)
+            self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.SKLAD, 'HQ'))
+            self.assertIsNotNone(flow.sklad_received_at)
+            self.assertEqual(batch.actual_weight_kg, expected_kg)
+
+        # Konteynerlar FILLED / HQ holatiga qaytgan, qutiga bog'langanligicha qolgan
+        for code in codes1 + codes2:
+            c = meto_flow.find_container(code)
+            self.assertEqual((c.status, c.branch), (Container.Status.FILLED, 'HQ'))
+            self.assertIsNotNone(c.box_id)
+            ev = ContainerEvent.objects.filter(container=c).order_by('-id').first()
+            self.assertEqual((ev.action, ev.branch), (ContainerEvent.Action.RETURNED, 'HQ'))
+
+        # Oltin qoida: quti va stikerlar o'zgarmagan; Uychi→Koson qaytarish yuk xati yaratilmagan
+        self.assertEqual(Box.objects.exclude(status=Box.Status.CANCELLED).count(), box_count_before)
+        self.assertEqual(Shipment.objects.count(), total_shipments_before)
+
+        # Uychida kelayotgan yuk bo'sh, Koson skladda esa pastallar va kg tiklangan
+        self.client.force_login(self.sklad)
+        partial = self.client.get(reverse('meto_hub_flow_sklad'), {'partial': '1'}).json()
+        self.assertEqual(partial['ship_counts']['dispatched'], 0)
+        self.assertEqual(partial['total_all_count'], 2)
+        self.assertEqual(partial['total_kg'], '20.5')
+
+        # Qaytgan pastalni darhol Koson patogiga berish yoki qayta jo'natish mumkin
+        meto_flow.give_to_patok(self.batch, 3, codes1, self.sklad)
+        self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.AT_PATOK)
+
+    def test_single_line_recall_returns_only_selected_pastal_and_keeps_others_in_transit(self):
+        batch2, codes1, codes2, shipment = self._ship_two()
+        line1 = shipment.lines.get(batch=self.batch)
+        line2 = shipment.lines.get(batch=batch2)
+
+        res1 = self.post_json(
+            self.sklad,
+            reverse('meto_hub_flow_api_shipment_line_recall', args=[line1.id]),
+            {'note': "Noto'g'ri zakaz"},
+        )
+        self.assertEqual(res1.status_code, 200, res1.content)
+        self.assertFalse(res1.json()['closed'])
+
+        shipment.refresh_from_db()
+        line1.refresh_from_db()
+        line2.refresh_from_db()
+        self.assertEqual(shipment.status, Shipment.Status.IN_TRANSIT)
+        self.assertEqual(line1.status, ShipmentPastal.Status.RETURNED)
+        self.assertEqual(line2.status, ShipmentPastal.Status.IN_TRANSIT)
+
+        # 1-pastal Bosh skladda, 2-pastal esa hamon yo'lda
+        self.assertEqual((meto_flow.get_flow(self.batch).stage, meto_flow.get_flow(self.batch).branch),
+                         (PastalFlow.Stage.SKLAD, 'HQ'))
+        self.assertEqual(meto_flow.get_flow(batch2).stage, PastalFlow.Stage.IN_TRANSIT)
+        for code in codes1:
+            self.assertEqual((meto_flow.find_container(code).status, meto_flow.find_container(code).branch),
+                             (Container.Status.FILLED, 'HQ'))
+        for code in codes2:
+            self.assertEqual(meto_flow.find_container(code).status, Container.Status.IN_TRANSIT)
+
+        # Qolgan 2-pastal ham qaytarilganda yuk xati yopiladi
+        res2 = self.post_json(
+            self.sklad,
+            reverse('meto_hub_flow_api_shipment_line_recall', args=[line2.id]),
+            {},
+        )
+        self.assertEqual(res2.status_code, 200, res2.content)
+        self.assertTrue(res2.json()['closed'])
+        shipment.refresh_from_db()
+        self.assertEqual(shipment.status, Shipment.Status.CLOSED)
+        self.assertEqual((meto_flow.get_flow(batch2).stage, meto_flow.get_flow(batch2).branch),
+                         (PastalFlow.Stage.SKLAD, 'HQ'))
+
+    def test_recall_on_partially_accepted_shipment_and_invalid_states(self):
+        batch2, codes1, codes2, shipment = self._ship_two()
+        line1 = shipment.lines.get(batch=self.batch)
+        line2 = shipment.lines.get(batch=batch2)
+
+        # Uychi 1-pastalni qabul qilib qo'ydi
+        meto_flow.receive_line(line1, codes1, self.uychi)
+
+        # Allaqachon qabul qilingan 1-qatorni qaytarib bo'lmaydi
+        bad_line = self.post_json(
+            self.sklad,
+            reverse('meto_hub_flow_api_shipment_line_recall', args=[line1.id]),
+            {},
+        )
+        self.assertEqual(bad_line.status_code, 400)
+
+        # Butun yuk xati qaytarilganda faqat yo'ldagi 2-pastal Bosh skladga tushadi, 1-pastal Uychida qoladi
+        ok_ship = self.post_json(
+            self.sklad,
+            reverse('meto_hub_flow_api_shipment_recall', args=[shipment.id]),
+            {},
+        )
+        self.assertEqual(ok_ship.status_code, 200, ok_ship.content)
+        self.assertEqual((ok_ship.json()['recalled_count'], ok_ship.json()['closed']), (1, True))
+        line1.refresh_from_db()
+        line2.refresh_from_db()
+        self.assertEqual(line1.status, ShipmentPastal.Status.ACCEPTED)
+        self.assertEqual(line2.status, ShipmentPastal.Status.RETURNED)
+        self.assertEqual(meto_flow.get_flow(self.batch).branch, 'UYCHI')
+        self.assertEqual((meto_flow.get_flow(batch2).stage, meto_flow.get_flow(batch2).branch),
+                         (PastalFlow.Stage.SKLAD, 'HQ'))
+
+        # Yopilgan yuk xatini qaytarib bo'lmaydi
+        closed_err = self.post_json(
+            self.sklad,
+            reverse('meto_hub_flow_api_shipment_recall', args=[shipment.id]),
+            {},
+        )
+        self.assertEqual(closed_err.status_code, 400)
+
+        # Uychi → Koson qaytarish yuk xatini bu tugma bilan qaytarib bo'lmaydi
+        codes_r = self.ready(self.cut('11-3'), kg='5.0')
+        ship_r = meto_flow.create_shipment([CuttingBatch.objects.get(pastal_code='11-3')], codes_r, self.sklad)
+        back = meto_flow.return_line(ship_r.lines.first(), self.uychi, note='Uychidan qaytish')
+        wrong_dir = self.post_json(
+            self.sklad,
+            reverse('meto_hub_flow_api_shipment_recall', args=[back.id]),
+            {},
+        )
+        self.assertEqual(wrong_dir.status_code, 400)
+
+    def test_permissions_and_sklad_modal_ui_controls(self):
+        batch2, _c1, _c2, shipment = self._ship_two()
+        line1 = shipment.lines.get(batch=self.batch)
+
+        # Uychi skladi va Tasnif qaytarish API siga kira olmaydi
+        for role_user in (self.uychi, self.tasnif):
+            r1 = self.post_json(role_user, reverse('meto_hub_flow_api_shipment_recall', args=[shipment.id]), {})
+            self.assertIn(r1.status_code, (302, 403))
+            r2 = self.post_json(role_user, reverse('meto_hub_flow_api_shipment_line_recall', args=[line1.id]), {})
+            self.assertIn(r2.status_code, (302, 403))
+
+        # Sklad sahifasida ham, partial da ham Qaytarish tugmalari ko'rinadi
+        self.client.force_login(self.sklad)
+        page = self.client.get(reverse('meto_hub_flow_sklad'))
+        self.assertEqual(page.status_code, 200)
+        html = page.content.decode()
+        self.assertIn(f"recallShipment({shipment.id},", html)
+        self.assertIn(f"recallShipmentLine({line1.id},", html)
+        partial = self.client.get(reverse('meto_hub_flow_sklad'), {'partial': '1'}).json()
+        self.assertIn(f"recallShipment({shipment.id},", partial['sections']['dispatched-body'])
+        self.assertIn(f"recallShipmentLine({line1.id},", partial['sections']['dispatched-body'])
+
+        # METO ham STEP_ROLES['sklad'] ichida — qaytarishi mumkin
+        r_meto = self.post_json(self.meto, reverse('meto_hub_flow_api_shipment_line_recall', args=[line1.id]), {})
+        self.assertEqual(r_meto.status_code, 200, r_meto.content)
+        self.assertEqual(meto_flow.get_flow(batch2).stage, PastalFlow.Stage.IN_TRANSIT)
+
+
 

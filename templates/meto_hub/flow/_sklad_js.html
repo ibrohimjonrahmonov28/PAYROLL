@@ -13,6 +13,8 @@ Bosh sklad / Uychi sahifasi: jonli yangilanish va ro'yxat amallari.
         const KG_URL = "{% url 'meto_hub_flow_sklad_receive' 0 %}";
         const VERIFY_URL = "{% url 'meto_hub_flow_api_shipment_request_verification' %}";
         const CANCEL_URL = "{% url 'meto_hub_flow_api_shipment_cancel_verification' 0 %}";
+        const RECALL_SHIP_URL = "{% url 'meto_hub_flow_api_shipment_recall' 0 %}";
+        const RECALL_LINE_URL = "{% url 'meto_hub_flow_api_shipment_line_recall' 0 %}";
         const state = { f: "{{ sklad_filter|escapejs }}", q: "{{ sklad_q|escapejs }}" };
         let inflight = false, queued = false, changedTimer = null, searchTimer = null;
 
@@ -218,6 +220,22 @@ Bosh sklad / Uychi sahifasi: jonli yangilanish va ro'yxat amallari.
             if (!confirm("Tekshiruvni bekor qilishni tasdiqlaysizmi? Pastallar qayta skladdagi ro'yxatga qaytadi.")) return;
             const r = await postJSON(CANCEL_URL.replace('/0/', `/${shipmentId}/`), {});
             toast(r.data.message || (r.ok ? 'Bekor qilindi' : 'Xatolik'), r.ok);
+            if (r.ok) refresh();
+        };
+
+        window.recallShipment = async function (shipmentId, shipmentNumber) {
+            const note = prompt(`${shipmentNumber} yuk xatini Bosh skladga qaytarishni tasdiqlaysizmi?\nPastallar avtomatik Bosh skladga tushadi. Sababi (ixtiyoriy):`, '');
+            if (note === null) return;
+            const r = await postJSON(RECALL_SHIP_URL.replace('/0/', `/${shipmentId}/`), { note: note.trim() });
+            toast(r.data.message || (r.ok ? 'Bosh skladga qaytarildi' : 'Xatolik'), r.ok);
+            if (r.ok) refresh();
+        };
+
+        window.recallShipmentLine = async function (lineId, pastal, shipmentNumber) {
+            const note = prompt(`${shipmentNumber} yuk xatidan «${pastal}» pastalini Bosh skladga qaytarishni tasdiqlaysizmi?\nPastal avtomatik Bosh skladga tushadi. Sababi (ixtiyoriy):`, '');
+            if (note === null) return;
+            const r = await postJSON(RECALL_LINE_URL.replace('/0/', `/${lineId}/`), { note: note.trim() });
+            toast(r.data.message || (r.ok ? 'Bosh skladga qaytarildi' : 'Xatolik'), r.ok);
             if (r.ok) refresh();
         };
 

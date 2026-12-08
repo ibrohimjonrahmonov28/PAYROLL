@@ -920,6 +920,77 @@ def return_line(line, user, note=''):
     return back
 
 
+def _recall_line_locked(line, user, now, note=''):
+    """Jo'natilgan yuk xatidagi bitta pastalni darhol Bosh skladga (SKLAD/HQ) qaytarish."""
+    batch = CuttingBatch.objects.select_for_update().get(id=line.batch_id)
+    flow = get_flow(batch)
+    if flow.stage != PastalFlow.Stage.IN_TRANSIT:
+        raise FlowError(f"{batch.pastal_code or batch.name}: pastal yo'lda emas ({flow.get_stage_display()}).")
+    clean_note = (note or '').strip()
+    line_note = f"Bosh skladga qaytarildi: {clean_note}" if clean_note else "Bosh skladga qaytarildi"
+
+    line.status = ShipmentPastal.Status.RETURNED
+    line.resolved_by = user
+    line.resolved_at = now
+    line.note = line_note[:300]
+    line.save(update_fields=['status', 'resolved_by', 'resolved_at', 'note'])
+
+    flow.stage = PastalFlow.Stage.SKLAD
+    flow.branch = 'HQ'
+    flow.save(update_fields=['stage', 'branch', 'updated_at'])
+
+    containers = Container.objects.select_for_update(of=('self',)).filter(box__cutting_batch_item__batch=batch)
+    for container in containers:
+        if container.status == Container.Status.IN_TRANSIT:
+            _set_status(
+                container,
+                Container.Status.FILLED,
+                ContainerEvent.Action.RETURNED,
+                user,
+                branch='HQ',
+                note=f"{line.shipment.number} — {line_note}",
+            )
+    return batch
+
+
+def recall_shipment(shipment, user, note=''):
+    """Xato jo'natilgan (yo'ldagi) yuk xatini Bosh skladga qaytarish — pastallar avtomatik SKLAD/HQ ga tushadi."""
+    with transaction.atomic():
+        shipment = Shipment.objects.select_for_update().get(id=shipment.id)
+        if not (shipment.source_branch == 'HQ' and shipment.destination_branch == 'UYCHI'):
+            raise FlowError("Faqat Kosondan Uychiga jo'natilgan yuk xatini Bosh skladga qaytarish mumkin.")
+        if shipment.status != Shipment.Status.IN_TRANSIT:
+            raise FlowError("Faqat yo'ldagi (jo'natilgan) yuk xatini qaytarish mumkin.")
+        lines = list(
+            shipment.lines.select_for_update(of=('self',))
+            .select_related('shipment', 'batch')
+            .filter(status=ShipmentPastal.Status.IN_TRANSIT)
+            .order_by('id')
+        )
+        if not lines:
+            raise FlowError("Bu yuk xatida yo'lda turgan pastal qolmagan.")
+        now = timezone.now()
+        recalled = [_recall_line_locked(line, user, now, note=note) for line in lines]
+        _close_if_done(shipment)
+    return shipment, recalled
+
+
+def recall_shipment_line(line, user, note=''):
+    """Jo'natilgan yuk xatidagi alohida bitta xato pastalni Bosh skladga (SKLAD/HQ) qaytarish."""
+    with transaction.atomic():
+        shipment_id = line.shipment_id
+        shipment = Shipment.objects.select_for_update().get(id=shipment_id)
+        line = ShipmentPastal.objects.select_for_update(of=('self',)).select_related('batch').get(id=line.id)
+        line.shipment = shipment
+        if not (shipment.source_branch == 'HQ' and shipment.destination_branch == 'UYCHI'):
+            raise FlowError("Faqat Kosondan Uychiga jo'natilgan pastalni Bosh skladga qaytarish mumkin.")
+        if shipment.status != Shipment.Status.IN_TRANSIT or line.status != ShipmentPastal.Status.IN_TRANSIT:
+            raise FlowError("Bu pastal allaqachon ko'rib chiqilgan yoki yo'lda emas.")
+        batch = _recall_line_locked(line, user, timezone.now(), note=note)
+        _close_if_done(shipment)
+    return shipment, line, batch
+
+
 # ------------------------------------------------------------------ OTK v2 va sanoqchi: ta'mir konteyneri, bo'shash
 
 def is_box_inspected(box):

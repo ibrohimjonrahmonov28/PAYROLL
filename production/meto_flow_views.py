@@ -1637,6 +1637,42 @@ def api_shipment_receive_all(request, shipment_id):
 
 @_api('sklad')
 @require_POST
+def api_shipment_recall(request, shipment_id):
+    """Jo'natilgan (yo'ldagi) yuk xatini Bosh skladga qaytarish — pastallar avtomatik SKLAD/HQ ga tushadi."""
+    data = _json(request)
+    shipment = get_object_or_404(Shipment, id=shipment_id)
+    note = (data.get('note') or '').strip()
+    shipment, recalled = flow_logic.recall_shipment(shipment, request.user, note=note)
+    names = [_name(b) for b in recalled[:5]]
+    preview = ', '.join(names) + (f" (+{len(recalled) - 5} ta)" if len(recalled) > 5 else '')
+    return JsonResponse({
+        'status': 'OK',
+        'shipment_id': shipment.id,
+        'recalled_count': len(recalled),
+        'closed': shipment.status == Shipment.Status.CLOSED,
+        'message': f"{shipment.number}: {len(recalled)} ta pastal ({preview}) avtomatik Bosh skladga tushdi!",
+    })
+
+
+@_api('sklad')
+@require_POST
+def api_shipment_line_recall(request, line_id):
+    """Jo'natilgan yuk xatidagi alohida pastalni Bosh skladga qaytarish."""
+    data = _json(request)
+    line = get_object_or_404(ShipmentPastal, id=line_id)
+    note = (data.get('note') or '').strip()
+    shipment, _line_obj, batch = flow_logic.recall_shipment_line(line, request.user, note=note)
+    return JsonResponse({
+        'status': 'OK',
+        'shipment_id': shipment.id,
+        'batch_id': batch.id,
+        'closed': shipment.status == Shipment.Status.CLOSED,
+        'message': f"{shipment.number} · {_name(batch)} avtomatik Bosh skladga tushdi!",
+    })
+
+
+@_api('sklad')
+@require_POST
 def api_ship(request):
     data = _json(request)
     batches = list(flow_logic.v2_batches().filter(id__in=_ids(data.get('batch_ids'))))
