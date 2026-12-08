@@ -355,11 +355,14 @@ def manager_order_update_status(request, order_id: int):
     if request.method == 'POST':
         new_status = request.POST.get('status', '').strip()
         if new_status in dict(Order.Status.choices):
-            order.status = new_status
-            order.save(update_fields=['status'])
-            if new_status == Order.Status.CANCELLED:
-                order.boxes.exclude(status=Box.Status.CANCELLED).update(status=Box.Status.CANCELLED)
-                Ticket.objects.filter(box__order=order, status=Ticket.Status.PENDING).update(status=Ticket.Status.CANCELLED)
+            with transaction.atomic():
+                order.status = new_status
+                order.save(update_fields=['status'])
+                if new_status == Order.Status.CANCELLED:
+                    from .meto_flow import release_containers_for_boxes
+                    release_containers_for_boxes(order.boxes.all(), request.user, note="Zakaz bekor qilindi")
+                    order.boxes.exclude(status=Box.Status.CANCELLED).update(status=Box.Status.CANCELLED)
+                    Ticket.objects.filter(box__order=order, status=Ticket.Status.PENDING).update(status=Ticket.Status.CANCELLED)
             messages.success(request, f"'{order.order_number}' zakazi holati '{order.get_status_display()}' ga o'zgartirildi.")
         else:
             messages.error(request, "Noto'g'ri zakaz holati tanlandi!")
@@ -382,7 +385,10 @@ def manager_order_delete(request, order_id: int):
             return redirect('manager_order_detail', order_id=order.id)
 
         order_num = order.order_number
-        order.delete()
+        with transaction.atomic():
+            from .meto_flow import release_containers_for_boxes
+            release_containers_for_boxes(order.boxes.all(), request.user, note="Zakaz o'chirildi", include_repair=True)
+            order.delete()
         messages.success(request, f"'{order_num}' zakazi butunlay o'chirildi.")
         return redirect('manager_dashboard')
     messages.error(request, "Noto'g'ri so'rov usuli.")

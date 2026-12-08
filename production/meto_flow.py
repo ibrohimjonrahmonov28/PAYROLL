@@ -499,7 +499,9 @@ def adopt_problem(box, batch=None):
     if batch.dispatch_status not in (CuttingBatch.DispatchStatus.WAITING, CuttingBatch.DispatchStatus.REJECTED) \
             or batch.assigned_screen is not None or batch.waybill_id is not None:
         return f"{name} allaqachon patokka yoki yuk xatiga berilgan — konteynerga biriktirib bo'lmaydi."
-    if box.is_controlled or _active_boxes(batch).filter(is_controlled=True).exists():
+    if is_box_inspected(box) or _active_boxes(batch).filter(
+        Q(is_controlled=True) | Q(controlled_at__isnull=False) | Q(controlled_repair_qty__gt=0)
+    ).exists():
         return f"{name} allaqachon OTK dan o'tgan — konteynerga biriktirib bo'lmaydi."
     if Ticket.objects.filter(box__cutting_batch_item__batch=batch, status=Ticket.Status.SCANNED).exists():
         return f"{name} tikuvga kirib bo'lgan (bilet skanerlangan) — konteynerga biriktirib bo'lmaydi."
@@ -550,6 +552,8 @@ def link_container(raw_box, raw_container, user):
         box = Box.objects.select_for_update(of=('self',)).select_related('cutting_batch_item__batch').get(id=box.id)
         if box.status == Box.Status.CANCELLED:
             raise FlowError(f"{box.box_code} qutisi bekor qilingan — yangi stikerni uring.")
+        if is_box_inspected(box):
+            raise FlowError(f"{box.box_code} allaqachon OTK dan o'tgan — konteynerga biriktirib bo'lmaydi.")
         existing = Container.objects.filter(box=box).first()
         if existing:
             raise FlowError(f"{box.box_code} allaqachon {existing.code} konteynerida.")
@@ -918,10 +922,46 @@ def return_line(line, user, note=''):
 
 # ------------------------------------------------------------------ OTK v2 va sanoqchi: ta'mir konteyneri, bo'shash
 
+def is_box_inspected(box):
+    """Quti OTK tekshiruvidan o'tgan yoki ta'mirda bo'lsa True."""
+    return bool(box.is_controlled or box.controlled_at or box.controlled_repair_qty > 0)
+
+
 def release(container, user, note=''):
     box = container.box
     container.box, container.repair_receipt, container.linked_at = None, None, None
     _set_status(container, Container.Status.EMPTY, ContainerEvent.Action.RELEASED, user, box=box, note=note)
+
+
+def release_box_on_otk_accept(box, user, note="OTK qabul qildi — konteyner bo'shadi"):
+    """OTK qutini qabul qilishi bilan unga biriktirilgan katta konteynerni darhol uzib bo'shatadi."""
+    with transaction.atomic():
+        container = Container.objects.select_for_update().filter(box=box).first()
+        if container is None:
+            return None
+        code = container.code
+        release(container, user, note=note)
+        return code
+
+
+def release_containers_for_boxes(boxes, user, note="Quti bekor qilindi", include_repair=False):
+    """Bekor qilingan yoki o'chirilgan qutilarga bog'liq konteynerlarni bo'shatish."""
+    if hasattr(boxes, 'values_list'):
+        box_ids = list(boxes.values_list('id', flat=True))
+    else:
+        box_ids = [b.id if hasattr(b, 'id') else int(b) for b in boxes if b is not None]
+    if not box_ids:
+        return 0
+    released = 0
+    with transaction.atomic():
+        for container in Container.objects.select_for_update().filter(box_id__in=box_ids):
+            release(container, user, note=note)
+            released += 1
+        if include_repair:
+            for container in Container.objects.select_for_update().filter(repair_receipt__box_id__in=box_ids):
+                release(container, user, note=note)
+                released += 1
+    return released
 
 
 def check_repair_container(raw):
@@ -966,7 +1006,7 @@ def after_repair_return(box, closed_receipt, next_receipt, fixed_qty, user):
                     note=f"qayta ta'mir: {next_receipt.cycle}-ta'mir")
     elif not fixed_qty:
         release(container, user, note="ta'mirdan 1-sort chiqmadi")
-    else:
+    elif container.status != Container.Status.AT_PATOK:
         _set_status(container, Container.Status.AT_PATOK, ContainerEvent.Action.RECEIVED, user, box=box,
                     note=f"{closed_receipt.cycle}-ta'mirdan qaytdi")
 

@@ -14,7 +14,7 @@ from accounts.models import User, Worker
 from production import meto_flow
 from production.container_services import create_containers
 from production.meto_flow import FlowError
-from production.models import (Article, ArticleOperation, Box, Container, ContainerEvent, CuttingBatch,
+from production.models import (Article, ArticleOperation, Box, Container, ContainerEvent, ControlSetting, CuttingBatch,
                                CuttingBatchItem, Operation, Order, OrderItem, OrderItemSize, PastalFlow, RepairReceipt,
                                Shipment, ShipmentPastal, Ticket)
 
@@ -2621,5 +2621,99 @@ class TabletPastalLockTest(MetoFlowBase):
         html = self.client.get(reverse('meto_hub_tablet')).content.decode()
         self.assertNotIn('Model </script>', html)
         self.assertIn('Model \\u003C/script\\u003E', html)
+
+
+class OtkAcceptContainerReleaseTest(MetoFlowBase):
+    """OTK qutini scan qilib 'Tasdiqlash va qabul qilish' bosganda konteyner darhol bo'shashi va barcha chet holatlar."""
+
+    def setUp(self):
+        super().setUp()
+        codes = self.ready()
+        meto_flow.give_to_patok(self.batch, 3, codes, self.sklad)
+        self.box = self.boxes()[0]
+        self.big = Container.objects.get(box=self.box)
+        self.small = self.new_containers(1, 'SMALL')[0]
+        self.client.force_login(self.otk)
+
+    def test_accept_api_releases_container_before_submit_and_is_idempotent(self):
+        # 1. OTK /api/accept/ bosilishi bilan (hali /api/submit/ chaqirilmasdan!) konteyner bo'shaydi
+        res = self.post_json(self.otk, reverse('control:api_accept'), {'box_id': self.box.id})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual((res.json()['status'], res.json()['released_container']), ('OK', self.big.code))
+
+        self.big.refresh_from_db()
+        self.assertEqual((self.big.status, self.big.box, self.big.linked_at), (Container.Status.EMPTY, None, None))
+        self.assertEqual(ContainerEvent.objects.filter(container=self.big, action=ContainerEvent.Action.RELEASED).count(), 1)
+
+        # 2. Keyin /api/submit/ bosilganda ikkinchi RELEASED yozuvi qo'shilmaydi va saqlash xatosiz o'tadi
+        sub = self.post_json(self.otk, reverse('control:api_submit'), {
+            'box_id': self.box.id, 'mode': 'INITIAL', 'total_qty': self.box.quantity,
+            'second_sort_qty': 0, 'repair_qty': 0,
+        })
+        self.assertEqual(sub.status_code, 200, sub.content)
+        self.assertEqual(sub.json()['status'], 'OK')
+        self.assertEqual(ContainerEvent.objects.filter(container=self.big, action=ContainerEvent.Action.RELEASED).count(), 1)
+
+    def test_accept_api_blocks_when_all_operations_required_and_unscanned(self):
+        ControlSetting.objects.create(require_all_operations_scanned=True)
+        res = self.post_json(self.otk, reverse('control:api_accept'), {'box_id': self.box.id})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()['status'], 'UNSCANNED_OPERATIONS')
+        self.big.refresh_from_db()
+        self.assertEqual((self.big.status, self.big.box_id), (Container.Status.AT_PATOK, self.box.id))
+
+    def test_both_control_pages_call_api_accept_on_step2_transition(self):
+        accept_url = reverse('control:api_accept')
+        self.assertContains(self.client.get(reverse('control:home')), accept_url)
+        self.assertContains(self.client.get(reverse('control:v2_home')), accept_url)
+
+    def test_repair_return_on_classic_control_releases_remaining_big_and_small(self):
+        # Ilgari ta'mirga yuborilgan va katta konteyneri ham qolib ketgan holat
+        sub1 = self.post_json(self.otk, reverse('control:v2_api_submit'), {
+            'box_id': self.box.id, 'mode': 'INITIAL', 'total_qty': self.box.quantity,
+            'repair_qty': 2, 'repair_container': self.small.code,
+        })
+        self.assertEqual(sub1.status_code, 200, sub1.content)
+        # Simulyatsiya: agar katta konteyner bog'lanib qolgan bo'lsa ham REPAIR_RETURN uni bo'shatadi
+        Container.objects.filter(id=self.big.id).update(box=self.box, status=Container.Status.AT_PATOK)
+
+        sub2 = self.post_json(self.otk, reverse('control:api_submit'), {
+            'box_id': self.box.id, 'mode': 'REPAIR_RETURN', 'defect_qty': 2, 're_repair_qty': 0,
+        })
+        self.assertEqual(sub2.status_code, 200, sub2.content)
+        self.big.refresh_from_db()
+        self.small.refresh_from_db()
+        self.assertEqual((self.big.status, self.big.box_id), (Container.Status.EMPTY, None))
+        self.assertEqual((self.small.status, self.small.repair_receipt_id), (Container.Status.EMPTY, None))
+
+    def test_completed_lookup_self_heals_and_relinking_inspected_box_is_blocked(self):
+        self.post_json(self.otk, reverse('control:api_submit'), {
+            'box_id': self.box.id, 'mode': 'INITIAL', 'total_qty': self.box.quantity,
+            'second_sort_qty': 0, 'repair_qty': 0,
+        })
+        # Eski davrdan qolib ketgan holatni tiklab tekshiramiz: lookup bo'shatishi kerak
+        Container.objects.filter(id=self.big.id).update(box=self.box, status=Container.Status.AT_PATOK)
+        lk = self.client.get(reverse('control:api_lookup'), {'code': f'CONTROL:{self.box.box_code}'})
+        self.assertEqual(lk.status_code, 200)
+        self.big.refresh_from_db()
+        self.assertEqual((self.big.status, self.big.box_id), (Container.Status.EMPTY, None))
+
+        # OTK dan o'tgan qutini SKLAD bosqichida qayta konteynerga bog'lab bo'lmaydi
+        PastalFlow.objects.filter(batch=self.batch).update(stage=PastalFlow.Stage.SKLAD)
+        other = self.new_containers(1)[0]
+        with self.assertRaisesRegex(FlowError, "OTK dan o'tgan"):
+            meto_flow.link_container(f'CONTROL:{self.box.box_code}', other.code, self.sklad)
+
+    def test_cancel_order_releases_linked_containers(self):
+        # manager_order_update_status -> CANCELLED barcha konteynerlarni bo'shatishi kerak
+        self.client.force_login(self.admin)
+        self.client.post(reverse('manager_order_update_status', args=[self.order.id]), {
+            'status': Order.Status.CANCELLED,
+        })
+        self.big.refresh_from_db()
+        self.assertEqual((self.big.status, self.big.box_id), (Container.Status.EMPTY, None))
+        self.box.refresh_from_db()
+        self.assertEqual(self.box.status, Box.Status.CANCELLED)
+
 
 

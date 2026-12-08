@@ -1946,9 +1946,11 @@
             input.value = val;
         }
 
+        let isAcceptingBox = false;
+
         // 1-QADAMDAN 2-QADAMGA O'TISH (TASDIQLASH VA QABUL QILISH BOSILGANDA)
-        function proceedToStep2() {
-            if (!currentBox) return;
+        async function proceedToStep2() {
+            if (!currentBox || isAcceptingBox) return;
 
             const isRepair = (currentBox.mode === 'REPAIR_RETURN');
 
@@ -1974,6 +1976,41 @@
                 alert(`Qutidagi asl son (${defaultQty} dona) dan faqat ±2 dona (${bounds.min}–${bounds.max} oralig'ida) kiritish mumkin!`);
                 document.getElementById('input-box-qty').value = Math.min(bounds.max, Math.max(bounds.min, currentVerifiedQty));
                 return;
+            }
+
+            // OTK qutini qabul qilishi bilan biriktirilgan konteynerni darhol uzib bo'shatish
+            const acceptBtn = document.getElementById('btn-confirm-accept');
+            isAcceptingBox = true;
+            if (acceptBtn) acceptBtn.disabled = true;
+            try {
+                const res = await fetch(`{% url 'control:api_accept' %}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({ box_id: currentBox.id })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    if (data.status === 'UNSCANNED_OPERATIONS') {
+                        playSound('error');
+                        showUnscannedModal(data.missing_operations || []);
+                        return;
+                    }
+                    if (res.status === 400 || res.status === 403) {
+                        playSound('error');
+                        alert(data.message || "Qutini qabul qilib bo'lmadi!");
+                        return;
+                    }
+                } else if (data.released_container) {
+                    currentBox.big_container = null;
+                }
+            } catch (err) {
+                console.warn('OTK accept container release fallback:', err);
+            } finally {
+                isAcceptingBox = false;
+                if (acceptBtn) acceptBtn.disabled = false;
             }
 
             // 3. Step 2 boshlang'ich qiymatlari

@@ -312,8 +312,10 @@ def meto_reset_item(request, item_id: int):
     with transaction.atomic():
         # Qutilarni o'chirmasdan, BEKOR QILINDI (CANCELLED) holatiga o'tkazish
         # Agar eski stikerlar chop etilgan bo'lsa, Telegram bot va skanerda "Bekor qilingan (Atmen)" deb to'xtatadi
-        active_boxes = batch_item.boxes.exclude(status=Box.Status.CANCELLED)
-        cancelled_count = active_boxes.count()
+        active_boxes = list(batch_item.boxes.exclude(status=Box.Status.CANCELLED))
+        cancelled_count = len(active_boxes)
+        from .meto_flow import release_containers_for_boxes
+        release_containers_for_boxes(active_boxes, request.user, note="Quti bekor qilindi")
         for b in active_boxes:
             b.status = Box.Status.CANCELLED
             b.save(update_fields=['status'])
@@ -425,6 +427,8 @@ def meto_confirm_item(request, item_id: int):
         active_prev_boxes = list(batch_item.boxes.exclude(status=Box.Status.CANCELLED))
         cancelled_prev_count = len(active_prev_boxes)
         if cancelled_prev_count > 0:
+            from .meto_flow import release_containers_for_boxes
+            release_containers_for_boxes(active_prev_boxes, request.user, note="Quti qayta taqsimlandi")
             for b in active_prev_boxes:
                 b.status = Box.Status.CANCELLED
                 b.save(update_fields=['status'])

@@ -347,6 +347,49 @@ def control_logout_operator_api(request):
 
 
 @require_http_methods(["GET", "POST"])
+def _resolve_inspector_user(request, active_operator=None):
+    """Faol nazoratchi operatori bo'lsa uning User akkauntini, aks holda terminal User ini qaytaradi."""
+    inspector_user = request.user
+    if active_operator and active_operator.get('user_id'):
+        u = User.objects.filter(id=active_operator['user_id']).first()
+        if u:
+            inspector_user = u
+    return inspector_user
+
+
+def _unscanned_operations_error_response(box):
+    """Agar barcha faol operatsiyalar skanerlanishi shart bo'lsa va yetishmayotganlari bo'lsa JSON xato qaytaradi."""
+    if not ControlSetting.is_all_operations_required():
+        return None
+    unscanned_tickets = box.tickets.exclude(
+        status=Ticket.Status.CANCELLED
+    ).exclude(
+        article_operation__is_active=False
+    ).filter(
+        Q(status=Ticket.Status.PENDING) | Q(worker__isnull=True)
+    ).select_related('article_operation__operation')
+
+    if not unscanned_tickets.exists():
+        return None
+
+    missing_names = [
+        t.article_operation.operation.name if (t.article_operation and t.article_operation.operation) else f"Operatsiya #{t.id}"
+        for t in unscanned_tickets
+    ]
+    unique_missing = list(dict.fromkeys(missing_names))
+    missing_str = ", ".join(f"«{m}»" for m in unique_missing)
+    return JsonResponse({
+        'status': 'UNSCANNED_OPERATIONS',
+        'message': (
+            f"Qabul qilib bo'lmaydi! Ushbu qutining quyidagi operatsiyasi(lari) hali skaner qilinmagan (egasi yo'q): "
+            f"{missing_str}. "
+            f"Chunki agar ushbu operatsiyadan brak chiqsa, hech qaysi tikuvchini ayblab bo'lmaydi! "
+            f"Avval barcha stikerlar skanerlanishi shart."
+        ),
+        'missing_operations': unique_missing,
+    }, status=400)
+
+
 def control_box_lookup_api(request):
     """
     Skanerlangan QR/shtrix-kod bo'yicha qutini qidirib topish API.
@@ -430,6 +473,11 @@ def control_box_lookup_api(request):
 
     is_repair_mode = (box.controlled_repair_qty > 0)
     is_completed = (box.is_controlled and box.controlled_repair_qty == 0)
+    if is_completed:
+        # Zaxira: allaqachon OTK yopilgan quti qayta skanerlansa bog'liq konteynerni bo'shatib yuborish
+        from .meto_flow import release_box_on_otk_accept
+        inspector_user = _resolve_inspector_user(request, _get_active_operator(request))
+        release_box_on_otk_accept(box, inspector_user, note="OTK da allaqachon yopilgan — konteyner bo'shadi")
     if is_repair_mode:
         current_mode = 'REPAIR_RETURN'
     elif is_completed:
@@ -528,6 +576,47 @@ def control_box_lookup_api(request):
 @csrf_exempt
 @require_http_methods(["POST"])
 @transaction.atomic
+def control_accept_box_api(request):
+    """
+    OTK qutini scan qilib "Tasdiqlash va qabul qilish" tugmasini bosganda chaqiriladi:
+    Qutiga bog'langan katta konteynerni darhol avtomatik uzib bo'shatadi.
+    """
+    if not _is_control_authorized(request.user):
+        return JsonResponse({'status': 'FORBIDDEN', 'message': "Ruxsat etilmagan!"}, status=403)
+
+    try:
+        data = json.loads(request.body)
+    except Exception:
+        data = request.POST
+
+    box_id = data.get('box_id')
+    box = get_object_or_404(Box.objects.select_for_update(of=('self',)).select_related('order'), id=box_id)
+
+    if box.status == Box.Status.CANCELLED or (box.order and box.order.status == 'CANCELLED'):
+        return JsonResponse({
+            'status': 'ERROR',
+            'message': f"Diqqat! Quti #{box.box_number} [{box.box_code}] BEKOR QILINGAN (Atmen). Uni sifat nazoratidan o'tkazish taqiqlanadi!"
+        }, status=400)
+
+    if not box.is_controlled and box.controlled_repair_qty == 0:
+        unscanned_err = _unscanned_operations_error_response(box)
+        if unscanned_err is not None:
+            return unscanned_err
+
+    inspector_user = _resolve_inspector_user(request, _get_active_operator(request))
+    from .meto_flow import release_box_on_otk_accept
+    released_code = release_box_on_otk_accept(box, inspector_user)
+
+    return JsonResponse({
+        'status': 'OK',
+        'released_container': released_code,
+        'box_code': box.box_code,
+    })
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@transaction.atomic
 def control_submit_inspection_api(request):
     """
     Sifat nazorati natijasini saqlash va tasdiqlash API.
@@ -560,32 +649,9 @@ def control_submit_inspection_api(request):
             }, status=400)
 
         # Barcha faol operatsiyalar egasi borligini qat'iy tekshirish (faqat agar sozlamada yoqilgan bo'lsa)
-        if ControlSetting.is_all_operations_required():
-            unscanned_tickets = box.tickets.exclude(
-                status=Ticket.Status.CANCELLED
-            ).exclude(
-                article_operation__is_active=False
-            ).filter(
-                Q(status=Ticket.Status.PENDING) | Q(worker__isnull=True)
-            ).select_related('article_operation__operation')
-
-            if unscanned_tickets.exists():
-                missing_names = [
-                    t.article_operation.operation.name if (t.article_operation and t.article_operation.operation) else f"Operatsiya #{t.id}"
-                    for t in unscanned_tickets
-                ]
-                unique_missing = list(dict.fromkeys(missing_names))
-                missing_str = ", ".join(f"«{m}»" for m in unique_missing)
-                return JsonResponse({
-                    'status': 'UNSCANNED_OPERATIONS',
-                    'message': (
-                        f"Qabul qilib bo'lmaydi! Ushbu qutining quyidagi operatsiyasi(lari) hali skaner qilinmagan (egasi yo'q): "
-                        f"{missing_str}. "
-                        f"Chunki agar ushbu operatsiyadan brak chiqsa, hech qaysi tikuvchini ayblab bo'lmaydi! "
-                        f"Avval barcha stikerlar skanerlanishi shart."
-                    ),
-                    'missing_operations': unique_missing,
-                }, status=400)
+        unscanned_err = _unscanned_operations_error_response(box)
+        if unscanned_err is not None:
+            return unscanned_err
 
         # Birlamchi tekshiruv
         try:
@@ -828,9 +894,14 @@ def control_submit_inspection_api(request):
         )
         # ochiq ta'mir cheki yopiladi (tuzalganlar — uning 1-sorti); yana ta'mirga ketganlari uchun keyingi chek (TAMIR2, ...)
         operator_name = (active_operator or {}).get('full_name') or ''
+        open_before = box.repair_receipts.filter(returned_at__isnull=True).order_by('-cycle').first()
         next_receipt = close_repair_receipt(box, log, fixed_qty, re_repair_qty, repair_details, inspector_user, operator_name)
         if next_receipt is not None:
             queue_repair_receipt(box, log, next_receipt, repair_details, user=request.user, operator_name=operator_name)
+
+        from .meto_flow import after_initial_inspection, after_repair_return
+        after_initial_inspection(box, fixed_qty, inspector_user)
+        after_repair_return(box, open_before, next_receipt, fixed_qty, inspector_user)
 
         if is_closed:
             msg = f"Quti {box.box_code} ta'miri yakunlandi va quti to'liq yopildi: {fixed_qty} ta 1-sortga qo'shildi, {defect_qty} ta 2-sort."

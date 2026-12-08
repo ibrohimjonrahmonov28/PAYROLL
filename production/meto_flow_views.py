@@ -1323,6 +1323,8 @@ def _container_problem(container):
 def _box_problem(box, batch, current):
     if box.status == Box.Status.CANCELLED:
         return f"{box.box_code} qutisi bekor qilingan — yangi stikerni uring."
+    if flow_logic.is_box_inspected(box):
+        return f"{box.box_code} allaqachon OTK dan o'tgan — konteynerga biriktirib bo'lmaydi."
     if current:
         return f"{box.box_code} allaqachon {current.code} konteynerida."
     if batch is None or not flow_logic.is_v2_batch(batch):

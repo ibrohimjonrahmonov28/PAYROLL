@@ -670,8 +670,14 @@ def cutting_delete_batch(request, order_id: int, batch_id: int):
     batch_number_val = batch.batch_number
 
     with transaction.atomic():
+        from .meto_flow import release_containers_for_boxes
         cancelled_boxes_count = related_boxes.count()
         total_tickets_cancelled = Ticket.objects.filter(box__in=related_boxes).count()
+        release_containers_for_boxes(
+            related_boxes,
+            request.user if request.user.is_authenticated else None,
+            note="Kesim partiyasi bekor qilindi",
+        )
 
         # Bog'liq barcha qutilar va biletlarni o'chirib yubormasdan, BEKOR QILINDI (CANCELLED) deb belgilash
         # Shunda Telegram bot yoki skaner "Bu ish atmen bo'lgan" deb to'xtatadi
