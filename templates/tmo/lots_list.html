@@ -1,0 +1,32 @@
+{% extends 'tmo/base.html' %}
+
+{% block title %}Partiyalar &amp; O'lchov — TMO{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-xl font-black text-white">Barcha partiyalar va o'lchov nazorati</h1>
+    <form method="GET" class="flex flex-wrap items-center gap-2">
+        <input type="text" name="q" value="{{ q }}" placeholder="Partiya №, zakaz, mato, rang..."
+            class="w-60 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+        <select name="balans" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+            <option value="">Barcha balanslar</option>
+            {% for key, label in balance_choices %}
+            <option value="{{ key }}" {% if balance == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="holat" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+            <option value="">Qoldig'i borlar</option>
+            <option value="resting" {% if state == 'resting' %}selected{% endif %}>Tindirilmoqda (o'lchovsiz)</option>
+            <option value="ready" {% if state == 'ready' %}selected{% endif %}>Tayyor (o'lchangan)</option>
+            <option value="empty" {% if state == 'empty' %}selected{% endif %}>Tugagan (0 kg)</option>
+        </select>
+        <button class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white">Ko'rsatish</button>
+    </form>
+</div>
+
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+    {% include 'tmo/partials/lines_table.html' with lines=lines show_order_col=True %}
+</div>
+
+{% include 'tmo/partials/line_actions_modals.html' %}
+{% endblock %}

@@ -1,0 +1,151 @@
+{% extends 'cutting/base_cutting.html' %}
+
+{% block title %}TMO matolari — Kesim Bo'limi{% endblock %}
+
+{% block cutting_header %}
+<h2 class="text-lg font-black text-white">Tayyor Mato Omboridan kelgan matolar</h2>
+{% endblock %}
+
+{% block content %}
+<div class="p-6 space-y-6">
+    <!-- 1. Qabul kutilayotgan ("Orada") yuklar -->
+    <div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-base font-black text-amber-300">
+                <i class="fa-solid fa-truck-ramp-box mr-1.5"></i> Qabul qilish shart («Orada») — {{ pending|length }}
+            </h3>
+            <span class="text-xs text-slate-400">TMO yuborgan matolar faqat siz tasdiqlaganingizdan keyin kesim hisobiga o'tadi.</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm border border-slate-800">
+                <thead class="bg-slate-800/60 text-slate-300 text-xs uppercase">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Vaqt / Zakaz</th>
+                        <th class="px-3 py-2 text-left">Partiya / Mato</th>
+                        <th class="px-3 py-2 text-left">O'lchov (En / Gramaj)</th>
+                        <th class="px-3 py-2 text-right">Kg / Rulon</th>
+                        <th class="px-3 py-2 text-left">Izoh</th>
+                        <th class="px-3 py-2 text-right">Amal</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800">
+                    {% for mv in pending %}
+                    <tr class="hover:bg-slate-800/30">
+                        <td class="px-3 py-2.5 text-xs">
+                            <div class="text-slate-400">{{ mv.created_at|date:"d.m.Y H:i" }}</div>
+                            {% if mv.target_order %}<b class="text-sky-300">{{ mv.target_order.order_number }}</b>{% endif %}
+                        </td>
+                        <td class="px-3 py-2.5">
+                            <div class="font-black text-white">{{ mv.line.lot.lot_code }} · {{ mv.line.fabric_name }}</div>
+                            <div class="text-xs text-slate-400">{{ mv.line.factory_color_code }} {{ mv.line.color }} · {{ mv.line.lot.get_balance_type_display }}</div>
+                        </td>
+                        <td class="px-3 py-2.5 text-xs">
+                            <span class="text-emerald-300 font-bold">{{ mv.line.avg_gsm }} gr/m²</span> · <span class="text-sky-300 font-bold">{{ mv.line.avg_width_cm }} sm</span>
+                        </td>
+                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                            <div class="text-base font-black text-amber-300">{{ mv.kg|floatformat:2 }} kg</div>
+                            {% if mv.rolls %}<div class="text-xs text-slate-400">{{ mv.rolls }} rulon</div>{% endif %}
+                        </td>
+                        <td class="px-3 py-2.5 text-xs text-slate-300">{{ mv.note|default:"—" }}</td>
+                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                            <form method="POST" action="{% url 'cutting_tmo_accept' mv.id %}" class="inline">
+                                {% csrf_token %}
+                                <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-black text-white">
+                                    <i class="fa-solid fa-check mr-1"></i> Qabul qilish
+                                </button>
+                            </form>
+                            <form method="POST" action="{% url 'cutting_tmo_reject' mv.id %}" class="inline ml-1" onsubmit="const r=prompt('Rad etish sababi:'); if(r===null)return false; this.querySelector('[name=reason]').value=r;">
+                                {% csrf_token %}
+                                <input type="hidden" name="reason" value="">
+                                <button class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-bold">
+                                    Rad etish
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">Hozircha qabul kutilayotgan mato yo'q.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 2. Kesimda turgan partiyalar + ortib qolganini qaytarish -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <h3 class="text-base font-black text-white">
+            <i class="fa-solid fa-scissors text-rose-400 mr-1.5"></i> Kesim hisobidagi matolar (Ortib qolsa TMO ga qaytarish)
+        </h3>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm border border-slate-800">
+                <thead class="bg-slate-800/60 text-slate-300 text-xs uppercase">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Zakaz / Balans</th>
+                        <th class="px-3 py-2 text-left">Partiya / Mato</th>
+                        <th class="px-3 py-2 text-left">O'lchov</th>
+                        <th class="px-3 py-2 text-right">Kesimda (qaytarish mumkin)</th>
+                        <th class="px-3 py-2 text-right">Qaytarish</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800">
+                    {% for ln in active_lines %}
+                    <tr>
+                        <td class="px-3 py-2.5 text-xs text-slate-300">
+                            {% if ln.lot.order %}<b class="text-sky-300">{{ ln.lot.order.order_number }}</b>{% else %}{{ ln.lot.get_balance_type_display }}{% endif %}
+                        </td>
+                        <td class="px-3 py-2.5">
+                            <div class="font-bold text-white">{{ ln.lot.lot_code }} · {{ ln.fabric_name }}</div>
+                            <div class="text-xs text-slate-400">{{ ln.factory_color_code }} {{ ln.color }}</div>
+                        </td>
+                        <td class="px-3 py-2.5 text-xs text-slate-300">{{ ln.avg_gsm }} gr · {{ ln.avg_width_cm }} sm</td>
+                        <td class="px-3 py-2.5 text-right font-black text-sky-300">{{ ln.held_kg|floatformat:2 }} kg</td>
+                        <td class="px-3 py-2.5 text-right">
+                            <form method="POST" action="{% url 'cutting_tmo_return' %}" class="inline-flex items-center gap-1.5">
+                                {% csrf_token %}
+                                <input type="hidden" name="line_id" value="{{ ln.id }}">
+                                <input name="kg" required inputmode="decimal" placeholder="kg" class="w-20 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-bold">
+                                <input name="rolls" inputmode="numeric" placeholder="rul" class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+                                <input name="note" maxlength="300" placeholder="Izoh" class="w-28 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+                                <button class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">TMO ga qaytarish</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">Kesimda faol TMO partiyasi yo'q.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if recent_returns %}
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h3 class="text-sm font-black uppercase text-white">TMO ga qaytarilganlar tarixi</h3>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs border border-slate-800">
+                <thead class="bg-slate-800/60 text-slate-300">
+                    <tr>
+                        <th class="px-2.5 py-2 text-left">Vaqt</th>
+                        <th class="px-2.5 py-2 text-left">Partiya / Mato</th>
+                        <th class="px-2.5 py-2 text-right">Kg</th>
+                        <th class="px-2.5 py-2 text-left">Holat</th>
+                        <th class="px-2.5 py-2 text-left">Izoh</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800">
+                    {% for mv in recent_returns %}
+                    <tr>
+                        <td class="px-2.5 py-2 text-slate-400">{{ mv.created_at|date:"d.m.Y H:i" }}</td>
+                        <td class="px-2.5 py-2 text-white font-bold">{{ mv.line.lot.lot_code }} · {{ mv.line.fabric_name }}</td>
+                        <td class="px-2.5 py-2 text-right font-bold text-emerald-300">{{ mv.kg|floatformat:2 }} kg</td>
+                        <td class="px-2.5 py-2">{{ mv.get_status_display }}</td>
+                        <td class="px-2.5 py-2 text-slate-400">{{ mv.note }} {{ mv.reject_reason }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

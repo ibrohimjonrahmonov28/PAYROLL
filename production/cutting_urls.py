@@ -10,5 +10,9 @@ urlpatterns = [
     path('orders/<int:order_id>/batches/<int:batch_id>/delete/', cutting_views.cutting_delete_batch, name='cutting_delete_batch'),
     path('api/check-pastal/', cutting_views.api_check_pastal_code, name='api_cutting_check_pastal'),
     path('api/next-pastal/', cutting_views.api_get_next_pastal_code, name='api_cutting_next_pastal'),
+    path('tmo/', cutting_views.cutting_tmo_incoming, name='cutting_tmo_incoming'),
+    path('tmo/dispatch/<int:movement_id>/accept/', cutting_views.cutting_tmo_accept, name='cutting_tmo_accept'),
+    path('tmo/dispatch/<int:movement_id>/reject/', cutting_views.cutting_tmo_reject, name='cutting_tmo_reject'),
+    path('tmo/return/', cutting_views.cutting_tmo_return, name='cutting_tmo_return'),
 ]
 

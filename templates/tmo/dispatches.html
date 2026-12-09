@@ -1,0 +1,130 @@
+{% extends 'tmo/base.html' %}
+
+{% block title %}Kesim harakatlari — TMO{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+    <!-- 1. Kesim qabulini kutayotganlar ("Orada") -->
+    <div class="bg-slate-900 border border-amber-700/50 rounded-2xl p-4 space-y-3">
+        <h2 class="text-base font-black text-amber-300"><i class="fa-solid fa-truck-arrow-right mr-1.5"></i>Kesim qabulini kutmoqda («Orada») — {{ pending_dispatches|length }}</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs border border-slate-800">
+                <thead class="bg-slate-800/60 text-slate-300">
+                    <tr>
+                        <th class="px-2.5 py-2 text-left">Vaqt / Zakaz</th>
+                        <th class="px-2.5 py-2 text-left">Partiya / Mato</th>
+                        <th class="px-2.5 py-2 text-right">Kg / Rulon</th>
+                        <th class="px-2.5 py-2 text-left">O'lchov</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800">
+                    {% for mv in pending_dispatches %}
+                    <tr>
+                        <td class="px-2.5 py-2 text-slate-300">
+                            <div>{{ mv.created_at|date:"d.m H:i" }}</div>
+                            {% if mv.target_order %}<b class="text-sky-300">{{ mv.target_order.order_number }}</b>{% endif %}
+                        </td>
+                        <td class="px-2.5 py-2 text-white font-bold">{{ mv.line.lot.lot_code }} · {{ mv.line.fabric_name }}</td>
+                        <td class="px-2.5 py-2 text-right font-black text-amber-300">{{ mv.kg|floatformat:2 }} kg{% if mv.rolls %} ({{ mv.rolls }} rul){% endif %}</td>
+                        <td class="px-2.5 py-2 text-slate-300">{{ mv.line.avg_gsm }} gr · {{ mv.line.avg_width_cm }} sm</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="px-3 py-6 text-center text-slate-500">Hozircha orada turgan yuk yo'q.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 2. Kesimdan qaytganlarni tasdiqlash -->
+    <div class="bg-slate-900 border border-emerald-700/50 rounded-2xl p-4 space-y-3">
+        <h2 class="text-base font-black text-emerald-300"><i class="fa-solid fa-rotate-left mr-1.5"></i>Kesimdan qaytgan matolar (tasdiq kutilmoqda) — {{ pending_returns|length }}</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs border border-slate-800">
+                <thead class="bg-slate-800/60 text-slate-300">
+                    <tr>
+                        <th class="px-2.5 py-2 text-left">Partiya / Mato</th>
+                        <th class="px-2.5 py-2 text-right">Qaytgan kg</th>
+                        <th class="px-2.5 py-2 text-left">Izoh / Kim</th>
+                        <th class="px-2.5 py-2 text-right">Tasdiq</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800">
+                    {% for mv in pending_returns %}
+                    <tr>
+                        <td class="px-2.5 py-2 text-white font-bold">
+                            {{ mv.line.lot.lot_code }} · {{ mv.line.fabric_name }}
+                            {% if mv.line.lot.order %}<div class="text-slate-400 font-normal">{{ mv.line.lot.order.order_number }}</div>{% endif %}
+                        </td>
+                        <td class="px-2.5 py-2 text-right font-black text-emerald-300">{{ mv.kg|floatformat:2 }} kg{% if mv.rolls %} ({{ mv.rolls }} rul){% endif %}</td>
+                        <td class="px-2.5 py-2 text-slate-300">{{ mv.note|default:"—" }} <div class="text-slate-500">{{ mv.created_by.get_full_name|default:mv.created_by.username|default:"" }}</div></td>
+                        <td class="px-2.5 py-2 text-right whitespace-nowrap">
+                            <form method="POST" action="{% url 'tmo:accept_return' mv.id %}" class="inline">
+                                {% csrf_token %}
+                                <button class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Qabul</button>
+                            </form>
+                            <form method="POST" action="{% url 'tmo:reject_return' mv.id %}" class="inline ml-1" onsubmit="return confirm('Qaytish rad etilsinmi?');">
+                                {% csrf_token %}
+                                <button class="px-2 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white font-bold">Rad</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="px-3 py-6 text-center text-slate-500">Tasdiq kutayotgan qaytish yo'q.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 3. To'liq harakat jurnali -->
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-black text-white">Oxirgi harakatlar tarixi</h2>
+        <form method="GET" class="flex items-center gap-2">
+            <select name="tur" class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+                <option value="">Barcha harakatlar</option>
+                {% for key, label in kind_choices %}
+                <option value="{{ key }}" {% if kind_filter == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">Filtrlash</button>
+        </form>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-xs border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-300">
+                <tr>
+                    <th class="px-2.5 py-2 text-left">Vaqt</th>
+                    <th class="px-2.5 py-2 text-left">Zakaz / Balans</th>
+                    <th class="px-2.5 py-2 text-left">Partiya / Mato</th>
+                    <th class="px-2.5 py-2 text-left">Harakat</th>
+                    <th class="px-2.5 py-2 text-right">Kg / Rulon</th>
+                    <th class="px-2.5 py-2 text-left">Holat</th>
+                    <th class="px-2.5 py-2 text-left">Izoh</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+                {% for mv in history %}
+                <tr>
+                    <td class="px-2.5 py-2 text-slate-400 whitespace-nowrap">{{ mv.created_at|date:"d.m.Y H:i" }}</td>
+                    <td class="px-2.5 py-2 text-slate-300">{% if mv.line.lot.order %}{{ mv.line.lot.order.order_number }}{% else %}{{ mv.line.lot.get_balance_type_display }}{% endif %}</td>
+                    <td class="px-2.5 py-2 text-white font-bold">{{ mv.line.lot.lot_code }} · {{ mv.line.fabric_name }}</td>
+                    <td class="px-2.5 py-2 text-slate-200">{{ mv.get_kind_display }}</td>
+                    <td class="px-2.5 py-2 text-right font-bold text-white">{{ mv.kg|floatformat:2 }} kg{% if mv.rolls %} ({{ mv.rolls }} rul){% endif %}</td>
+                    <td class="px-2.5 py-2">
+                        <span class="px-1.5 py-0.5 rounded {% if mv.status == 'PENDING' %}bg-amber-500/20 text-amber-300{% elif mv.status == 'REJECTED' %}bg-rose-500/20 text-rose-300{% else %}bg-emerald-500/15 text-emerald-300{% endif %}">
+                            {{ mv.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="px-2.5 py-2 text-slate-400">{{ mv.counterparty }} {{ mv.note }} {{ mv.reject_reason }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Harakatlar yo'q.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

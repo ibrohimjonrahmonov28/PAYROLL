@@ -1,0 +1,82 @@
+{% extends 'tmo/base.html' %}
+
+{% block title %}Namuna matolar balansi — TMO{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="text-2xl font-black text-white">Namuna matolar balansi</h1>
+        <p class="text-xs text-slate-400">Namuna (obrazets) uchun tushgan matolar alohida yig'iladi — asosiy zakaz qabuli foiziga va ostatkaga aralashmaydi.</p>
+    </div>
+    <div class="bg-slate-900 border border-purple-500/40 rounded-2xl px-5 py-3 text-right">
+        <p class="text-xs text-slate-400">Jami Namuna qoldig'i</p>
+        <p class="text-2xl font-black text-purple-300">{{ stock_total|floatformat:1 }} kg</p>
+    </div>
+</div>
+
+<form method="POST" action="{% url 'tmo:receive_sample' %}" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    {% csrf_token %}
+    <h2 class="text-sm font-black uppercase text-white"><i class="fa-solid fa-flask text-purple-400 mr-1.5"></i>Namunaga mato qabul qilish</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya kodi *</span>
+            <input name="lot_code" required maxlength="100" placeholder="NAM-01" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Zakaz (ixtiyoriy)</span>
+            <select name="order_id" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                <option value="">— Zakazsiz (umumiy namuna) —</option>
+                {% for o in orders %}
+                <option value="{{ o.id }}">{{ o.order_number }} · {{ o.client_name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+            <select name="source" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for key, label in sample_sources %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+            <input type="date" name="received_date" value="{{ today_iso }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+            <input name="note" maxlength="300" placeholder="Modelxona / obrazets" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+
+    <input type="hidden" name="line_idx" value="0">
+    <div class="grid grid-cols-2 md:grid-cols-7 gap-3 text-sm items-end">
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Turi</span>
+            <select name="line-0-fabric_type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for key, label in fabric_types %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        <label class="md:col-span-2"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Mato nomi *</span>
+            <input name="line-0-fabric_name" required maxlength="160" placeholder="Suprem" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rang / Kod</span>
+            <input name="line-0-color" maxlength="120" placeholder="Oq" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tarkib</span>
+            <input name="line-0-composition" maxlength="150" placeholder="100% paxta" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Kg *</span>
+            <input name="line-0-received_kg" required inputmode="decimal" placeholder="12" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rulon</span>
+            <input name="line-0-received_rolls" inputmode="numeric" value="1" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+    <div class="flex justify-end">
+        <button type="submit" class="px-5 py-2 rounded-xl bg-purple-500 hover:bg-purple-400 text-slate-950 font-black text-sm">
+            <i class="fa-solid fa-check mr-1"></i> Namunaga qo'shish
+        </button>
+    </div>
+</form>
+
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-black text-white">Namuna matolari ({{ lines|length }})</h2>
+        <form method="GET" class="flex flex-wrap items-center gap-2 text-sm">
+            <input type="text" name="q" value="{{ q }}" placeholder="Qidirish..." class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                <input type="checkbox" name="hammasi" value="1" {% if show_empty %}checked{% endif %} class="accent-purple-500"> 0 kg ham
+            </label>
+            <button class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-white text-xs">Filtrlash</button>
+        </form>
+    </div>
+    {% include 'tmo/partials/lines_table.html' with lines=lines show_order_col=True %}
+</div>
+
+{% include 'tmo/partials/line_actions_modals.html' %}
+{% endblock %}

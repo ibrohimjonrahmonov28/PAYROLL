@@ -1,0 +1,249 @@
+{% extends 'tmo/base.html' %}
+
+{% block title %}{{ order.order_number }} — TMO{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <a href="{% url 'tmo:dashboard' %}" class="text-xs font-bold text-slate-400 hover:text-white">
+            <i class="fa-solid fa-arrow-left mr-1"></i> Barcha zakazlar
+        </a>
+        <h1 class="text-2xl font-black text-white mt-1">{{ order.order_number }} · {{ order.client_name }}</h1>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5">
+            <p class="text-[11px] text-slate-400">Reja (Tayyor)</p>
+            <p class="font-black text-white text-lg">{{ fabric_summary.planned_finished_kg|floatformat:1 }} kg</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5">
+            <p class="text-[11px] text-slate-400">Asosiy qabul / Yopilish</p>
+            <p class="font-black text-sky-300 text-lg">
+                {{ fabric_summary.received_kg|floatformat:1 }} kg
+                {% if fabric_summary.has_receipts %}
+                <span class="text-xs {% if fabric_summary.status == 'over' or fabric_summary.status == 'exact' %}text-emerald-300{% else %}text-amber-300{% endif %}">
+                    ({{ fabric_summary.closure_pct|floatformat:1 }}%)
+                </span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5">
+            <p class="text-[11px] text-slate-400">Ombordagi qoldiq (Asosiy)</p>
+            <p class="font-black text-emerald-300 text-lg">{{ order_stock_kg|floatformat:1 }} kg</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5">
+            <p class="text-[11px] text-slate-400">Namuna balansi</p>
+            <p class="font-black text-purple-300 text-lg">{{ sample_kg|floatformat:1 }} kg</p>
+        </div>
+    </div>
+</div>
+
+<!-- Reja vs Qabul jadvali -->
+{% if fabric_batches %}
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <h2 class="text-sm font-black uppercase text-white"><i class="fa-solid fa-swatchbook text-indigo-400 mr-1.5"></i>Zakaz mato rejalari (birlashgan partiyalar)</h2>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-300 text-xs">
+                <tr>
+                    <th class="px-2.5 py-2 text-left">№</th>
+                    <th class="px-2.5 py-2 text-left">Tarkib (Asosiy + Aksesuar)</th>
+                    <th class="px-2.5 py-2 text-left">Rang / Tarkib / Reja</th>
+                    <th class="px-2.5 py-2 text-right">Reja tayyor</th>
+                    <th class="px-2.5 py-2 text-right">Asosiy qabul</th>
+                    <th class="px-2.5 py-2 text-right">Yopilish %</th>
+                    <th class="px-2.5 py-2 text-left">Real o'lchov (TMO)</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+                {% for b in fabric_batches %}
+                <tr class="hover:bg-slate-800/25">
+                    <td class="px-2.5 py-2 text-slate-400 font-bold">{{ b.index }}</td>
+                    <td class="px-2.5 py-2">
+                        <span class="font-bold text-white">{{ b.names }}</span>
+                        {% if b.is_merged %}<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px] font-bold">Birlashgan</span>{% endif %}
+                        <div class="text-xs text-slate-400">{{ b.article_codes|join:", " }}</div>
+                    </td>
+                    <td class="px-2.5 py-2 text-xs text-slate-300">
+                        {% if b.factory_color_code %}<b>{{ b.factory_color_code }}</b>{% endif %} {{ b.color }}
+                        {% if b.composition %} · {{ b.composition }}{% endif %}
+                        {% if b.width_cm or b.density_gsm %} · {{ b.width_cm|default:"—" }} sm · {{ b.density_gsm|default:"—" }} gr/m²{% endif %}
+                    </td>
+                    <td class="px-2.5 py-2 text-right font-bold text-white">{{ b.planned_finished_kg|floatformat:1 }} kg</td>
+                    <td class="px-2.5 py-2 text-right font-bold text-sky-300">{{ b.received_kg|floatformat:1 }} kg</td>
+                    <td class="px-2.5 py-2 text-right font-bold {% if b.status == 'over' or b.status == 'exact' %}text-emerald-300{% elif b.status == 'partial' %}text-amber-300{% else %}text-slate-500{% endif %}">
+                        {% if b.has_receipts %}{{ b.closure_pct|floatformat:1 }}%{% else %}—{% endif %}
+                    </td>
+                    <td class="px-2.5 py-2 text-xs">
+                        {% if b.measured %}
+                        <span class="text-emerald-300 font-bold">{{ b.measured.avg_gsm }} gr/m² · {{ b.measured.avg_width_cm }} sm</span>
+                        {% else %}
+                        <span class="text-slate-500">Hali o'lchanmagan</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Yangi partiya qabul qilish formasi -->
+<form method="POST" action="{% url 'tmo:receive_order_lot' order.id %}" class="bg-slate-900 border border-sky-700/50 rounded-2xl p-5 space-y-4">
+    {% csrf_token %}
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="text-base font-black text-white"><i class="fa-solid fa-plus-circle text-sky-400 mr-1.5"></i>Yangi partiya (Barkas) qabul qilish</h2>
+            <p class="text-xs text-slate-400">Asosiy mato va alohida aksesuarlar bitta partiya bo'lib birlashadi — faqat kelgan qatorlarga kg kiriting (hammasini to'ldirish shart emas).</p>
+        </div>
+        <button type="button" onclick="addCustomOrderLine()" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">
+            <i class="fa-solid fa-plus mr-1"></i> Qo'shimcha qator (Aksesuar/Mato)
+        </button>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-sm">
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya / Barkas № *</span>
+            <input name="lot_code" required maxlength="100" placeholder="B-204" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tushish balansi *</span>
+            <select name="balance_type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                <option value="MAIN_ORDER">Asosiy zakaz (ishlab chiqarish)</option>
+                <option value="SAMPLE">Namuna (obrazets uchun)</option>
+            </select>
+        </label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+            <select name="source" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                <option value="DYE_HOUSE">Bo'yoqxona (Barkas)</option>
+                <option value="PURCHASE">Ko'chadan sotib olingan</option>
+            </select>
+        </label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+            <input type="date" name="received_date" value="{{ today_iso }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Bo'yoqxona / Yetkazib beruvchi</span>
+            <input name="supplier_name" maxlength="150" placeholder="Ixtiyoriy" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+            <input name="note" maxlength="300" placeholder="Ixtiyoriy" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-300 text-xs uppercase">
+                <tr>
+                    <th class="px-2.5 py-2 text-left">Turi</th>
+                    <th class="px-2.5 py-2 text-left">Mato / Aksesuar</th>
+                    <th class="px-2.5 py-2 text-left">Rang / Kod</th>
+                    <th class="px-2.5 py-2 text-right">Reja / Qolgan</th>
+                    <th class="px-2.5 py-2 text-left w-36">Kelgan kg</th>
+                    <th class="px-2.5 py-2 text-left w-28">Rulon soni</th>
+                </tr>
+            </thead>
+            <tbody id="order-intake-rows" class="divide-y divide-slate-800">
+                {% for r in intake_rows %}
+                <tr>
+                    <td class="px-2.5 py-2">
+                        <input type="hidden" name="line_idx" value="{{ r.idx }}">
+                        <input type="hidden" name="line-{{ r.idx }}-batch_key" value="{{ r.batch_key }}">
+                        <input type="hidden" name="line-{{ r.idx }}-fabric_type" value="{{ r.fabric_type }}">
+                        <input type="hidden" name="line-{{ r.idx }}-fabric_name" value="{{ r.fabric_name }}">
+                        <input type="hidden" name="line-{{ r.idx }}-color" value="{{ r.color }}">
+                        <input type="hidden" name="line-{{ r.idx }}-factory_color_code" value="{{ r.factory_color_code }}">
+                        <input type="hidden" name="line-{{ r.idx }}-composition" value="{{ r.composition }}">
+                        <input type="hidden" name="line-{{ r.idx }}-planned_width_cm" value="{{ r.planned_width_cm }}">
+                        <input type="hidden" name="line-{{ r.idx }}-planned_gsm" value="{{ r.planned_gsm }}">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold {% if r.fabric_type == 'ACCESSORY' %}bg-amber-500/20 text-amber-300{% else %}bg-emerald-500/15 text-emerald-300{% endif %}">
+                            {{ r.fabric_type_label }}
+                        </span>
+                    </td>
+                    <td class="px-2.5 py-2 font-bold text-white">{{ r.fabric_name }}</td>
+                    <td class="px-2.5 py-2 text-xs text-slate-300">{{ r.factory_color_code }} {{ r.color }} {% if r.planned_width_cm %}· {{ r.planned_width_cm }} sm{% endif %} {% if r.planned_gsm %}· {{ r.planned_gsm }} gr{% endif %}</td>
+                    <td class="px-2.5 py-2 text-right text-xs text-slate-300">
+                        Reja: <b class="text-white">{{ r.planned_finished_kg|floatformat:1 }}</b> kg
+                        <div class="text-slate-400">Qolgan: {{ r.remaining_kg|floatformat:1 }} kg</div>
+                    </td>
+                    <td class="px-2.5 py-2">
+                        <input name="line-{{ r.idx }}-received_kg" inputmode="decimal" placeholder="0"
+                            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right focus:border-sky-500 focus:outline-none">
+                    </td>
+                    <td class="px-2.5 py-2">
+                        <input name="line-{{ r.idx }}-received_rolls" inputmode="numeric" placeholder="0"
+                            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right focus:border-sky-500 focus:outline-none">
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="flex justify-end">
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-sm">
+            <i class="fa-solid fa-check mr-1"></i> Partiyani qabul qilish (Tindirilmoqda holatiga)
+        </button>
+    </div>
+</form>
+
+<!-- Qabul qilingan partiya qatorlari -->
+<div id="tmo-lots" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <h2 class="text-base font-black text-white"><i class="fa-solid fa-layer-group text-emerald-400 mr-1.5"></i>Zakazga qabul qilingan partiyalar ({{ lines|length }} qator)</h2>
+    {% include 'tmo/partials/lines_table.html' with lines=lines show_order_col=False %}
+</div>
+
+{% if recent_movements %}
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+    <h2 class="text-sm font-black uppercase text-white">Zakaz bo'yicha oxirgi harakatlar</h2>
+    <div class="overflow-x-auto">
+        <table class="w-full text-xs border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-300">
+                <tr>
+                    <th class="px-2.5 py-2 text-left">Vaqt</th>
+                    <th class="px-2.5 py-2 text-left">Partiya / Mato</th>
+                    <th class="px-2.5 py-2 text-left">Harakat</th>
+                    <th class="px-2.5 py-2 text-right">Kg / Rulon</th>
+                    <th class="px-2.5 py-2 text-left">Holat</th>
+                    <th class="px-2.5 py-2 text-left">Izoh / Kim</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+                {% for mv in recent_movements %}
+                <tr>
+                    <td class="px-2.5 py-2 text-slate-400 whitespace-nowrap">{{ mv.created_at|date:"d.m.Y H:i" }}</td>
+                    <td class="px-2.5 py-2 text-white font-bold">{{ mv.line.lot.lot_code }} · {{ mv.line.fabric_name }}</td>
+                    <td class="px-2.5 py-2 text-slate-200">{{ mv.get_kind_display }}</td>
+                    <td class="px-2.5 py-2 text-right font-bold text-white">{{ mv.kg|floatformat:2 }} kg{% if mv.rolls %} ({{ mv.rolls }} rul){% endif %}</td>
+                    <td class="px-2.5 py-2">{{ mv.get_status_display }}</td>
+                    <td class="px-2.5 py-2 text-slate-400">{{ mv.counterparty }} {{ mv.note }} {{ mv.reject_reason }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% include 'tmo/partials/line_actions_modals.html' %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let customIdx = 0;
+    function addCustomOrderLine() {
+        const key = 'c' + (++customIdx);
+        const tbody = document.getElementById('order-intake-rows');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="px-2.5 py-2">
+                <input type="hidden" name="line_idx" value="${key}">
+                <input type="hidden" name="line-${key}-batch_key" value="">
+                <select name="line-${key}-fabric_type" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-amber-300">
+                    <option value="ACCESSORY" selected>Aksesuar</option>
+                    <option value="MAIN">Asosiy mato</option>
+                </select>
+            </td>
+            <td class="px-2.5 py-2"><input name="line-${key}-fabric_name" placeholder="Ribana / Beka..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-color" placeholder="Rang" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"></td>
+            <td class="px-2.5 py-2 text-right text-xs text-slate-500">Qo'shimcha</td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_kg" inputmode="decimal" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_rolls" inputmode="numeric" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+        `;
+        tbody.appendChild(tr);
+    }
+</script>
+{% endblock %}

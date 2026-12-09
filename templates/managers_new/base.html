@@ -44,6 +44,11 @@
             </div>
             <div class="flex items-center gap-3">
                 {% include 'includes/theme_toggle.html' %}
+                {% if request.user.is_superadmin or request.user.is_tmo %}
+                <a href="{% url 'tmo:dashboard' %}" class="text-sm font-bold text-sky-400 hover:text-sky-300">
+                    <i class="fa-solid fa-warehouse mr-1"></i> TMO
+                </a>
+                {% endif %}
                 {% if request.user.is_superadmin %}
                 <a href="{% url 'superadmin_dashboard' %}" class="text-sm font-bold text-amber-400 hover:text-amber-300">
                     <i class="fa-solid fa-crown mr-1"></i> Super Admin

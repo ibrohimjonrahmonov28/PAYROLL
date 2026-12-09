@@ -1,0 +1,78 @@
+{% extends 'tmo/base.html' %}
+
+{% block title %}Ostatka matolar balansi — TMO{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="text-2xl font-black text-white">Ostatka matolar balansi</h1>
+        <p class="text-xs text-slate-400">Bir martalik boshlang'ich qoldiq, bo'limlardan qaytganlar va zakaz partiyasidan maxsus o'tkazilgan ostatkalar.</p>
+    </div>
+    <div class="bg-slate-900 border border-amber-500/40 rounded-2xl px-5 py-3 text-right">
+        <p class="text-xs text-slate-400">Jami Ostatka qoldig'i</p>
+        <p class="text-2xl font-black text-amber-300">{{ stock_total|floatformat:1 }} kg</p>
+    </div>
+</div>
+
+<form method="POST" action="{% url 'tmo:receive_leftover' %}" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    {% csrf_token %}
+    <h2 class="text-sm font-black uppercase text-white"><i class="fa-solid fa-plus-circle text-amber-400 mr-1.5"></i>Ostatkaga kirim (Qo'lda / Boshlang'ich qoldiq / Bo'limdan qaytish)</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya kodi *</span>
+            <input name="lot_code" required maxlength="100" placeholder="OST-001" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+            <select name="source" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for key, label in leftover_sources %}
+                <option value="{{ key }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+            <input type="date" name="received_date" value="{{ today_iso }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Qaysi bo'lim / Yetkazib beruvchi</span>
+            <input name="supplier_name" maxlength="150" placeholder="Kesim / Ombor" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+            <input name="note" maxlength="300" placeholder="Ixtiyoriy" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+
+    <input type="hidden" name="line_idx" value="0">
+    <div class="grid grid-cols-2 md:grid-cols-7 gap-3 text-sm items-end">
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Turi</span>
+            <select name="line-0-fabric_type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for key, label in fabric_types %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        <label class="md:col-span-2"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Mato nomi *</span>
+            <input name="line-0-fabric_name" required maxlength="160" placeholder="Suprem 180gr" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rang / Kod</span>
+            <input name="line-0-color" maxlength="120" placeholder="Qora" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tarkib</span>
+            <input name="line-0-composition" maxlength="150" placeholder="100% paxta" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Kg *</span>
+            <input name="line-0-received_kg" required inputmode="decimal" placeholder="120" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rulon</span>
+            <input name="line-0-received_rolls" inputmode="numeric" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+    <div class="flex justify-end">
+        <button type="submit" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm">
+            <i class="fa-solid fa-check mr-1"></i> Ostatkaga qo'shish
+        </button>
+    </div>
+</form>
+
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-black text-white">Ostatka matolari ({{ lines|length }})</h2>
+        <form method="GET" class="flex flex-wrap items-center gap-2 text-sm">
+            <input type="text" name="q" value="{{ q }}" placeholder="Qidirish..." class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                <input type="checkbox" name="hammasi" value="1" {% if show_empty %}checked{% endif %} class="accent-amber-500"> 0 kg ham
+            </label>
+            <button class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-white text-xs">Filtrlash</button>
+        </form>
+    </div>
+    {% include 'tmo/partials/lines_table.html' with lines=lines show_order_col=True %}
+</div>
+
+{% include 'tmo/partials/line_actions_modals.html' %}
+{% endblock %}

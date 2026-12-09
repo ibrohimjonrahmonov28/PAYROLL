@@ -916,6 +916,233 @@ class OrderFabricReceipt(models.Model):
         return f"{self.order.order_number}: {self.batch_label or self.batch_key} — {self.received_kg} kg"
 
 
+class TmoLot(models.Model):
+    """
+    Tayyor mato ombori (TMO) partiyasi (barkas).
+    2 oqimda keladi: zakazlar bo'yicha (Asosiy zakaz / Namuna) yoki Ostatka balansi uchun.
+    Bitta partiya ichida Asosiy mato va alohida Aksesuar qatorlari (TmoLotLine) birlashadi.
+    """
+    class Stream(models.TextChoices):
+        ORDER = 'ORDER', "Zakazlar bo'yicha"
+        LEFTOVER = 'LEFTOVER', 'Ostatka'
+
+    class BalanceType(models.TextChoices):
+        MAIN_ORDER = 'MAIN_ORDER', 'Asosiy zakaz'
+        SAMPLE = 'SAMPLE', 'Namuna'
+        LEFTOVER = 'LEFTOVER', 'Ostatka'
+
+    class Source(models.TextChoices):
+        DYE_HOUSE = 'DYE_HOUSE', "Bo'yoqxona (Barkas)"
+        PURCHASE = 'PURCHASE', "Ko'chadan sotib olingan"
+        INITIAL_STOCK = 'INITIAL_STOCK', "Boshlang'ich qoldiq"
+        DEPARTMENT_RETURN = 'DEPARTMENT_RETURN', "Bo'limdan qaytgan"
+        ORDER_TRANSFER = 'ORDER_TRANSFER', "Zakazdan ostatkaga o'tkazilgan"
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='tmo_lots',
+        verbose_name="Zakaz",
+    )
+    lot_code = models.CharField(max_length=100, db_index=True, verbose_name="Partiya / Barkas raqami")
+    stream = models.CharField(max_length=12, choices=Stream.choices, default=Stream.ORDER, db_index=True, verbose_name="Oqim")
+    balance_type = models.CharField(
+        max_length=16,
+        choices=BalanceType.choices,
+        default=BalanceType.MAIN_ORDER,
+        db_index=True,
+        verbose_name="Tushish balansi",
+    )
+    source = models.CharField(
+        max_length=24,
+        choices=Source.choices,
+        default=Source.DYE_HOUSE,
+        db_index=True,
+        verbose_name="Manba",
+    )
+    supplier_name = models.CharField(max_length=150, blank=True, verbose_name="Bo'yoqxona / Yetkazib beruvchi")
+    received_date = models.DateField(default=timezone.localdate, db_index=True, verbose_name="Qabul sanasi")
+    note = models.CharField(max_length=300, blank=True, verbose_name="Izoh")
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Qabul qilgan",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "TMO partiyasi"
+        verbose_name_plural = "TMO partiyalari"
+        ordering = ['-received_date', '-id']
+
+    def __str__(self):
+        prefix = self.order.order_number if self.order_id else self.get_balance_type_display()
+        return f"{prefix} · {self.lot_code}"
+
+
+class TmoLotLine(models.Model):
+    """
+    TMO partiyasi ichidagi alohida mato qatori (masalan: Asosiy Suprem, Aksesuar Ribana, Beka va h.k.).
+    2 ta gramaj va 3 ta en o'lchovi kiritilmaguncha Kesimga berib bo'lmaydi.
+    """
+    lot = models.ForeignKey(TmoLot, on_delete=models.CASCADE, related_name='lines', verbose_name="TMO partiyasi")
+    batch_key = models.CharField(max_length=320, blank=True, db_index=True, verbose_name="Zakaz partiya kaliti")
+    fabric_type = models.CharField(
+        max_length=12,
+        choices=OrderItemFabric.FabricType.choices,
+        default=OrderItemFabric.FabricType.MAIN,
+        db_index=True,
+        verbose_name="Mato turi",
+    )
+    fabric_name = models.CharField(max_length=160, verbose_name="Mato / Aksesuar nomi")
+    color = models.CharField(max_length=120, blank=True, verbose_name="Rang")
+    factory_color_code = models.CharField(max_length=60, blank=True, verbose_name="Fabrika rang kodi")
+    composition = models.CharField(max_length=150, blank=True, verbose_name="Tarkibi")
+    planned_width_cm = models.PositiveIntegerField(null=True, blank=True, verbose_name="Reja eni (sm)")
+    planned_gsm = models.PositiveIntegerField(null=True, blank=True, verbose_name="Reja gr/m2")
+
+    received_kg = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Qabul qilingan (kg)")
+    received_rolls = models.PositiveIntegerField(default=0, verbose_name="Qabul qilingan rulon")
+    current_kg = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Ombordagi qoldiq (kg)")
+    current_rolls = models.PositiveIntegerField(default=0, verbose_name="Ombordagi rulon")
+
+    gsm_sample_1 = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True, verbose_name="Gramaj namuna #1")
+    gsm_sample_2 = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True, verbose_name="Gramaj namuna #2")
+    width_sample_1 = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, verbose_name="En #1 (sm)")
+    width_sample_2 = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, verbose_name="En #2 (sm)")
+    width_sample_3 = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, verbose_name="En #3 (sm)")
+    measured_at = models.DateTimeField(null=True, blank=True, verbose_name="O'lchangan vaqt")
+    measured_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="O'lchagan",
+    )
+
+    order_receipt = models.OneToOneField(
+        OrderFabricReceipt,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tmo_line',
+        verbose_name="Zakaz qabuli",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "TMO mato qatori"
+        verbose_name_plural = "TMO mato qatorlari"
+        ordering = ['lot_id', 'id']
+
+    @property
+    def is_measured(self):
+        return all(
+            v is not None
+            for v in (self.gsm_sample_1, self.gsm_sample_2, self.width_sample_1, self.width_sample_2, self.width_sample_3)
+        )
+
+    @property
+    def avg_gsm(self):
+        if self.gsm_sample_1 is None or self.gsm_sample_2 is None:
+            return None
+        return ((self.gsm_sample_1 + self.gsm_sample_2) / Decimal('2')).quantize(Decimal('0.1'))
+
+    @property
+    def avg_width_cm(self):
+        if self.width_sample_1 is None or self.width_sample_2 is None or self.width_sample_3 is None:
+            return None
+        return ((self.width_sample_1 + self.width_sample_2 + self.width_sample_3) / Decimal('3')).quantize(Decimal('0.1'))
+
+    @property
+    def min_width_cm(self):
+        if self.width_sample_1 is None or self.width_sample_2 is None or self.width_sample_3 is None:
+            return None
+        return min(self.width_sample_1, self.width_sample_2, self.width_sample_3)
+
+    @property
+    def status_code(self):
+        if (self.current_kg or Decimal('0')) <= Decimal('0'):
+            return 'empty'
+        return 'ready' if self.is_measured else 'resting'
+
+    def __str__(self):
+        return f"{self.lot.lot_code} · {self.fabric_name} ({self.current_kg} kg)"
+
+
+class TmoMovement(models.Model):
+    """TMO mato qatori bo'yicha harakatlar: kesimga chiqim (2 bosqichli), qaytish, sotuv, namuna, ostatkaga o'tkazish."""
+    class Kind(models.TextChoices):
+        TO_CUTTING = 'TO_CUTTING', 'Kesimga berildi'
+        RETURN_FROM_CUTTING = 'RETURN_FROM_CUTTING', 'Kesimdan qaytdi'
+        TO_SALE = 'TO_SALE', 'Sotishga berildi'
+        TO_SAMPLE = 'TO_SAMPLE', 'Modelxona / Namunaga'
+        TO_LEFTOVER = 'TO_LEFTOVER', "Ostatkaga o'tkazildi"
+        WRITE_OFF = 'WRITE_OFF', 'Hisobdan chiqarildi'
+
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Qabul kutilmoqda (Orada)'
+        ACCEPTED = 'ACCEPTED', 'Qabul qilingan'
+        REJECTED = 'REJECTED', 'Rad etilgan'
+
+    line = models.ForeignKey(TmoLotLine, on_delete=models.CASCADE, related_name='movements', verbose_name="TMO mato qatori")
+    kind = models.CharField(max_length=24, choices=Kind.choices, db_index=True, verbose_name="Harakat turi")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACCEPTED, db_index=True, verbose_name="Holati")
+    kg = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Og'irligi (kg)")
+    rolls = models.PositiveIntegerField(default=0, verbose_name="Rulon soni")
+    target_order = models.ForeignKey(
+        Order,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Maqsadli zakaz",
+    )
+    counterparty = models.CharField(max_length=150, blank=True, verbose_name="Xaridor / Bo'lim")
+    note = models.CharField(max_length=300, blank=True, verbose_name="Izoh")
+    reject_reason = models.CharField(max_length=300, blank=True, verbose_name="Rad etish sababi")
+    target_leftover_line = models.ForeignKey(
+        TmoLotLine,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Ostatka qatori",
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Yaratgan",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    resolved_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Tasdiqlagan / Rad etgan",
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "TMO harakati"
+        verbose_name_plural = "TMO harakatlari"
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.line.fabric_name} ({self.kg} kg)"
+
+
 class OrderChangeLog(models.Model):
     """Managerlar NEW: zakazdagi o'zgarishlar tarixi (kim, qachon, nima)."""
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='change_logs', verbose_name="Zakaz")

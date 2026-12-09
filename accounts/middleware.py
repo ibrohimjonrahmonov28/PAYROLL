@@ -362,5 +362,23 @@ class MasterTerminalAccessRestrictionMiddleware:
 
                     return redirect('cutting_dashboard')
 
+            # Tayyor Mato Ombori (TMO): TMO roli faqat /tmo/ bo'limida ishlaydi
+            elif getattr(request.user, 'role', None) == User.Role.TMO:
+                path = request.path_info
+                allowed_prefixes = (
+                    '/tmo/',
+                    '/login/',
+                    '/logout/',
+                    '/accounts/login/',
+                    '/accounts/logout/',
+                    '/admin/logout/',
+                    '/static/',
+                    '/media/',
+                )
+                if not any(path.startswith(prefix) for prefix in allowed_prefixes):
+                    if '/api/' in path or request.content_type == 'application/json':
+                        return JsonResponse({'status': 'FORBIDDEN', 'message': "Ruxsat etilmagan!"}, status=403)
+                    return redirect('tmo:dashboard')
+
         return self.get_response(request)
 

@@ -42,6 +42,7 @@ class User(AbstractUser):
         TASNIF = 'TASNIF', 'Tasnif masteri'
         METO_SKLAD = 'METO_SKLAD', 'Tayyorlov skladi'
         UYCHI_SKLAD = 'UYCHI_SKLAD', 'Uychi sklad'
+        TMO = 'TMO', 'Tayyor mato ombori (TMO)'
         USER = 'USER', 'Oddiy User'
 
     username = models.CharField(
@@ -157,6 +158,10 @@ class User(AbstractUser):
     def is_meto_flow_role(self):
         """Faqat Tayyorlov bo'limida ishlaydigan rollar (/tayyorlov/)."""
         return self.role in (self.Role.TASNIF, self.Role.METO_SKLAD, self.Role.UYCHI_SKLAD)
+
+    def is_tmo(self):
+        """Tayyor mato ombori (TMO): TMO xodimi, Admin va Super Admin."""
+        return self.is_superadmin() or self.role in (self.Role.ADMIN, self.Role.TMO)
 
     def can_access_payroll(self):
         return self.is_superadmin() or self.role == self.Role.BRANCH_ADMIN

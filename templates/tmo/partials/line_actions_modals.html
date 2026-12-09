@@ -1,0 +1,195 @@
+{% comment %}TMO mato qatori bo'yicha 5 ta qayta ishlatiladigan modal: O'lchov, Kesimga, Chiqim, Ostatkaga, Qaytish.{% endcomment %}
+<!-- 1. O'lchov (2 gramaj + 3 en) -->
+<div id="tmo-measure-modal" class="tmo-modal hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form method="POST" id="tmo-measure-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-black text-white"><i class="fa-solid fa-ruler-combined text-emerald-400 mr-1.5"></i>En va Gramaj o'lchovi</h3>
+            <button type="button" onclick="closeTmoModal('tmo-measure-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p class="text-xs font-bold text-slate-300" id="tmo-measure-label"></p>
+        <div class="space-y-3 text-sm">
+            <div>
+                <p class="text-xs font-bold text-emerald-300 uppercase mb-1">2 ta namunaviy gramaj (gr/m²)</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <input name="gsm_sample_1" id="m-g1" required inputmode="decimal" placeholder="1-namuna (180)" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                    <input name="gsm_sample_2" id="m-g2" required inputmode="decimal" placeholder="2-namuna (182)" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                </div>
+            </div>
+            <div>
+                <p class="text-xs font-bold text-sky-300 uppercase mb-1">3 ta en o'lchovi (sm)</p>
+                <div class="grid grid-cols-3 gap-2">
+                    <input name="width_sample_1" id="m-w1" required inputmode="decimal" placeholder="1-en (185)" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                    <input name="width_sample_2" id="m-w2" required inputmode="decimal" placeholder="2-en (184)" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                    <input name="width_sample_3" id="m-w3" required inputmode="decimal" placeholder="3-en (185)" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                </div>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button type="button" onclick="closeTmoModal('tmo-measure-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Bekor</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950">Saqlash (Tayyor qilish)</button>
+        </div>
+    </form>
+</div>
+
+<!-- 2. Kesimga berish -->
+<div id="tmo-cutting-modal" class="tmo-modal hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form method="POST" id="tmo-cutting-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-black text-white"><i class="fa-solid fa-scissors text-rose-400 mr-1.5"></i>Kesimga (Kroy) chiqim</h3>
+            <button type="button" onclick="closeTmoModal('tmo-cutting-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p class="text-xs text-slate-300"><b id="tmo-cutting-label" class="text-white"></b> · Bor: <b id="tmo-cutting-max" class="text-emerald-300"></b></p>
+        <div class="grid grid-cols-2 gap-3 text-sm">
+            <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Kg *</span>
+                <input name="kg" id="c-kg" required inputmode="decimal" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+            <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rulon soni</span>
+                <input name="rolls" id="c-rolls" inputmode="numeric" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        </div>
+        <label class="block text-sm"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+            <input name="note" maxlength="300" placeholder="Kroyga" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <p class="text-[11px] text-amber-300">Kesimchi /cutting/ portalida tasdiqlaguncha «Orada» holatida turadi.</p>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button type="button" onclick="closeTmoModal('tmo-cutting-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Bekor</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-black text-white">Kesimga yuborish</button>
+        </div>
+    </form>
+</div>
+
+<!-- 3. To'g'ridan chiqim (Sotish, Modelxona/Namuna, Hisobdan chiqarish) -->
+<div id="tmo-issue-modal" class="tmo-modal hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form method="POST" id="tmo-issue-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-black text-white"><i class="fa-solid fa-share-from-square text-sky-400 mr-1.5"></i>Chiqim (Sotish / Namuna)</h3>
+            <button type="button" onclick="closeTmoModal('tmo-issue-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p class="text-xs text-slate-300"><b id="tmo-issue-label" class="text-white"></b> · Bor: <b id="tmo-issue-max" class="text-emerald-300"></b></p>
+        <div class="space-y-3 text-sm">
+            <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Yo'nalish *</span>
+                <select name="kind" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                    <option value="TO_SALE">Sotishga berildi</option>
+                    <option value="TO_SAMPLE">Modelxona / Namunaga berildi</option>
+                    <option value="WRITE_OFF">Hisobdan chiqarish</option>
+                </select>
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+                <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Kg *</span>
+                    <input name="kg" id="i-kg" required inputmode="decimal" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+                <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rulon soni</span>
+                    <input name="rolls" id="i-rolls" inputmode="numeric" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+            </div>
+            <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Kimga / Xaridor / Bo'lim</span>
+                <input name="counterparty" maxlength="150" placeholder="Xaridor yoki Modelxona" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+            <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+                <input name="note" maxlength="300" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button type="button" onclick="closeTmoModal('tmo-issue-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Bekor</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-black text-slate-950">Chiqim qilish</button>
+        </div>
+    </form>
+</div>
+
+<!-- 4. Maxsus amal: Ostatkaga o'tkazish -->
+<div id="tmo-leftover-modal" class="tmo-modal hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form method="POST" id="tmo-leftover-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-black text-white"><i class="fa-solid fa-boxes-stacked text-amber-400 mr-1.5"></i>Ostatkaga o'tkazish</h3>
+            <button type="button" onclick="closeTmoModal('tmo-leftover-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p class="text-xs text-slate-300"><b id="tmo-leftover-label" class="text-white"></b> · Bor: <b id="tmo-leftover-max" class="text-emerald-300"></b></p>
+        <div class="grid grid-cols-2 gap-3 text-sm">
+            <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Kg *</span>
+                <input name="kg" id="l-kg" required inputmode="decimal" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+            <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rulon soni</span>
+                <input name="rolls" id="l-rolls" inputmode="numeric" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        </div>
+        <label class="block text-sm"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sabab / Izoh</span>
+            <input name="note" maxlength="300" placeholder="Zakaz tugagandan qolgan qoldiq" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button type="button" onclick="closeTmoModal('tmo-leftover-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Bekor</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-black text-slate-950">Ostatkaga o'tkazish</button>
+        </div>
+    </form>
+</div>
+
+<!-- 5. Kesimdan qaytish (TMO to'g'ridan kiritishi) -->
+<div id="tmo-return-modal" class="tmo-modal hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form method="POST" id="tmo-return-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-black text-white"><i class="fa-solid fa-rotate-left text-emerald-400 mr-1.5"></i>Kesimdan partiyaga qaytish</h3>
+            <button type="button" onclick="closeTmoModal('tmo-return-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p class="text-xs text-slate-300"><b id="tmo-return-label" class="text-white"></b> · Kesimda: <b id="tmo-return-max" class="text-sky-300"></b></p>
+        <div class="grid grid-cols-2 gap-3 text-sm">
+            <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Qaytgan kg *</span>
+                <input name="kg" id="r-kg" required inputmode="decimal" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+            <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rulon soni</span>
+                <input name="rolls" id="r-rolls" value="0" inputmode="numeric" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        </div>
+        <label class="block text-sm"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+            <input name="note" maxlength="300" placeholder="Ortib qoldi" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button type="button" onclick="closeTmoModal('tmo-return-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Bekor</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950">Partiyaga qaytarish</button>
+        </div>
+    </form>
+</div>
+
+<script>
+    function _cleanDec(v) { return String(v || '').replace(',', '.'); }
+    function closeTmoModal(id) { document.getElementById(id)?.classList.add('hidden'); }
+    function openMeasureModal(btn) {
+        document.getElementById('tmo-measure-form').action = btn.dataset.url;
+        document.getElementById('tmo-measure-label').textContent = btn.dataset.label || '';
+        document.getElementById('m-g1').value = _cleanDec(btn.dataset.g1);
+        document.getElementById('m-g2').value = _cleanDec(btn.dataset.g2);
+        document.getElementById('m-w1').value = _cleanDec(btn.dataset.w1);
+        document.getElementById('m-w2').value = _cleanDec(btn.dataset.w2);
+        document.getElementById('m-w3').value = _cleanDec(btn.dataset.w3);
+        document.getElementById('tmo-measure-modal').classList.remove('hidden');
+    }
+    function openCuttingModal(btn) {
+        document.getElementById('tmo-cutting-form').action = btn.dataset.url;
+        document.getElementById('tmo-cutting-label').textContent = btn.dataset.label || '';
+        document.getElementById('tmo-cutting-max').textContent = _cleanDec(btn.dataset.max) + ' kg';
+        document.getElementById('c-kg').value = _cleanDec(btn.dataset.max);
+        document.getElementById('c-rolls').value = btn.dataset.rolls || '0';
+        document.getElementById('tmo-cutting-modal').classList.remove('hidden');
+    }
+    function openIssueModal(btn) {
+        document.getElementById('tmo-issue-form').action = btn.dataset.url;
+        document.getElementById('tmo-issue-label').textContent = btn.dataset.label || '';
+        document.getElementById('tmo-issue-max').textContent = _cleanDec(btn.dataset.max) + ' kg';
+        document.getElementById('i-kg').value = _cleanDec(btn.dataset.max);
+        document.getElementById('i-rolls').value = btn.dataset.rolls || '0';
+        document.getElementById('tmo-issue-modal').classList.remove('hidden');
+    }
+    function openLeftoverTransferModal(btn) {
+        document.getElementById('tmo-leftover-form').action = btn.dataset.url;
+        document.getElementById('tmo-leftover-label').textContent = btn.dataset.label || '';
+        document.getElementById('tmo-leftover-max').textContent = _cleanDec(btn.dataset.max) + ' kg';
+        document.getElementById('l-kg').value = _cleanDec(btn.dataset.max);
+        document.getElementById('l-rolls').value = btn.dataset.rolls || '0';
+        document.getElementById('tmo-leftover-modal').classList.remove('hidden');
+    }
+    function openReturnModal(btn) {
+        document.getElementById('tmo-return-form').action = btn.dataset.url;
+        document.getElementById('tmo-return-label').textContent = btn.dataset.label || '';
+        document.getElementById('tmo-return-max').textContent = _cleanDec(btn.dataset.max) + ' kg';
+        document.getElementById('r-kg').value = '';
+        document.getElementById('tmo-return-modal').classList.remove('hidden');
+    }
+    document.querySelectorAll('.tmo-modal').forEach(modal => {
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+    });
+</script>

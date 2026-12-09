@@ -6,7 +6,11 @@ from django.db import transaction
 from django.db.models import Q, Max, Sum
 from django.http import JsonResponse
 from django.utils import timezone
-from .models import Order, OrderItem, OrderItemSize, CuttingBatch, CuttingBatchItem, Box, Ticket, CancelledBatchLog
+from django.views.decorators.http import require_POST
+from .models import (
+    Order, OrderItem, OrderItemSize, CuttingBatch, CuttingBatchItem, Box, Ticket, CancelledBatchLog,
+    TmoLotLine, TmoMovement,
+)
 from .services import generate_next_pastal_code
 
 
@@ -710,5 +714,86 @@ def cutting_delete_batch(request, order_id: int, batch_id: int):
         f"Telegram bot va skaner ushbu stikerlarni 'ATMEN BO'LGAN' deb to'xtatadi. Eski pasport va stikerlar o'z kuchini yo'qotdi!"
     )
     return redirect('cutting_order_detail', order_id=order_id)
+
+
+@cutter_required
+def cutting_tmo_incoming(request):
+    """TMO dan kelgan matolarni qabul qilish / rad etish va ortib qolganini o'sha partiyaga qaytarish."""
+    from .tmo_services import net_cutting_kg_for_line
+
+    pending = list(
+        TmoMovement.objects.filter(kind=TmoMovement.Kind.TO_CUTTING, status=TmoMovement.Status.PENDING)
+        .select_related('line', 'line__lot', 'line__lot__order', 'target_order', 'created_by')
+        .order_by('-created_at', '-id')
+    )
+
+    accepted_line_ids = list(
+        TmoMovement.objects.filter(kind=TmoMovement.Kind.TO_CUTTING, status=TmoMovement.Status.ACCEPTED)
+        .values_list('line_id', flat=True).distinct()
+    )
+    active_lines = []
+    for ln in TmoLotLine.objects.filter(id__in=accepted_line_ids).select_related('lot', 'lot__order').order_by('-id'):
+        held_kg = net_cutting_kg_for_line(ln)
+        if held_kg > 0:
+            ln.held_kg = held_kg
+            active_lines.append(ln)
+
+    recent_returns = list(
+        TmoMovement.objects.filter(kind=TmoMovement.Kind.RETURN_FROM_CUTTING)
+        .select_related('line', 'line__lot', 'line__lot__order', 'created_by')
+        .order_by('-created_at', '-id')[:25]
+    )
+
+    return render(request, 'cutting/tmo_incoming.html', {
+        'pending': pending,
+        'active_lines': active_lines,
+        'recent_returns': recent_returns,
+    })
+
+
+@cutter_required
+@require_POST
+def cutting_tmo_accept(request, movement_id: int):
+    from .tmo_services import TmoError, cutting_accept_dispatch
+    mv = get_object_or_404(TmoMovement.objects.select_related('line', 'line__lot'), id=movement_id)
+    try:
+        accepted = cutting_accept_dispatch(mv, request.user)
+        messages.success(request, f"TMO dan {accepted.kg} kg («{accepted.line.lot.lot_code} · {accepted.line.fabric_name}») qabul qilindi.")
+    except TmoError as exc:
+        messages.error(request, str(exc))
+    return redirect('cutting_tmo_incoming')
+
+
+@cutter_required
+@require_POST
+def cutting_tmo_reject(request, movement_id: int):
+    from .tmo_services import TmoError, cutting_reject_dispatch
+    mv = get_object_or_404(TmoMovement.objects.select_related('line', 'line__lot'), id=movement_id)
+    try:
+        rejected = cutting_reject_dispatch(mv, request.user, reason=request.POST.get('reason', ''))
+        messages.warning(request, f"«{rejected.line.lot.lot_code} · {rejected.line.fabric_name}» ({rejected.kg} kg) TMO ga rad etildi.")
+    except TmoError as exc:
+        messages.error(request, str(exc))
+    return redirect('cutting_tmo_incoming')
+
+
+@cutter_required
+@require_POST
+def cutting_tmo_return(request):
+    from .tmo_services import TmoError, return_from_cutting
+    line = get_object_or_404(TmoLotLine.objects.select_related('lot'), id=request.POST.get('line_id'))
+    try:
+        mv = return_from_cutting(
+            line,
+            kg=request.POST.get('kg'),
+            rolls=request.POST.get('rolls'),
+            user=request.user,
+            note=request.POST.get('note', ''),
+            auto_accept=False,
+        )
+        messages.success(request, f"«{line.lot.lot_code} · {line.fabric_name}» dan {mv.kg} kg TMO ga qaytarishga yuborildi.")
+    except TmoError as exc:
+        messages.error(request, str(exc))
+    return redirect('cutting_tmo_incoming')
 
 

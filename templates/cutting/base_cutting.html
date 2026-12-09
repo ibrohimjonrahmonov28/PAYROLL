@@ -46,6 +46,12 @@
                 <span>Kesim Zakazlari</span>
             </a>
 
+            <a href="{% url 'cutting_tmo_incoming' %}"
+                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-sm transition {% if 'cutting_tmo' in request.resolver_match.url_name %}bg-sky-600 text-white shadow-lg shadow-sky-600/20{% else %}text-sky-300 hover:bg-slate-800 hover:text-white{% endif %}">
+                <i class="fa-solid fa-warehouse w-5 text-center"></i>
+                <span>TMO matolari</span>
+            </a>
+
             <div class="pt-4 border-t border-slate-800 my-3">
                 <span class="text-[11px] uppercase font-black text-slate-500 tracking-wider px-3">Boshqa Bo'limlar</span>
             </div>

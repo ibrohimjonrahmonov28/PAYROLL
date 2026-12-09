@@ -165,6 +165,12 @@
                 <span>Managerlar NEW</span>
             </a>
 
+            <a href="{% url 'tmo:dashboard' %}"
+                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-semibold text-sm transition {% if 'tmo' in request.resolver_match.namespaces %}bg-sky-500 text-slate-950 font-bold shadow-md{% else %}text-sky-400 hover:bg-slate-800 hover:text-sky-300{% endif %}">
+                <i class="fa-solid fa-warehouse w-5 text-center"></i>
+                <span>Tayyor mato ombori (TMO)</span>
+            </a>
+
             <a href="{% url 'packing:hub' %}"
                 class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-semibold text-sm transition text-orange-400 hover:bg-slate-800 hover:text-orange-300">
                 <i class="fa-solid fa-box-open w-5 text-center"></i>

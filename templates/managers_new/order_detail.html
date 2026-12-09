@@ -20,6 +20,11 @@
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
+            {% if request.user.is_tmo %}
+            <a href="{% url 'tmo:order_detail' order.id %}" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white">
+                <i class="fa-solid fa-warehouse mr-1"></i> TMO qabul
+            </a>
+            {% endif %}
             {% if can_edit %}
             <a href="{% url 'managers_new:order_edit' order.id %}" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold text-white">
                 <i class="fa-solid fa-pen mr-1"></i> Tahrirlash

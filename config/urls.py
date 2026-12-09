@@ -43,6 +43,7 @@ urlpatterns = [
     path('superadmin/', include('accounts.superadmin_urls')),
     path('managers/', include('production.manager_urls')),
     path('managers-new/', include('production.manager_new_urls')),
+    path('tmo/', include('production.tmo_urls')),
     path('cutting/', include('production.cutting_urls')),
     path('meto/', include('production.meto_urls')),
     path('meto-hub/', include('production.meto_hub_urls')),

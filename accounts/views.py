@@ -57,6 +57,8 @@ def login_view(request):
             return redirect('packing:hub')
         if getattr(request.user, 'role', None) in (User.Role.TASNIF, User.Role.METO_SKLAD, User.Role.UYCHI_SKLAD):
             return redirect('meto_hub_flow')
+        if getattr(request.user, 'role', None) == User.Role.TMO:
+            return redirect('tmo:dashboard')
         if getattr(request.user, 'role', None) == User.Role.BRANCH_ADMIN:
             return redirect('superadmin_payroll')
         if getattr(request.user, 'role', None) == User.Role.PLAN:
@@ -147,6 +149,10 @@ def login_view(request):
                     if next_url and (next_url.startswith('/tayyorlov/') or next_url.startswith('/meto-hub/')):
                         return redirect(next_url)
                     return redirect('meto_hub_flow')
+                if user.role == User.Role.TMO:
+                    if next_url and next_url.startswith('/tmo/'):
+                        return redirect(next_url)
+                    return redirect('tmo:dashboard')
 
                 if next_url and next_url.startswith('/'):
                     return redirect(next_url)
