@@ -85,6 +85,7 @@
    "production/management/commands/send_daily_report.py",
    "production/management/commands/send_db_backup.py",
    "production/management/commands/sync_article_operations.py",
+   "production/manager_new_fabrics.py",
    "production/manager_new_urls.py",
    "production/manager_new_views.py",
    "production/manager_urls.py",
@@ -147,7 +148,11 @@
    "production/test_template_beta.py",
    "production/test_terminal.py",
    "production/test_ticket_code_ascii.py",
+   "production/test_tmo.py",
    "production/tests.py",
+   "production/tmo_services.py",
+   "production/tmo_urls.py",
+   "production/tmo_views.py",
    "production/urls.py",
    "production/views.py",
    "scratch_badges_pdf.py",
@@ -281,6 +286,8 @@
     "production.models"
    ],
    "lazy": [
+    "accounts.freeze_services",
+    "accounts.models",
     "production.models",
     "screens.views"
    ]
@@ -357,6 +364,10 @@
    "imports": [
     "production.models",
     "production.services"
+   ],
+   "lazy": [
+    "production.meto_flow",
+    "production.tmo_services"
    ]
   },
   "production.daily_dazmol": {
@@ -462,6 +473,17 @@
     "production.services"
    ]
   },
+  "production.manager_new_excel": {
+   "imports": [],
+   "lazy": [
+    "production.manager_new_fabrics"
+   ]
+  },
+  "production.manager_new_fabrics": {
+   "imports": [
+    "production.models"
+   ]
+  },
   "production.manager_new_urls": {
    "imports": [
     "production"
@@ -472,6 +494,7 @@
     "accounts.models",
     "production.gift_views",
     "production.manager_new_excel",
+    "production.manager_new_fabrics",
     "production.models"
    ]
   },
@@ -483,6 +506,9 @@
   "production.manager_views": {
    "imports": [
     "production.models"
+   ],
+   "lazy": [
+    "production.meto_flow"
    ]
   },
   "production.master_views": {
@@ -780,6 +806,7 @@
   "production.test_managers_new": {
    "imports": [
     "accounts.models",
+    "production.manager_new_fabrics",
     "production.models"
    ]
   },
@@ -965,6 +992,13 @@
     "production.terminal_views"
    ]
   },
+  "production.test_tmo": {
+   "imports": [
+    "accounts.models",
+    "production.manager_new_fabrics",
+    "production.models"
+   ]
+  },
   "production.tests": {
    "imports": [
     "accounts.models",
@@ -984,6 +1018,23 @@
     "production.sewing_statistics_views",
     "production.sticker_generator",
     "production.terminal_views"
+   ]
+  },
+  "production.tmo_services": {
+   "imports": [
+    "production.models"
+   ]
+  },
+  "production.tmo_urls": {
+   "imports": [
+    "production"
+   ]
+  },
+  "production.tmo_views": {
+   "imports": [
+    "production.manager_new_fabrics",
+    "production.models",
+    "production.tmo_services"
    ]
   },
   "production.urls": {
@@ -1083,7 +1134,8 @@
   "production/cutting_views.py": [
    "cutting/dashboard.html",
    "cutting/order_detail.html",
-   "cutting/partials/item_detail.html"
+   "cutting/partials/item_detail.html",
+   "cutting/tmo_incoming.html"
   ],
   "production/gift_views.py": [
    "gifts/manage.html",
@@ -1175,6 +1227,14 @@
   "production/terminal_views.py": [
    "terminal/index.html"
   ],
+  "production/tmo_views.py": [
+   "tmo/dashboard.html",
+   "tmo/dispatches.html",
+   "tmo/lots_list.html",
+   "tmo/order_detail.html",
+   "tmo/other_balances.html",
+   "tmo/receive.html"
+  ],
   "production/views.py": [
    "production/articles_catalog.html",
    "production/box_split_wizard.html",
@@ -1248,6 +1308,7 @@
     "includes/theme_head_legacy.html"
    ],
    "url_names": [
+    "control:api_accept",
     "control:api_identify_operator",
     "control:api_logout_operator",
     "control:api_recent",
@@ -1264,6 +1325,7 @@
    ],
    "url_names": [
     "cutting_dashboard",
+    "cutting_tmo_incoming",
     "manager_dashboard",
     "meto_dashboard",
     "norma_canvas",
@@ -1291,6 +1353,16 @@
     "cutting_dashboard",
     "cutting_delete_batch",
     "cutting_item_detail"
+   ]
+  },
+  "templates/cutting/tmo_incoming.html": {
+   "extends": [
+    "cutting/base_cutting.html"
+   ],
+   "url_names": [
+    "cutting_tmo_accept",
+    "cutting_tmo_reject",
+    "cutting_tmo_return"
    ]
   },
   "templates/gifts/manage.html": {
@@ -1384,7 +1456,8 @@
     "managers_new:order_list",
     "managers_new:size_template_list",
     "root_logout",
-    "superadmin_dashboard"
+    "superadmin_dashboard",
+    "tmo:dashboard"
    ]
   },
   "templates/managers_new/order_detail.html": {
@@ -1400,10 +1473,13 @@
     "managers_new:article_edit",
     "managers_new:export_fabric_order",
     "managers_new:export_order_list",
+    "managers_new:fabric_receipt_add",
+    "managers_new:fabric_receipt_delete",
     "managers_new:order_delete",
     "managers_new:order_edit",
     "managers_new:order_reassign",
-    "managers_new:order_status"
+    "managers_new:order_status",
+    "tmo:order_detail"
    ]
   },
   "templates/managers_new/order_form.html": {
@@ -1577,6 +1653,8 @@
   "templates/meto_hub/flow/_sklad_js.html": {
    "url_names": [
     "meto_hub_flow_api_shipment_cancel_verification",
+    "meto_hub_flow_api_shipment_line_recall",
+    "meto_hub_flow_api_shipment_recall",
     "meto_hub_flow_api_shipment_request_verification",
     "meto_hub_flow_sklad_receive"
    ]
@@ -1906,6 +1984,7 @@
     "includes/theme_head_legacy.html"
    ],
    "url_names": [
+    "control:api_accept",
     "control:api_identify_operator",
     "control:api_logout_operator",
     "control:api_lookup",
@@ -2200,7 +2279,8 @@
     "superadmin_orders_list",
     "superadmin_payroll",
     "superadmin_pricing",
-    "superadmin_users"
+    "superadmin_users",
+    "tmo:dashboard"
    ]
   },
   "templates/superadmin/dashboard.html": {
@@ -2403,6 +2483,123 @@
     "production:terminal_scan_ticket",
     "production:terminal_ticket_info",
     "production:terminal_worker_balance"
+   ]
+  },
+  "templates/tmo/base.html": {
+   "includes": [
+    "includes/theme_head.html",
+    "includes/theme_toggle.html"
+   ],
+   "url_names": [
+    "managers_new:order_list",
+    "root_logout",
+    "superadmin_dashboard",
+    "tmo:dashboard",
+    "tmo:dispatches",
+    "tmo:lots_list",
+    "tmo:other_balances",
+    "tmo:receive"
+   ]
+  },
+  "templates/tmo/dashboard.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "url_names": [
+    "tmo:order_detail",
+    "tmo:other_balances",
+    "tmo:receive"
+   ]
+  },
+  "templates/tmo/dispatches.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "url_names": [
+    "tmo:accept_return",
+    "tmo:reject_return"
+   ]
+  },
+  "templates/tmo/leftovers.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "includes": [
+    "tmo/partials/lines_table.html",
+    "tmo/partials/line_actions_modals.html"
+   ],
+   "url_names": [
+    "tmo:receive_leftover"
+   ]
+  },
+  "templates/tmo/lots_list.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "includes": [
+    "tmo/partials/lines_table.html",
+    "tmo/partials/line_actions_modals.html"
+   ]
+  },
+  "templates/tmo/order_detail.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "includes": [
+    "tmo/partials/lines_table.html",
+    "tmo/partials/line_actions_modals.html"
+   ],
+   "url_names": [
+    "tmo:dashboard",
+    "tmo:receive_order_lot"
+   ]
+  },
+  "templates/tmo/other_balances.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "includes": [
+    "tmo/partials/lines_table.html",
+    "tmo/partials/line_actions_modals.html"
+   ],
+   "url_names": [
+    "tmo:create_balance",
+    "tmo:delete_balance",
+    "tmo:other_balances",
+    "tmo:receive_balance_lot"
+   ]
+  },
+  "templates/tmo/partials/lines_table.html": {
+   "url_names": [
+    "tmo:direct_return",
+    "tmo:dispatch_cutting",
+    "tmo:issue_line",
+    "tmo:measure_line",
+    "tmo:order_detail",
+    "tmo:to_leftover"
+   ]
+  },
+  "templates/tmo/receive.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "url_names": [
+    "tmo:order_detail",
+    "tmo:other_balances",
+    "tmo:receive",
+    "tmo:receive_manual"
+   ]
+  },
+  "templates/tmo/samples.html": {
+   "extends": [
+    "tmo/base.html"
+   ],
+   "includes": [
+    "tmo/partials/lines_table.html",
+    "tmo/partials/line_actions_modals.html"
+   ],
+   "url_names": [
+    "tmo:receive_sample"
    ]
   }
  }

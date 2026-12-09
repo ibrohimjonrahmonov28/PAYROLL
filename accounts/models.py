@@ -35,7 +35,7 @@ class User(AbstractUser):
         CONTROL = 'CONTROL', 'Kontrolchi (Sifat Nazorati)'
         SCREEN = 'SCREEN', 'Ekran (Monitor)'
         PLAN = 'PLAN', 'Plan (Rejalashtirish)'
-        PACKING = 'PACKING', 'Upakovka'
+        PACKING = 'PACKING', 'Taxlovchi'
         COUNTER = 'COUNTER', 'Sanoqchi (2-sort)'
         PACKING_MASTER = 'PACKING_MASTER', 'Upakovka masteri'
         # Tayyorlov bo'limi (yangi meto oqimi, 2026-11-19): meto masteri — METO, stikerchi — STICKER
@@ -356,6 +356,39 @@ class Worker(models.Model):
 
     def __str__(self):
         return f"{self.worker_id} - {self.full_name}"
+
+
+# Worker (xodim) profili kerak bo'lgan rollar: tikuvchi/oddiy xodim va taxlovchi.
+# Taxlovchining puli, tabeli va sanoqchidagi badge'i Worker orqali ishlaydi.
+WORKER_PROFILE_ROLES = (User.Role.USER, User.Role.PACKING)
+
+
+def next_worker_code():
+    next_id = Worker.objects.count() + 1
+    code = f"W-{next_id:03d}"
+    while Worker.objects.filter(worker_id=code).exists():
+        next_id += 1
+        code = f"W-{next_id:03d}"
+    return code
+
+
+def ensure_worker_profile(user):
+    """Foydalanuvchiga bog'langan Worker profilini qaytaradi; yo'q bo'lsa ochadi, nofaol bo'lsa faollashtiradi."""
+    worker = Worker.objects.filter(user=user).first()
+    if worker:
+        if not worker.is_active:
+            worker.is_active = True
+            worker.save(update_fields=['is_active'])
+        return worker
+    return Worker.objects.create(
+        user=user,
+        worker_id=next_worker_code(),
+        first_name=user.first_name or '',
+        last_name=user.last_name or '',
+        phone_number=user.phone_number or '',
+        branch=user.branch,
+        is_active=True,
+    )
 
 
 class WorkerPayout(models.Model):

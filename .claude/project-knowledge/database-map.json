@@ -2,12 +2,12 @@
  "_note": "Generated from Django model registry. Field flags: unique, idx (db_index), choices. Relations list concrete FK/O2O/M2M only.",
  "migrations": {
   "accounts": {
-   "count": 25,
-   "latest": "0025_alter_user_role"
+   "count": 27,
+   "latest": "0027_packing_role_taxlovchi"
   },
   "production": {
-   "count": 62,
-   "latest": "0062_restore_box_quantity_from_tickets"
+   "count": 66,
+   "latest": "0066_tmo_balances"
   },
   "screens": {
    "count": 0,
@@ -56,7 +56,7 @@
   },
   "accounts.Worker": {
    "table": "accounts_worker",
-   "file": "accounts/models.py:213",
+   "file": "accounts/models.py:218",
    "fields": {
     "id": "BigAutoField",
     "worker_id": "CharField[unique,idx]",
@@ -80,7 +80,7 @@
   },
   "accounts.WorkerPayout": {
    "table": "accounts_workerpayout",
-   "file": "accounts/models.py:356",
+   "file": "accounts/models.py:394",
    "fields": {
     "id": "BigAutoField",
     "amount": "DecimalField",
@@ -107,7 +107,7 @@
   },
   "accounts.DailyWorkerClosing": {
    "table": "accounts_dailyworkerclosing",
-   "file": "accounts/models.py:383",
+   "file": "accounts/models.py:421",
    "fields": {
     "id": "BigAutoField",
     "date": "DateField[idx]",
@@ -136,7 +136,7 @@
   },
   "accounts.MonthlyClosing": {
    "table": "accounts_monthlyclosing",
-   "file": "accounts/models.py:421",
+   "file": "accounts/models.py:459",
    "fields": {
     "id": "BigAutoField",
     "year": "PositiveIntegerField",
@@ -171,7 +171,7 @@
   },
   "accounts.MasterPatokHistory": {
    "table": "accounts_masterpatokhistory",
-   "file": "accounts/models.py:487",
+   "file": "accounts/models.py:525",
    "fields": {
     "id": "BigAutoField",
     "screen_number": "PositiveSmallIntegerField",
@@ -193,7 +193,7 @@
   },
   "accounts.MasterAbsentDay": {
    "table": "accounts_masterabsentday",
-   "file": "accounts/models.py:511",
+   "file": "accounts/models.py:549",
    "fields": {
     "id": "BigAutoField",
     "date": "DateField[idx]",
@@ -549,6 +549,7 @@
    "file": "production/models.py:841",
    "fields": {
     "id": "BigAutoField",
+    "fabric_type": "CharField[idx,choices]",
     "name": "CharField",
     "composition": "CharField",
     "width_cm": "PositiveIntegerField",
@@ -572,9 +573,203 @@
     }
    ]
   },
+  "production.OrderFabricReceipt": {
+   "table": "production_orderfabricreceipt",
+   "file": "production/models.py:888",
+   "fields": {
+    "id": "BigAutoField",
+    "batch_key": "CharField[idx]",
+    "batch_label": "CharField",
+    "received_kg": "DecimalField",
+    "lot_code": "CharField",
+    "received_date": "DateField",
+    "note": "CharField",
+    "created_at": "DateTimeField"
+   },
+   "relations": [
+    {
+     "field": "order",
+     "type": "ForeignKey",
+     "to": "production.Order",
+     "on_delete": "CASCADE",
+     "related_name": "fabric_receipts"
+    },
+    {
+     "field": "received_by",
+     "type": "ForeignKey",
+     "to": "accounts.User",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    }
+   ]
+  },
+  "production.TmoBalance": {
+   "table": "production_tmobalance",
+   "file": "production/models.py:919",
+   "fields": {
+    "id": "BigAutoField",
+    "name": "CharField",
+    "code": "CharField[unique,idx]",
+    "description": "CharField",
+    "color_theme": "CharField[choices]",
+    "is_system": "BooleanField",
+    "is_active": "BooleanField[idx]",
+    "created_at": "DateTimeField",
+    "deleted_at": "DateTimeField"
+   },
+   "relations": [
+    {
+     "field": "created_by",
+     "type": "ForeignKey",
+     "to": "accounts.User",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    }
+   ]
+  },
+  "production.TmoLot": {
+   "table": "production_tmolot",
+   "file": "production/models.py:978",
+   "fields": {
+    "id": "BigAutoField",
+    "lot_code": "CharField[idx]",
+    "stream": "CharField[idx,choices]",
+    "balance_type": "CharField[idx,choices]",
+    "source": "CharField[idx,choices]",
+    "supplier_name": "CharField",
+    "received_date": "DateField[idx]",
+    "note": "CharField",
+    "created_at": "DateTimeField"
+   },
+   "relations": [
+    {
+     "field": "order",
+     "type": "ForeignKey",
+     "to": "production.Order",
+     "on_delete": "CASCADE",
+     "related_name": "tmo_lots"
+    },
+    {
+     "field": "custom_balance",
+     "type": "ForeignKey",
+     "to": "production.TmoBalance",
+     "on_delete": "PROTECT",
+     "related_name": "lots"
+    },
+    {
+     "field": "created_by",
+     "type": "ForeignKey",
+     "to": "accounts.User",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    }
+   ]
+  },
+  "production.TmoLotLine": {
+   "table": "production_tmolotline",
+   "file": "production/models.py:1072",
+   "fields": {
+    "id": "BigAutoField",
+    "batch_key": "CharField[idx]",
+    "fabric_type": "CharField[idx,choices]",
+    "fabric_name": "CharField",
+    "color": "CharField",
+    "factory_color_code": "CharField",
+    "composition": "CharField",
+    "planned_width_cm": "PositiveIntegerField",
+    "planned_gsm": "PositiveIntegerField",
+    "received_kg": "DecimalField",
+    "received_rolls": "PositiveIntegerField",
+    "current_kg": "DecimalField",
+    "current_rolls": "PositiveIntegerField",
+    "gsm_sample_1": "DecimalField",
+    "gsm_sample_2": "DecimalField",
+    "width_sample_1": "DecimalField",
+    "width_sample_2": "DecimalField",
+    "width_sample_3": "DecimalField",
+    "measured_at": "DateTimeField",
+    "created_at": "DateTimeField"
+   },
+   "relations": [
+    {
+     "field": "lot",
+     "type": "ForeignKey",
+     "to": "production.TmoLot",
+     "on_delete": "CASCADE",
+     "related_name": "lines"
+    },
+    {
+     "field": "measured_by",
+     "type": "ForeignKey",
+     "to": "accounts.User",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    },
+    {
+     "field": "order_receipt",
+     "type": "OneToOneField",
+     "to": "production.OrderFabricReceipt",
+     "on_delete": "SET_NULL",
+     "related_name": "tmo_line"
+    }
+   ]
+  },
+  "production.TmoMovement": {
+   "table": "production_tmomovement",
+   "file": "production/models.py:1163",
+   "fields": {
+    "id": "BigAutoField",
+    "kind": "CharField[idx,choices]",
+    "status": "CharField[idx,choices]",
+    "kg": "DecimalField",
+    "rolls": "PositiveIntegerField",
+    "counterparty": "CharField",
+    "note": "CharField",
+    "reject_reason": "CharField",
+    "created_at": "DateTimeField[idx]",
+    "resolved_at": "DateTimeField"
+   },
+   "relations": [
+    {
+     "field": "line",
+     "type": "ForeignKey",
+     "to": "production.TmoLotLine",
+     "on_delete": "CASCADE",
+     "related_name": "movements"
+    },
+    {
+     "field": "target_order",
+     "type": "ForeignKey",
+     "to": "production.Order",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    },
+    {
+     "field": "target_leftover_line",
+     "type": "ForeignKey",
+     "to": "production.TmoLotLine",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    },
+    {
+     "field": "created_by",
+     "type": "ForeignKey",
+     "to": "accounts.User",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    },
+    {
+     "field": "resolved_by",
+     "type": "ForeignKey",
+     "to": "accounts.User",
+     "on_delete": "SET_NULL",
+     "related_name": "+"
+    }
+   ]
+  },
   "production.OrderChangeLog": {
    "table": "production_orderchangelog",
-   "file": "production/models.py:877",
+   "file": "production/models.py:1230",
    "fields": {
     "id": "BigAutoField",
     "message": "CharField",
@@ -599,7 +794,7 @@
   },
   "production.Waybill": {
    "table": "production_waybill",
-   "file": "production/models.py:907",
+   "file": "production/models.py:1260",
    "fields": {
     "id": "BigAutoField",
     "waybill_number": "CharField[unique,idx]",
@@ -642,7 +837,7 @@
   },
   "production.CuttingBatch": {
    "table": "production_cuttingbatch",
-   "file": "production/models.py:1009",
+   "file": "production/models.py:1362",
    "fields": {
     "id": "BigAutoField",
     "batch_number": "PositiveIntegerField",
@@ -703,7 +898,7 @@
   },
   "production.CuttingBatchItem": {
    "table": "production_cuttingbatchitem",
-   "file": "production/models.py:1107",
+   "file": "production/models.py:1460",
    "fields": {
     "id": "BigAutoField",
     "quantity": "PositiveIntegerField",
@@ -748,7 +943,7 @@
   },
   "production.Box": {
    "table": "production_box",
-   "file": "production/models.py:1284",
+   "file": "production/models.py:1637",
    "fields": {
     "id": "BigAutoField",
     "box_code": "CharField[unique,idx]",
@@ -809,7 +1004,7 @@
   },
   "production.BoxQualityInspectionLog": {
    "table": "production_boxqualityinspectionlog",
-   "file": "production/models.py:1483",
+   "file": "production/models.py:1836",
    "fields": {
     "id": "BigAutoField",
     "action_type": "CharField[choices]",
@@ -847,7 +1042,7 @@
   },
   "production.DefectReason": {
    "table": "production_defectreason",
-   "file": "production/models.py:1534",
+   "file": "production/models.py:1887",
    "fields": {
     "id": "BigAutoField",
     "code": "CharField[unique]",
@@ -872,7 +1067,7 @@
   },
   "production.ControlSetting": {
    "table": "production_controlsetting",
-   "file": "production/models.py:1619",
+   "file": "production/models.py:1972",
    "fields": {
     "id": "BigAutoField",
     "require_all_operations_scanned": "BooleanField",
@@ -891,7 +1086,7 @@
   },
   "production.Ticket": {
    "table": "production_ticket",
-   "file": "production/models.py:1662",
+   "file": "production/models.py:2015",
    "fields": {
     "id": "BigAutoField",
     "ticket_code": "CharField[unique,idx]",
@@ -948,7 +1143,7 @@
   },
   "production.DailyModelProgress": {
    "table": "production_dailymodelprogress",
-   "file": "production/models.py:1851",
+   "file": "production/models.py:2204",
    "fields": {
     "id": "BigAutoField",
     "date": "DateField[idx]",
@@ -980,7 +1175,7 @@
   },
   "production.DailyPatokProgress": {
    "table": "production_dailypatokprogress",
-   "file": "production/models.py:1904",
+   "file": "production/models.py:2257",
    "fields": {
     "id": "BigAutoField",
     "screen_number": "PositiveIntegerField[idx]",
@@ -1014,7 +1209,7 @@
   },
   "production.CancelledBatchLog": {
    "table": "production_cancelledbatchlog",
-   "file": "production/models.py:1967",
+   "file": "production/models.py:2320",
    "fields": {
     "id": "BigAutoField",
     "batch_id": "PositiveIntegerField[idx]",
@@ -1039,7 +1234,7 @@
   },
   "production.PatokAward": {
    "table": "production_patokaward",
-   "file": "production/models.py:2000",
+   "file": "production/models.py:2353",
    "fields": {
     "id": "BigAutoField",
     "screen_number": "PositiveSmallIntegerField[idx]",
@@ -1071,7 +1266,7 @@
   },
   "production.RepairReceipt": {
    "table": "production_repairreceipt",
-   "file": "production/models.py:2065",
+   "file": "production/models.py:2418",
    "fields": {
     "id": "BigAutoField",
     "cycle": "PositiveSmallIntegerField",
@@ -1115,7 +1310,7 @@
   },
   "production.PackingBatch": {
    "table": "production_packingbatch",
-   "file": "production/models.py:2102",
+   "file": "production/models.py:2455",
    "fields": {
     "id": "BigAutoField",
     "status": "CharField[idx,choices]",
@@ -1142,7 +1337,7 @@
   },
   "production.PackerScreen": {
    "table": "production_packerscreen",
-   "file": "production/models.py:2128",
+   "file": "production/models.py:2481",
    "fields": {
     "id": "BigAutoField",
     "number": "PositiveSmallIntegerField[unique]",
@@ -1154,7 +1349,7 @@
   },
   "production.PackingScan": {
    "table": "production_packingscan",
-   "file": "production/models.py:2154",
+   "file": "production/models.py:2507",
    "fields": {
     "id": "BigAutoField",
     "source": "CharField[choices]",
@@ -1216,7 +1411,7 @@
   },
   "production.SecondSortBatch": {
    "table": "production_secondsortbatch",
-   "file": "production/models.py:2204",
+   "file": "production/models.py:2557",
    "fields": {
     "id": "BigAutoField",
     "code": "CharField[unique]",
@@ -1253,7 +1448,7 @@
   },
   "production.ReceiptPrinter": {
    "table": "production_receiptprinter",
-   "file": "production/models.py:2243",
+   "file": "production/models.py:2596",
    "fields": {
     "id": "BigAutoField",
     "screen_number": "PositiveSmallIntegerField[unique]",
@@ -1268,7 +1463,7 @@
   },
   "production.PrintJob": {
    "table": "production_printjob",
-   "file": "production/models.py:2266",
+   "file": "production/models.py:2619",
    "fields": {
     "id": "BigAutoField",
     "title": "CharField",
@@ -1306,7 +1501,7 @@
   },
   "production.SecondSortDispatchType": {
    "table": "production_secondsortdispatchtype",
-   "file": "production/models.py:2302",
+   "file": "production/models.py:2655",
    "fields": {
     "id": "BigAutoField",
     "name": "CharField[unique]",
@@ -1328,7 +1523,7 @@
   },
   "production.SecondSortDispatch": {
    "table": "production_secondsortdispatch",
-   "file": "production/models.py:2333",
+   "file": "production/models.py:2686",
    "fields": {
     "id": "BigAutoField",
     "code": "CharField[unique]",
@@ -1364,7 +1559,7 @@
   },
   "production.SecondSortDispatchItem": {
    "table": "production_secondsortdispatchitem",
-   "file": "production/models.py:2368",
+   "file": "production/models.py:2721",
    "fields": {
     "id": "BigAutoField",
     "razmer": "CharField",
@@ -1396,7 +1591,7 @@
   },
   "production.Container": {
    "table": "production_container",
-   "file": "production/models.py:2402",
+   "file": "production/models.py:2755",
    "fields": {
     "id": "BigAutoField",
     "number": "PositiveIntegerField[unique]",
@@ -1434,7 +1629,7 @@
   },
   "production.ContainerEvent": {
    "table": "production_containerevent",
-   "file": "production/models.py:2443",
+   "file": "production/models.py:2796",
    "fields": {
     "id": "BigAutoField",
     "action": "CharField[choices]",
@@ -1468,7 +1663,7 @@
   },
   "production.PastalFlow": {
    "table": "production_pastalflow",
-   "file": "production/models.py:2476",
+   "file": "production/models.py:2829",
    "fields": {
     "id": "BigAutoField",
     "stage": "CharField[idx,choices]",
@@ -1553,7 +1748,7 @@
   },
   "production.PastalFlowSize": {
    "table": "production_pastalflowsize",
-   "file": "production/models.py:2523",
+   "file": "production/models.py:2876",
    "fields": {
     "id": "BigAutoField",
     "meto_qty": "PositiveIntegerField",
@@ -1571,7 +1766,7 @@
   },
   "production.Shipment": {
    "table": "production_shipment",
-   "file": "production/models.py:2535",
+   "file": "production/models.py:2888",
    "fields": {
     "id": "BigAutoField",
     "number": "CharField[unique]",
@@ -1597,7 +1792,7 @@
   },
   "production.ShipmentPastal": {
    "table": "production_shipmentpastal",
-   "file": "production/models.py:2563",
+   "file": "production/models.py:2916",
    "fields": {
     "id": "BigAutoField",
     "status": "CharField[idx,choices]",

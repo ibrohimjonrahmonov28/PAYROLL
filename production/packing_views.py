@@ -27,7 +27,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.models import User, Worker
+from accounts.models import User, Worker, ensure_worker_profile
 from production.control_views import control_box_lookup_api, control_submit_inspection_api
 from production.models import (Box, BoxQualityInspectionLog, Order, PackerScreen, PackingBatch, PackingScan,
                                RepairReceipt, SecondSortBatch, SecondSortDispatchType, _generate_qr_data_uri)
@@ -115,6 +115,12 @@ def _find_worker(raw):
     worker = workers.filter(Q(worker_id__iexact=code) | Q(user__uid=code)).first()
     if not worker and code.isdigit():
         worker = workers.filter(Q(worker_id__iexact=f"W-{int(code):03d}") | Q(worker_id__iexact=f"W-{code}")).first()
+    if not worker:
+        # "Taxlovchi" (PACKING) rolidagi foydalanuvchi: Worker profili hali ochilmagan bo'lsa shu yerda ochiladi
+        # (rol shu nom bilan qo'shilishidan oldin yaratilganlar). Ataylab o'chirilgan profil qayta yoqilmaydi.
+        user = User.objects.filter(uid=code, role=User.Role.PACKING, is_active=True).first()
+        if user and not Worker.objects.filter(user=user).exists():
+            worker = ensure_worker_profile(user)
     return worker
 
 

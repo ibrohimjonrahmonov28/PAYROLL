@@ -1,6 +1,6 @@
 {
  "_note": "Generated from Django's URL resolver (authoritative). Paths are full; 'name' is reverse() name incl. namespace. Access is additionally filtered by accounts/middleware.py allow-lists per role.",
- "route_count": 290,
+ "route_count": 321,
  "routes": [
   {
    "path": "/favicon.ico",
@@ -33,7 +33,10 @@
    "path": "/login/",
    "name": "root_login",
    "view": "accounts.views.login_view",
-   "urlconf": "config.urls"
+   "urlconf": "config.urls",
+   "decorators": [
+    "never_cache"
+   ]
   },
   {
    "path": "/logout/",
@@ -512,9 +515,17 @@
    "path": "/control/api/lookup/",
    "name": "control:api_lookup",
    "view": "production.control_views.control_box_lookup_api",
+   "urlconf": "production.control_urls"
+  },
+  {
+   "path": "/control/api/accept/",
+   "name": "control:api_accept",
+   "view": "production.control_views.control_accept_box_api",
    "urlconf": "production.control_urls",
    "decorators": [
-    "require_http_methods"
+    "csrf_exempt",
+    "require_http_methods",
+    "transaction.atomic"
    ]
   },
   {
@@ -1157,6 +1168,24 @@
    ]
   },
   {
+   "path": "/managers-new/orders/<int:order_id>/fabric-receipts/add/",
+   "name": "managers_new:fabric_receipt_add",
+   "view": "production.manager_new_views.fabric_receipt_add",
+   "urlconf": "production.manager_new_urls",
+   "decorators": [
+    "manager_new_required"
+   ]
+  },
+  {
+   "path": "/managers-new/orders/<int:order_id>/fabric-receipts/<int:receipt_id>/delete/",
+   "name": "managers_new:fabric_receipt_delete",
+   "view": "production.manager_new_views.fabric_receipt_delete",
+   "urlconf": "production.manager_new_urls",
+   "decorators": [
+    "manager_new_required"
+   ]
+  },
+  {
    "path": "/managers-new/orders/<int:order_id>/excel/order-list/",
    "name": "managers_new:export_order_list",
    "view": "production.manager_new_views.export_order_list",
@@ -1208,6 +1237,218 @@
    "urlconf": "production.manager_new_urls",
    "decorators": [
     "manager_new_required"
+   ]
+  },
+  {
+   "path": "/tmo/",
+   "name": "tmo:dashboard",
+   "view": "production.tmo_views.tmo_dashboard",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/receive/",
+   "name": "tmo:receive",
+   "view": "production.tmo_views.tmo_receive_hub_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/receive/manual/",
+   "name": "tmo:receive_manual",
+   "view": "production.tmo_views.tmo_receive_manual_post",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/orders/<int:order_id>/",
+   "name": "tmo:order_detail",
+   "view": "production.tmo_views.tmo_order_detail",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/orders/<int:order_id>/receive/",
+   "name": "tmo:receive_order_lot",
+   "view": "production.tmo_views.tmo_receive_order_lot",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/lots/",
+   "name": "tmo:lots_list",
+   "view": "production.tmo_views.tmo_lots_list",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/lines/<int:line_id>/measure/",
+   "name": "tmo:measure_line",
+   "view": "production.tmo_views.tmo_measure_line",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/lines/<int:line_id>/dispatch-cutting/",
+   "name": "tmo:dispatch_cutting",
+   "view": "production.tmo_views.tmo_dispatch_cutting",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/lines/<int:line_id>/issue/",
+   "name": "tmo:issue_line",
+   "view": "production.tmo_views.tmo_issue_line",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/lines/<int:line_id>/return-from-cutting/",
+   "name": "tmo:direct_return",
+   "view": "production.tmo_views.tmo_direct_return",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/lines/<int:line_id>/to-leftover/",
+   "name": "tmo:to_leftover",
+   "view": "production.tmo_views.tmo_transfer_to_leftover",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/dispatches/",
+   "name": "tmo:dispatches",
+   "view": "production.tmo_views.tmo_dispatches_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/returns/<int:movement_id>/accept/",
+   "name": "tmo:accept_return",
+   "view": "production.tmo_views.tmo_accept_return_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/returns/<int:movement_id>/reject/",
+   "name": "tmo:reject_return",
+   "view": "production.tmo_views.tmo_reject_return_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/balances/",
+   "name": "tmo:other_balances",
+   "view": "production.tmo_views.tmo_other_balances_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/balances/create/",
+   "name": "tmo:create_balance",
+   "view": "production.tmo_views.tmo_create_balance_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/balances/<int:balance_id>/delete/",
+   "name": "tmo:delete_balance",
+   "view": "production.tmo_views.tmo_delete_balance_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/balances/<int:balance_id>/receive/",
+   "name": "tmo:receive_balance_lot",
+   "view": "production.tmo_views.tmo_receive_balance_lot",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/leftovers/",
+   "name": "tmo:leftovers",
+   "view": "production.tmo_views.tmo_leftovers_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/leftovers/receive/",
+   "name": "tmo:receive_leftover",
+   "view": "production.tmo_views.tmo_receive_leftover",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tmo/samples/",
+   "name": "tmo:samples",
+   "view": "production.tmo_views.tmo_samples_view",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required"
+   ]
+  },
+  {
+   "path": "/tmo/samples/receive/",
+   "name": "tmo:receive_sample",
+   "view": "production.tmo_views.tmo_receive_sample",
+   "urlconf": "production.tmo_urls",
+   "decorators": [
+    "tmo_required",
+    "require_POST"
    ]
   },
   {
@@ -1280,6 +1521,45 @@
    "urlconf": "production.cutting_urls",
    "decorators": [
     "cutter_required"
+   ]
+  },
+  {
+   "path": "/cutting/tmo/",
+   "name": "cutting_tmo_incoming",
+   "view": "production.cutting_views.cutting_tmo_incoming",
+   "urlconf": "production.cutting_urls",
+   "decorators": [
+    "cutter_required"
+   ]
+  },
+  {
+   "path": "/cutting/tmo/dispatch/<int:movement_id>/accept/",
+   "name": "cutting_tmo_accept",
+   "view": "production.cutting_views.cutting_tmo_accept",
+   "urlconf": "production.cutting_urls",
+   "decorators": [
+    "cutter_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/cutting/tmo/dispatch/<int:movement_id>/reject/",
+   "name": "cutting_tmo_reject",
+   "view": "production.cutting_views.cutting_tmo_reject",
+   "urlconf": "production.cutting_urls",
+   "decorators": [
+    "cutter_required",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/cutting/tmo/return/",
+   "name": "cutting_tmo_return",
+   "view": "production.cutting_views.cutting_tmo_return",
+   "urlconf": "production.cutting_urls",
+   "decorators": [
+    "cutter_required",
+    "require_POST"
    ]
   },
   {
@@ -1884,6 +2164,26 @@
    ]
   },
   {
+   "path": "/tayyorlov/api/shipment/<int:shipment_id>/recall/",
+   "name": "meto_hub_flow_api_shipment_recall",
+   "view": "production.meto_flow_views.api_shipment_recall",
+   "urlconf": "production.tayyorlov_urls",
+   "decorators": [
+    "_api",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tayyorlov/api/shipment/line/<int:line_id>/recall/",
+   "name": "meto_hub_flow_api_shipment_line_recall",
+   "view": "production.meto_flow_views.api_shipment_line_recall",
+   "urlconf": "production.tayyorlov_urls",
+   "decorators": [
+    "_api",
+    "require_POST"
+   ]
+  },
+  {
    "path": "/tayyorlov/api/receive/<int:line_id>/",
    "name": "meto_hub_flow_api_receive",
    "view": "production.meto_flow_views.api_receive",
@@ -2176,7 +2476,10 @@
    "path": "/accounts/login/",
    "name": "accounts:login",
    "view": "accounts.views.login_view",
-   "urlconf": "accounts.urls"
+   "urlconf": "accounts.urls",
+   "decorators": [
+    "never_cache"
+   ]
   },
   {
    "path": "/accounts/logout/",
@@ -2588,7 +2891,8 @@
   "/tayyorlov/",
   "/tayyorlov/konteynerlar/",
   "/terminal",
-  "/terminal/"
+  "/terminal/",
+  "/tmo/"
  ],
  "middleware_prefixes_without_route": []
 }

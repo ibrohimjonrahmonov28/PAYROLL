@@ -124,6 +124,31 @@ class CounterPackingTest(TestCase):
         self.assertEqual(self.post(self.counter, 'api_counter_paper', {'code': self.code, 'worker_id': 0}).json()['status'], 'NO_WORKER')
         self.assertFalse(PackingScan.objects.exists())
 
+    def test_taxlovchi_role_user_found_by_badge(self):
+        # "Taxlovchi" (PACKING) rolidagi foydalanuvchi Worker profilisiz yaratilgan bo'lsa ham sanoqchi uni topadi
+        user = User.objects.create_user(username='taxlov_old', password='x', role=User.Role.PACKING,
+                                        first_name='Dilshod', last_name='Ergashev')
+        self.assertFalse(Worker.objects.filter(user=user).exists())
+        res = self.post(self.counter, 'api_counter_packer', {'code': f'USER:{user.uid}'}).json()
+        self.assertEqual((res['status'], res['worker']['name']), ('OK', 'Dilshod Ergashev'))
+        self.post(self.counter, 'api_counter_packer', {'code': f'USER:{user.uid}'})
+        self.assertEqual(Worker.objects.filter(user=user).count(), 1)          # qayta urilganda yangisi ochilmaydi
+        # Boshqa roldagi foydalanuvchiga Worker ochilmaydi
+        self.assertEqual(self.post(self.counter, 'api_counter_packer', {'code': f'USER:{self.counter2.uid}'}).json()['status'],
+                         'NOT_FOUND')
+        self.assertFalse(Worker.objects.filter(user=self.counter2).exists())
+
+    def test_superadmin_creates_taxlovchi_with_worker_profile(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse('superadmin_users'), {'action': 'create_user', 'first_name': 'Nodira',
+                                                       'last_name': 'Toshpulatova', 'password': 'x12345',
+                                                       'role': User.Role.PACKING, 'branch': User.Branch.HQ})
+        user = User.objects.get(first_name='Nodira')
+        self.assertEqual((user.role, user.get_role_display()), (User.Role.PACKING, 'Taxlovchi'))
+        worker = Worker.objects.get(user=user)
+        res = self.post(self.counter, 'api_counter_packer', {'code': f'WORKER:{worker.worker_id}'}).json()
+        self.assertEqual(res['worker']['name'], 'Nodira Toshpulatova')
+
     def test_counter_selects_patok_before_badge_and_updates_open_batch(self):
         self.initial_and_return()
         # Quti K3 ga tegishli bo'lsa ham sanoqchi taxlovchini K5 patokdan deb belgilaydi

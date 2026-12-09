@@ -29,7 +29,7 @@
    "accounts/urls.py",
    "accounts/views.py"
   ],
-  "lines": 1127,
+  "lines": 1223,
   "depends_on": [
    "production.models",
    "production.platform",
@@ -41,7 +41,7 @@
   "files": [
    "accounts/freeze_services.py"
   ],
-  "lines": 334,
+  "lines": 385,
   "depends_on": [
    "accounts.core",
    "production.models"
@@ -53,7 +53,7 @@
    "accounts/superadmin_urls.py",
    "accounts/superadmin_views.py"
   ],
-  "lines": 4846,
+  "lines": 4862,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
@@ -93,7 +93,7 @@
    "config/urls.py",
    "config/wsgi.py"
   ],
-  "lines": 360,
+  "lines": 364,
   "depends_on": [
    "accounts.core",
    "production.control",
@@ -170,7 +170,7 @@
    "production/control_v2_views.py",
    "production/control_views.py"
   ],
-  "lines": 1104,
+  "lines": 1176,
   "depends_on": [
    "accounts.core",
    "production.meto",
@@ -185,9 +185,11 @@
    "production/cutting_urls.py",
    "production/cutting_views.py"
   ],
-  "lines": 724,
+  "lines": 819,
   "depends_on": [
+   "production.meto",
    "production.models",
+   "production.platform",
    "production.services"
   ]
  },
@@ -209,15 +211,17 @@
   "description": "Manager portals: old /managers/ (order creation and overview) and Managerlar NEW /managers-new/ (order list + fabric order entry, Excel export; MANAGER role limited to it).",
   "files": [
    "production/manager_new_excel.py",
+   "production/manager_new_fabrics.py",
    "production/manager_new_urls.py",
    "production/manager_new_views.py",
    "production/manager_urls.py",
    "production/manager_views.py"
   ],
-  "lines": 2630,
+  "lines": 3085,
   "depends_on": [
    "accounts.core",
    "production.gifts",
+   "production.meto",
    "production.models"
   ]
  },
@@ -247,7 +251,7 @@
    "production/meto_urls.py",
    "production/meto_views.py"
   ],
-  "lines": 4577,
+  "lines": 4730,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -261,7 +265,7 @@
   "files": [
    "production/models.py"
   ],
-  "lines": 2583,
+  "lines": 2936,
   "depends_on": [
    "accounts.core",
    "production.services"
@@ -333,13 +337,17 @@
    "production/static/brand/terryjar-logo.svg",
    "production/taxlov_pay.py",
    "production/tayyorlov_stiker_views.py",
-   "production/tayyorlov_urls.py"
+   "production/tayyorlov_urls.py",
+   "production/tmo_services.py",
+   "production/tmo_urls.py",
+   "production/tmo_views.py"
   ],
-  "lines": 3981,
+  "lines": 5713,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
    "production.control",
+   "production.managers",
    "production.meto",
    "production.models",
    "production.passport",
@@ -382,7 +390,7 @@
    "production/sewing_pipeline_summary.py",
    "production/sewing_statistics_views.py"
   ],
-  "lines": 3955,
+  "lines": 4110,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -449,6 +457,7 @@
    "templates/cutting/dashboard.html",
    "templates/cutting/order_detail.html",
    "templates/cutting/partials/item_detail.html",
+   "templates/cutting/tmo_incoming.html",
    "templates/gifts/manage.html",
    "templates/gifts/partials/award_form.html",
    "templates/gifts/tv.html",
@@ -572,9 +581,20 @@
    "templates/tayyorlov/base_tayyorlov.html",
    "templates/tayyorlov/partials/stiker_batch_boxes.html",
    "templates/tayyorlov/stiker_order_boxes.html",
-   "templates/terminal/index.html"
+   "templates/terminal/index.html",
+   "templates/tmo/base.html",
+   "templates/tmo/dashboard.html",
+   "templates/tmo/dispatches.html",
+   "templates/tmo/leftovers.html",
+   "templates/tmo/lots_list.html",
+   "templates/tmo/order_detail.html",
+   "templates/tmo/other_balances.html",
+   "templates/tmo/partials/line_actions_modals.html",
+   "templates/tmo/partials/lines_table.html",
+   "templates/tmo/receive.html",
+   "templates/tmo/samples.html"
   ],
-  "lines": 62080,
+  "lines": 64784,
   "depends_on": []
  },
  "tests": {
@@ -605,11 +625,12 @@
    "production/test_template_beta.py",
    "production/test_terminal.py",
    "production/test_ticket_code_ascii.py",
+   "production/test_tmo.py",
    "production/tests.py",
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 17116,
+  "lines": 18188,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

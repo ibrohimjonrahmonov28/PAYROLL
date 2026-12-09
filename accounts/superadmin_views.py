@@ -16,7 +16,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.conf import settings
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
-from .models import User, Worker, WorkerPayout, DailyWorkerClosing, generate_unique_user_uid
+from .models import User, Worker, WorkerPayout, DailyWorkerClosing, generate_unique_user_uid, ensure_worker_profile
 from production.models import (
     Customer, ProductModel, ProductModelOperation, Order, Ticket, Box,
     Article, Operation, ArticleOperation, OrderItem, OperationGroup,
@@ -388,6 +388,10 @@ def superadmin_users(request):
                         is_active=True
                     )
 
+                # Taxlovchi ham xodim: sanoqchi badge'ini topishi va taxlov puli yozilishi uchun Worker kerak
+                if role == User.Role.PACKING:
+                    ensure_worker_profile(user)
+
                 messages.success(request, f"Foydalanuvchi {user.get_full_name() or user.username or 'Yangi foydalanuvchi'} (UID: {user.uid}, {user.get_role_display()}, {user.get_branch_display()}) muvaffaqiyatli yaratildi va QR kodi generatsiya qilindi!")
 
         elif action == 'update_user':
@@ -487,6 +491,8 @@ def superadmin_users(request):
                 worker.phone_number = user.phone_number
                 worker.branch = user.branch
                 worker.save(update_fields=['first_name', 'last_name', 'phone_number', 'branch'])
+            elif user.role == User.Role.PACKING:
+                ensure_worker_profile(user)
             elif user.role == User.Role.USER:
                 # Agar user_id bog'lanmagan worker bo'lsa, uni bog'lashga harakat qilamiz
                 w_code = (user.username or '').replace('worker_', '').replace('_', '-').upper() if user.username else None
@@ -586,6 +592,9 @@ def superadmin_users(request):
                                 branch=user.branch,
                                 is_active=True
                             )
+
+                if new_role == User.Role.PACKING:
+                    ensure_worker_profile(user)
 
                 messages.success(request, f"'{user.get_full_name() or user.username or 'Foydalanuvchi'}' foydalanuvchisi roli '{user.get_role_display()}' ga o'zgartirildi.")
 
@@ -1105,6 +1114,7 @@ def superadmin_users_download_badges_pdf(request):
         User.Role.STICKER: 'STIKERCHI',
         User.Role.PLAN: 'NORMA / PLAN',
         User.Role.SCREEN: 'PATOK EKRAN',
+        User.Role.PACKING: 'TAXLOVCHI',
         User.Role.USER: 'TIKUVCHI / XODIM',
     }
 
