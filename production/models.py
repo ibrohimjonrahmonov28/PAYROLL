@@ -916,20 +916,80 @@ class OrderFabricReceipt(models.Model):
         return f"{self.order.order_number}: {self.batch_label or self.batch_key} — {self.received_kg} kg"
 
 
+class TmoBalance(models.Model):
+    """
+    TMO ichidagi "Boshqa balans" guruhlari (Ostatka, Namuna va sklad masteri yaratadigan erkin balanslar).
+    Asosiy zakaz alohida turadi; boshqa balanslar faqat qoldig'i 0 bo'lsagina o'chirilishi mumkin.
+    """
+    class ColorTheme(models.TextChoices):
+        AMBER = 'amber', 'Sariq (Ostatka)'
+        PURPLE = 'purple', 'Binafsha (Namuna)'
+        INDIGO = 'indigo', "Ko'k-binafsha"
+        EMERALD = 'emerald', 'Yashil'
+        TEAL = 'teal', 'Moviy'
+        ROSE = 'rose', 'Qizil'
+        SLATE = 'slate', 'Kulrang'
+
+    _BADGE_CLASSES = {
+        'amber': 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        'purple': 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+        'emerald': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        'teal': 'bg-teal-500/15 text-teal-300 border-teal-500/30',
+        'rose': 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        'slate': 'bg-slate-700/60 text-slate-200 border-slate-600',
+        'indigo': 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+    }
+
+    name = models.CharField(max_length=120, verbose_name="Balans nomi")
+    code = models.CharField(max_length=50, unique=True, db_index=True, verbose_name="Kodi")
+    description = models.CharField(max_length=250, blank=True, verbose_name="Izoh")
+    color_theme = models.CharField(
+        max_length=20,
+        choices=ColorTheme.choices,
+        default=ColorTheme.INDIGO,
+        verbose_name="Rangi",
+    )
+    is_system = models.BooleanField(default=False, verbose_name="Tizim balansi")
+    is_active = models.BooleanField(default=True, db_index=True, verbose_name="Faol")
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Yaratgan",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name="O'chirilgan vaqt")
+
+    class Meta:
+        verbose_name = "TMO balansi"
+        verbose_name_plural = "TMO balanslari"
+        ordering = ['-is_system', 'id']
+
+    @property
+    def badge_classes(self):
+        return self._BADGE_CLASSES.get(self.color_theme, self._BADGE_CLASSES['indigo'])
+
+    def __str__(self):
+        return self.name
+
+
 class TmoLot(models.Model):
     """
     Tayyor mato ombori (TMO) partiyasi (barkas).
-    2 oqimda keladi: zakazlar bo'yicha (Asosiy zakaz / Namuna) yoki Ostatka balansi uchun.
+    2 oqimda keladi: zakazlar bo'yicha (Asosiy zakaz / Boshqa balans) yoki Boshqa balans (Ostatka / Namuna / Erkin balans) uchun.
     Bitta partiya ichida Asosiy mato va alohida Aksesuar qatorlari (TmoLotLine) birlashadi.
     """
     class Stream(models.TextChoices):
         ORDER = 'ORDER', "Zakazlar bo'yicha"
-        LEFTOVER = 'LEFTOVER', 'Ostatka'
+        LEFTOVER = 'LEFTOVER', 'Boshqa balans'
 
     class BalanceType(models.TextChoices):
         MAIN_ORDER = 'MAIN_ORDER', 'Asosiy zakaz'
         SAMPLE = 'SAMPLE', 'Namuna'
         LEFTOVER = 'LEFTOVER', 'Ostatka'
+        CUSTOM = 'CUSTOM', 'Boshqa balans'
 
     class Source(models.TextChoices):
         DYE_HOUSE = 'DYE_HOUSE', "Bo'yoqxona (Barkas)"
@@ -954,6 +1014,14 @@ class TmoLot(models.Model):
         default=BalanceType.MAIN_ORDER,
         db_index=True,
         verbose_name="Tushish balansi",
+    )
+    custom_balance = models.ForeignKey(
+        TmoBalance,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='lots',
+        verbose_name="Boshqa balans",
     )
     source = models.CharField(
         max_length=24,
@@ -980,8 +1048,24 @@ class TmoLot(models.Model):
         verbose_name_plural = "TMO partiyalari"
         ordering = ['-received_date', '-id']
 
+    @property
+    def balance_label(self):
+        if self.custom_balance_id:
+            return self.custom_balance.name
+        return self.get_balance_type_display()
+
+    @property
+    def balance_badge_classes(self):
+        if self.custom_balance_id:
+            return self.custom_balance.badge_classes
+        if self.balance_type == self.BalanceType.MAIN_ORDER:
+            return 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+        if self.balance_type == self.BalanceType.SAMPLE:
+            return 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+        return 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+
     def __str__(self):
-        prefix = self.order.order_number if self.order_id else self.get_balance_type_display()
+        prefix = self.order.order_number if self.order_id else self.balance_label
         return f"{prefix} · {self.lot_code}"
 
 
@@ -1083,7 +1167,7 @@ class TmoMovement(models.Model):
         RETURN_FROM_CUTTING = 'RETURN_FROM_CUTTING', 'Kesimdan qaytdi'
         TO_SALE = 'TO_SALE', 'Sotishga berildi'
         TO_SAMPLE = 'TO_SAMPLE', 'Modelxona / Namunaga'
-        TO_LEFTOVER = 'TO_LEFTOVER', "Ostatkaga o'tkazildi"
+        TO_LEFTOVER = 'TO_LEFTOVER', "Boshqa balansga o'tkazildi"
         WRITE_OFF = 'WRITE_OFF', 'Hisobdan chiqarildi'
 
     class Status(models.TextChoices):

@@ -3,19 +3,21 @@
 {% block title %}Zakaz matolari — TMO{% endblock %}
 
 {% block content %}
-<div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
         <p class="text-xs text-slate-400">Asosiy zakaz qoldig'i</p>
         <p class="text-2xl font-black text-sky-300 mt-1">{{ kpis.main_stock_kg|floatformat:1 }} kg</p>
     </div>
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <p class="text-xs text-slate-400">Namuna qoldig'i</p>
-        <p class="text-2xl font-black text-purple-300 mt-1">{{ kpis.sample_stock_kg|floatformat:1 }} kg</p>
-    </div>
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <p class="text-xs text-slate-400">Ostatka balansi</p>
-        <p class="text-2xl font-black text-amber-300 mt-1">{{ kpis.leftover_stock_kg|floatformat:1 }} kg</p>
-    </div>
+    <a href="{% url 'tmo:other_balances' %}" class="bg-slate-900 border border-slate-800 hover:border-indigo-500/50 rounded-2xl p-4 transition-colors">
+        <div class="flex items-center justify-between">
+            <p class="text-xs text-slate-400">Boshqa balanslar ({{ kpis.other_balances_count }})</p>
+            <i class="fa-solid fa-arrow-right text-[11px] text-slate-500"></i>
+        </div>
+        <p class="text-2xl font-black text-indigo-300 mt-1">{{ kpis.other_balances_stock_kg|floatformat:1 }} kg</p>
+        <p class="text-[11px] text-slate-400 mt-1">
+            Ostatka: {{ kpis.leftover_stock_kg|floatformat:1 }} · Namuna: {{ kpis.sample_stock_kg|floatformat:1 }}{% if kpis.custom_stock_kg %} · Erkin: {{ kpis.custom_stock_kg|floatformat:1 }}{% endif %}
+        </p>
+    </a>
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
         <p class="text-xs text-slate-400">Tindirilmoqda (o'lchovsiz)</p>
         <p class="text-2xl font-black text-amber-400 mt-1">{{ kpis.resting_lines_count }} ta</p>
@@ -27,7 +29,12 @@
 </div>
 
 <div class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-xl font-black text-white">Zakazlar bo'yicha mato qabuli va holati</h1>
+    <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-xl font-black text-white">Zakazlar bo'yicha mato qabuli va holati</h1>
+        <a href="{% url 'tmo:receive' %}" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-sky-500/10">
+            <i class="fa-solid fa-plus-circle"></i> Yangi partiya qabul qilish
+        </a>
+    </div>
     <form method="GET" class="flex flex-wrap items-center gap-2">
         <input type="text" name="q" value="{{ search }}" placeholder="Zakaz, mijoz yoki artikul..."
             class="w-60 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500">

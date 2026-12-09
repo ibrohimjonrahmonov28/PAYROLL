@@ -21,6 +21,7 @@ from production.models import (
     OrderFabricReceipt,
     OrderItem,
     OrderItemFabric,
+    TmoBalance,
     TmoLot,
     TmoLotLine,
     TmoMovement,
@@ -232,10 +233,170 @@ class TmoModuleTests(TestCase):
         # Barcha TMO sahifalari xatosiz ochiladi
         for url in (
             reverse('tmo:dashboard'),
+            reverse('tmo:receive'),
             reverse('tmo:order_detail', args=[self.order.id]),
             reverse('tmo:lots_list'),
             reverse('tmo:dispatches'),
+            reverse('tmo:other_balances'),
             reverse('tmo:leftovers'),
             reverse('tmo:samples'),
         ):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_other_balances_create_receive_and_zero_only_delete(self):
+        self.client.force_login(self.tmo)
+
+        # Standart Ostatka va Namuna balanslari bor va 0 kg da ham o'chirilmaydi
+        res_list = self.client.get(reverse('tmo:other_balances'))
+        self.assertEqual(res_list.status_code, 200)
+        leftover_bal = TmoBalance.objects.get(code='LEFTOVER')
+        sample_bal = TmoBalance.objects.get(code='SAMPLE')
+        self.client.post(reverse('tmo:delete_balance', args=[leftover_bal.id]))
+        self.client.post(reverse('tmo:delete_balance', args=[sample_bal.id]))
+        self.assertTrue(TmoBalance.objects.filter(id=leftover_bal.id, is_active=True).exists())
+        self.assertTrue(TmoBalance.objects.filter(id=sample_bal.id, is_active=True).exists())
+
+        # Bo'sh erkin balans yaratish va darhol o'chirish -> butunlay o'chadi (hard delete)
+        self.client.post(reverse('tmo:create_balance'), {'name': 'Vaqtinchalik', 'color_theme': 'teal'})
+        tmp_bal = TmoBalance.objects.get(name='Vaqtinchalik')
+        self.client.post(reverse('tmo:delete_balance', args=[tmp_bal.id]))
+        self.assertFalse(TmoBalance.objects.filter(id=tmp_bal.id).exists())
+
+        # Erkin balans yaratish va dublikat nom rad etilishi
+        self.client.post(reverse('tmo:create_balance'), {
+            'name': 'Brak matolar', 'description': 'Nuqsonli partiyalar', 'color_theme': 'rose',
+        })
+        brak_bal = TmoBalance.objects.get(name='Brak matolar', is_active=True)
+        self.client.post(reverse('tmo:create_balance'), {'name': 'brak matolar', 'color_theme': 'indigo'})
+        self.assertEqual(TmoBalance.objects.filter(is_active=True, name__iexact='Brak matolar').count(), 1)
+
+        # Unga 50 kg (2 rulon) kirim qilish
+        self.client.post(reverse('tmo:receive_balance_lot', args=[brak_bal.id]), {
+            'balance_id': brak_bal.id,
+            'lot_code': 'BRK-01',
+            'source': TmoLot.Source.INITIAL_STOCK,
+            'line_idx': ['0'],
+            'line-0-fabric_type': 'MAIN',
+            'line-0-fabric_name': 'Suprem 180gr',
+            'line-0-received_kg': '50',
+            'line-0-received_rolls': '2',
+        })
+        brak_line = TmoLotLine.objects.get(lot__lot_code='BRK-01')
+        self.assertEqual(brak_line.lot.custom_balance_id, brak_bal.id)
+
+        # Qoldiq > 0 bo'lganda o'chirib bo'lmaydi
+        self.client.post(reverse('tmo:delete_balance', args=[brak_bal.id]))
+        brak_bal.refresh_from_db()
+        self.assertTrue(brak_bal.is_active)
+
+        # O'lchab kesimga yuborilganda (current_kg=0, lekin PENDING) ham o'chirib bo'lmaydi
+        self.client.post(reverse('tmo:measure_line', args=[brak_line.id]), {
+            'gsm_sample_1': '180', 'gsm_sample_2': '180',
+            'width_sample_1': '185', 'width_sample_2': '185', 'width_sample_3': '185',
+        })
+        self.client.post(reverse('tmo:dispatch_cutting', args=[brak_line.id]), {'kg': '50', 'rolls': '2'})
+        brak_line.refresh_from_db()
+        self.assertEqual(brak_line.current_kg, Decimal('0.00'))
+        self.client.post(reverse('tmo:delete_balance', args=[brak_bal.id]))
+        brak_bal.refresh_from_db()
+        self.assertTrue(brak_bal.is_active)
+
+        # Kesimchi rad etadi -> 50 kg qaytadi -> Sotishga to'liq chiqim qilinadi (0 kg) -> Endi o'chirish mumkin!
+        mv_pending = TmoMovement.objects.get(line=brak_line, status=TmoMovement.Status.PENDING)
+        self.client.force_login(self.cutter)
+        self.client.post(reverse('cutting_tmo_reject', args=[mv_pending.id]), {'reason': 'Bekor'})
+        self.client.force_login(self.tmo)
+        self.client.post(reverse('tmo:issue_line', args=[brak_line.id]), {
+            'kind': TmoMovement.Kind.TO_SALE, 'kg': '50', 'rolls': '2', 'counterparty': 'Xaridor B',
+        })
+        self.client.post(reverse('tmo:delete_balance', args=[brak_bal.id]))
+        brak_bal.refresh_from_db()
+        self.assertFalse(brak_bal.is_active)
+        self.assertIsNotNone(brak_bal.deleted_at)
+        self.assertTrue(TmoLot.objects.filter(lot_code='BRK-01').exists())
+
+        # O'chirilgandan keyin o'sha nom bilan qayta balans yaratish mumkin
+        self.client.post(reverse('tmo:create_balance'), {'name': 'Brak matolar', 'color_theme': 'indigo'})
+        self.assertEqual(TmoBalance.objects.filter(is_active=True, name='Brak matolar').count(), 1)
+
+    def test_receive_hub_manual_and_dyehouse_placeholder_and_custom_transfer(self):
+        self.client.force_login(self.tmo)
+
+        # /tmo/receive/ oddiy va Bo'yoqxona "Hali ishlanmoqda" tabi
+        self.assertEqual(self.client.get(reverse('tmo:receive')).status_code, 200)
+        res_dye = self.client.get(f"{reverse('tmo:receive')}?tab=dyehouse")
+        self.assertEqual(res_dye.status_code, 200)
+        self.assertContains(res_dye, 'Hali ishlanmoqda')
+        self.assertEqual(
+            self.client.get(f"{reverse('tmo:receive')}?tab=manual&mode=order&order={self.order.id}").status_code,
+            200,
+        )
+
+        # Yangi erkin balans yaratish
+        self.client.post(reverse('tmo:create_balance'), {'name': 'Zaxira ombor', 'color_theme': 'emerald'})
+        zaxira = TmoBalance.objects.get(name='Zaxira ombor', is_active=True)
+
+        # 1) Qo'lda qabul (mode=order) -> Asosiy zakaz
+        res_main = self.client.post(reverse('tmo:receive_manual'), {
+            'mode': 'order',
+            'order_id': self.order.id,
+            'lot_code': 'HUB-M1',
+            'balance_type': TmoLot.BalanceType.MAIN_ORDER,
+            'source': TmoLot.Source.DYE_HOUSE,
+            'line_idx': ['1'],
+            'line-1-batch_key': self.main_batch['key'],
+            'line-1-fabric_type': OrderItemFabric.FabricType.MAIN,
+            'line-1-fabric_name': self.main_batch['names'],
+            'line-1-received_kg': '100',
+            'line-1-received_rolls': '5',
+        })
+        self.assertEqual(res_main.status_code, 302)
+        self.assertEqual(OrderFabricReceipt.objects.filter(order=self.order).count(), 1)
+
+        # 2) Qo'lda qabul (mode=order) -> erkin balans (Zaxira ombor) — manager foizini buzmaydi
+        self.client.post(reverse('tmo:receive_manual'), {
+            'mode': 'order',
+            'order_id': self.order.id,
+            'lot_code': 'HUB-Z1',
+            'balance_type': f'BAL:{zaxira.id}',
+            'source': TmoLot.Source.PURCHASE,
+            'line_idx': ['1'],
+            'line-1-batch_key': self.main_batch['key'],
+            'line-1-fabric_type': OrderItemFabric.FabricType.MAIN,
+            'line-1-fabric_name': 'Ribana Zaxira',
+            'line-1-received_kg': '25',
+            'line-1-received_rolls': '1',
+        })
+        self.assertEqual(OrderFabricReceipt.objects.filter(order=self.order).count(), 1)
+        self.assertEqual(TmoLot.objects.get(lot_code='HUB-Z1').balance_label, 'Zaxira ombor')
+
+        # 3) Qo'lda qabul (mode=other) -> Zaxira ombor
+        self.client.post(reverse('tmo:receive_manual'), {
+            'mode': 'other',
+            'balance_id': zaxira.id,
+            'lot_code': 'HUB-O1',
+            'source': TmoLot.Source.INITIAL_STOCK,
+            'line_idx': ['0'],
+            'line-0-fabric_type': OrderItemFabric.FabricType.ACCESSORY,
+            'line-0-fabric_name': 'Beka qoldiq',
+            'line-0-received_kg': '15',
+            'line-0-received_rolls': '1',
+        })
+        self.assertTrue(TmoLotLine.objects.filter(lot__lot_code='HUB-O1', lot__custom_balance=zaxira).exists())
+
+        # 4) Asosiy zakazdan erkin balansga maxsus o'tkazish
+        main_line = TmoLotLine.objects.get(lot__lot_code='HUB-M1')
+        self.client.post(reverse('tmo:to_leftover', args=[main_line.id]), {
+            'target_balance_id': zaxira.id,
+            'kg': '20',
+            'rolls': '1',
+            'note': 'Zaxiraga ajratildi',
+        })
+        main_line.refresh_from_db()
+        self.assertEqual((main_line.current_kg, main_line.current_rolls), (Decimal('80.00'), 4))
+        transferred = TmoLotLine.objects.get(lot__custom_balance=zaxira, lot__source=TmoLot.Source.ORDER_TRANSFER)
+        self.assertEqual(transferred.current_kg, Decimal('20.00'))
+
+        # Filterlangan sahifalar 200 OK
+        self.assertEqual(self.client.get(f"{reverse('tmo:other_balances')}?balans={zaxira.id}").status_code, 200)
+        self.assertEqual(self.client.get(f"{reverse('tmo:lots_list')}?balans=BAL:{zaxira.id}").status_code, 200)

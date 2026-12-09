@@ -1,0 +1,235 @@
+{% extends 'tmo/base.html' %}
+
+{% block title %}Boshqa balanslar — TMO{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="text-2xl font-black text-white">Boshqa balanslar</h1>
+        <p class="text-xs text-slate-400">Ostatka, Namuna va sklad masteri yaratadigan erkin balanslar. Erkin balansni faqat qoldig'i va kesimdagi/oradagi yuki 0 bo'lsagina o'chirish mumkin.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+        <button type="button" onclick="document.getElementById('new-balance-modal').classList.remove('hidden')"
+            class="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-sm inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-plus"></i> Yangi balans qo'shish
+        </button>
+        <div class="bg-slate-900 border border-indigo-500/40 rounded-2xl px-5 py-2.5 text-right">
+            <p class="text-[11px] text-slate-400">{% if selected_balance %}{{ selected_balance.name }} qoldig'i{% else %}Jami boshqa balanslar{% endif %}</p>
+            <p class="text-xl font-black text-indigo-300">{{ stock_total|floatformat:1 }} kg</p>
+        </div>
+    </div>
+</div>
+
+<!-- Balanslar kartochkalari -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <a href="{% url 'tmo:other_balances' %}"
+        class="rounded-2xl p-4 border transition-colors {% if not selected_balance %}bg-slate-800/80 border-sky-500{% else %}bg-slate-900 border-slate-800 hover:border-slate-700{% endif %}">
+        <div class="flex items-center justify-between">
+            <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">Barchasi</span>
+            <span class="text-xs text-slate-400">{{ balances|length }} ta balans</span>
+        </div>
+        <p class="text-2xl font-black text-white mt-2">{{ all_stock_total|floatformat:1 }} kg</p>
+        <p class="text-[11px] text-slate-400 mt-1">Barcha boshqa balanslar yig'indisi</p>
+    </a>
+
+    {% for b in balances %}
+    <div class="rounded-2xl p-4 border flex flex-col justify-between gap-2 {% if selected_balance and selected_balance.id == b.id %}bg-slate-800/80 border-sky-500{% else %}bg-slate-900 border-slate-800 hover:border-slate-700{% endif %}">
+        <div class="flex items-start justify-between gap-2">
+            <a href="{% url 'tmo:other_balances' %}?balans={{ b.id }}" class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded text-[11px] font-bold border {{ b.badge_classes }}">{{ b.name }}</span>
+                    {% if b.is_system %}
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] font-bold">Tizim</span>
+                    {% endif %}
+                </div>
+                <p class="text-2xl font-black text-white mt-2">{{ b.stock_kg|floatformat:1 }} kg</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">
+                    {{ b.active_lines }} qator{% if b.stock_rolls %} · {{ b.stock_rolls }} rulon{% endif %}
+                    {% if b.in_cutting_kg %} · <span class="text-sky-300">Kesimda: {{ b.in_cutting_kg|floatformat:1 }} kg</span>{% endif %}
+                    {% if b.pending_count %} · <span class="text-amber-300">Tasdiq kutilmoqda</span>{% endif %}
+                </p>
+                {% if b.description %}<p class="text-[11px] text-slate-500 mt-1 truncate">{{ b.description }}</p>{% endif %}
+            </a>
+            {% if not b.is_system %}
+                {% if b.can_delete %}
+                <form method="POST" action="{% url 'tmo:delete_balance' b.id %}" onsubmit="return confirm('«{{ b.name|escapejs }}» balansini o\'chirasizmi? (Qoldig\'i 0)')">
+                    {% csrf_token %}
+                    <button type="submit" title="Balansni o'chirish (0 kg)"
+                        class="w-8 h-8 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </form>
+                {% else %}
+                <button type="button" disabled
+                    title="Faqat 0 kg bo'lsagina o'chirish mumkin (bor: {{ b.stock_kg|floatformat:1 }} kg{% if b.in_cutting_kg %}, kesimda: {{ b.in_cutting_kg|floatformat:1 }} kg{% endif %}{% if b.pending_count %}, tasdiq kutilmoqda{% endif %})"
+                    class="w-8 h-8 rounded-lg bg-slate-800/70 text-slate-500 border border-slate-700 flex items-center justify-center text-xs cursor-not-allowed">
+                    <i class="fa-solid fa-lock"></i>
+                </button>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Tanlangan balansga qo'lda ko'p qatorli kirim -->
+{% if default_receive_balance %}
+<form method="POST" action="{% url 'tmo:receive_balance_lot' default_receive_balance.id %}" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    {% csrf_token %}
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="text-sm font-black uppercase text-white">
+                <i class="fa-solid fa-plus-circle text-indigo-400 mr-1.5"></i>Boshqa balansga kirim (Qo'lda / Boshlang'ich qoldiq / Qaytish)
+            </h2>
+            <p class="text-xs text-slate-400">Bitta partiyada Asosiy mato va alohida Aksesuar qatorlarini birga kiritish mumkin.</p>
+        </div>
+        <button type="button" onclick="addBalanceIntakeRow()" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">
+            <i class="fa-solid fa-plus mr-1"></i> Qator qo'shish
+        </button>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-sm">
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tushish balansi *</span>
+            <select name="balance_id" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for b in balances %}
+                <option value="{{ b.id }}" {% if default_receive_balance.id == b.id %}selected{% endif %}>{{ b.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya kodi *</span>
+            <input name="lot_code" required maxlength="100" placeholder="BAL-001" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+            <select name="source" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for key, label in other_sources %}
+                <option value="{{ key }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Zakaz (ixtiyoriy)</span>
+            <select name="order_id" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                <option value="">— Zakazsiz —</option>
+                {% for o in orders %}
+                <option value="{{ o.id }}">{{ o.order_number }} · {{ o.client_name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+            <input type="date" name="received_date" value="{{ today_iso }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Bo'lim / Izoh</span>
+            <input name="supplier_name" maxlength="150" placeholder="Kesim / Ombor / Izoh" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-300 text-xs uppercase">
+                <tr>
+                    <th class="px-2.5 py-2 text-left">Turi</th>
+                    <th class="px-2.5 py-2 text-left">Mato / Aksesuar nomi *</th>
+                    <th class="px-2.5 py-2 text-left">Rang / Kod</th>
+                    <th class="px-2.5 py-2 text-left">Tarkibi</th>
+                    <th class="px-2.5 py-2 text-left w-32">Kg *</th>
+                    <th class="px-2.5 py-2 text-left w-24">Rulon</th>
+                </tr>
+            </thead>
+            <tbody id="balance-intake-rows" class="divide-y divide-slate-800">
+                <tr>
+                    <td class="px-2.5 py-2">
+                        <input type="hidden" name="line_idx" value="0">
+                        <select name="line-0-fabric_type" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold">
+                            {% for key, label in fabric_types %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="px-2.5 py-2"><input name="line-0-fabric_name" required maxlength="160" placeholder="Suprem 180gr" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-color" maxlength="120" placeholder="Qora" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-composition" maxlength="150" placeholder="100% paxta" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-received_kg" required inputmode="decimal" placeholder="120" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-received_rolls" inputmode="numeric" value="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="flex justify-end">
+        <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-sm">
+            <i class="fa-solid fa-check mr-1"></i> Balansga qo'shish
+        </button>
+    </div>
+</form>
+{% endif %}
+
+<!-- Qoldiq qatorlari -->
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-black text-white">
+            {% if selected_balance %}{{ selected_balance.name }}{% else %}Barcha boshqa balanslar{% endif %} matolari ({{ lines|length }})
+        </h2>
+        <form method="GET" class="flex flex-wrap items-center gap-2 text-sm">
+            {% if selected_balance %}<input type="hidden" name="balans" value="{{ selected_balance.id }}">{% endif %}
+            <input type="text" name="q" value="{{ q }}" placeholder="Qidirish..." class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-white">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                <input type="checkbox" name="hammasi" value="1" {% if show_empty %}checked{% endif %} class="accent-indigo-500"> 0 kg ham
+            </label>
+            <button class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-white text-xs">Filtrlash</button>
+        </form>
+    </div>
+    {% include 'tmo/partials/lines_table.html' with lines=lines show_order_col=True %}
+</div>
+
+<!-- Yangi balans yaratish modali -->
+<div id="new-balance-modal" class="tmo-modal hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form method="POST" action="{% url 'tmo:create_balance' %}" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+        {% csrf_token %}
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-black text-white"><i class="fa-solid fa-layer-group text-indigo-400 mr-1.5"></i>Yangi balans yaratish</h3>
+            <button type="button" onclick="closeTmoModal('new-balance-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="space-y-3 text-sm">
+            <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Balans nomi *</span>
+                <input name="name" required minlength="2" maxlength="120" placeholder="Masalan: Brak matolar / Zaxira / Aksesuar ombori"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"></label>
+            <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh (ixtiyoriy)</span>
+                <input name="description" maxlength="250" placeholder="Nima uchun ishlatiladi"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+            <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Rang belgisi</span>
+                <select name="color_theme" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                    {% for key, label in color_themes %}
+                    <option value="{{ key }}" {% if key == 'indigo' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </div>
+        <p class="text-[11px] text-slate-400">Eslatma: Yaratilgan balansni keyinchalik faqat qoldig'i va kesimdagi/oradagi yuki 0 bo'lsagina o'chirish mumkin.</p>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button type="button" onclick="closeTmoModal('new-balance-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Bekor</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-xs font-black text-slate-950">Yaratish</button>
+        </div>
+    </form>
+</div>
+
+{% include 'tmo/partials/line_actions_modals.html' %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let balRowIdx = 0;
+    function addBalanceIntakeRow() {
+        const key = String(++balRowIdx);
+        const tbody = document.getElementById('balance-intake-rows');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="px-2.5 py-2">
+                <input type="hidden" name="line_idx" value="${key}">
+                <select name="line-${key}-fabric_type" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold">
+                    <option value="ACCESSORY" selected>Aksesuar</option>
+                    <option value="MAIN">Asosiy mato</option>
+                </select>
+            </td>
+            <td class="px-2.5 py-2"><input name="line-${key}-fabric_name" maxlength="160" placeholder="Ribana / Beka..." class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-color" maxlength="120" placeholder="Rang" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-composition" maxlength="150" placeholder="Tarkibi" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_kg" inputmode="decimal" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_rolls" inputmode="numeric" value="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+        `;
+        tbody.appendChild(tr);
+    }
+</script>
+{% endblock %}

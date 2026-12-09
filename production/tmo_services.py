@@ -12,11 +12,13 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
+from django.utils.text import slugify
 
 from production.models import (
     OrderChangeLog,
     OrderFabricReceipt,
     OrderItemFabric,
+    TmoBalance,
     TmoLot,
     TmoLotLine,
     TmoMovement,
@@ -27,6 +29,151 @@ ZERO = Decimal('0')
 
 class TmoError(Exception):
     """Foydalanuvchiga ko'rsatiladigan TMO biznes xatosi."""
+
+
+def ensure_default_tmo_balances():
+    """Standart 'Ostatka' va 'Namuna' tizim balanslarini mavjudligini kafolatlaydi."""
+    leftover_bal, _ = TmoBalance.objects.get_or_create(
+        code='LEFTOVER',
+        defaults={
+            'name': 'Ostatka',
+            'description': "Boshlang'ich qoldiq, bo'limlardan qaytgan va ostatkaga o'tkazilgan matolar",
+            'color_theme': TmoBalance.ColorTheme.AMBER,
+            'is_system': True,
+            'is_active': True,
+        },
+    )
+    sample_bal, _ = TmoBalance.objects.get_or_create(
+        code='SAMPLE',
+        defaults={
+            'name': 'Namuna',
+            'description': "Namuna (obrazets) va modelxona uchun tushgan matolar",
+            'color_theme': TmoBalance.ColorTheme.PURPLE,
+            'is_system': True,
+            'is_active': True,
+        },
+    )
+    return leftover_bal, sample_bal
+
+
+def get_active_other_balances():
+    """Barcha faol 'Boshqa balans'lar (Ostatka, Namuna va sklad masteri yaratgan balanslar)."""
+    ensure_default_tmo_balances()
+    return TmoBalance.objects.filter(is_active=True).order_by('-is_system', 'id')
+
+
+def _balance_type_for_custom(balance):
+    if balance.code == 'LEFTOVER':
+        return TmoLot.BalanceType.LEFTOVER
+    if balance.code == 'SAMPLE':
+        return TmoLot.BalanceType.SAMPLE
+    return TmoLot.BalanceType.CUSTOM
+
+
+def balance_stock_summary(balance):
+    """Balansdagi qoldiq va faol harakatlar yig'indisi hamda o'chirish ruxsati (faqat 0 bo'lsa)."""
+    lines_agg = TmoLotLine.objects.filter(lot__custom_balance=balance).aggregate(
+        kg=Sum('current_kg'),
+        rolls=Sum('current_rolls'),
+    )
+    current_kg = lines_agg['kg'] or ZERO
+    current_rolls = int(lines_agg['rolls'] or 0)
+    active_lines = TmoLotLine.objects.filter(lot__custom_balance=balance, current_kg__gt=0).count()
+
+    pending_count = TmoMovement.objects.filter(
+        line__lot__custom_balance=balance,
+        status=TmoMovement.Status.PENDING,
+    ).count()
+    sent_cutting = TmoMovement.objects.filter(
+        line__lot__custom_balance=balance,
+        kind=TmoMovement.Kind.TO_CUTTING,
+        status=TmoMovement.Status.ACCEPTED,
+    ).aggregate(s=Sum('kg'))['s'] or ZERO
+    ret_cutting = TmoMovement.objects.filter(
+        line__lot__custom_balance=balance,
+        kind=TmoMovement.Kind.RETURN_FROM_CUTTING,
+    ).exclude(status=TmoMovement.Status.REJECTED).aggregate(s=Sum('kg'))['s'] or ZERO
+    in_cutting_kg = max(ZERO, sent_cutting - ret_cutting)
+
+    can_delete = (
+        not balance.is_system
+        and balance.is_active
+        and current_kg <= ZERO
+        and current_rolls == 0
+        and pending_count == 0
+        and in_cutting_kg <= ZERO
+    )
+    return {
+        'current_kg': current_kg,
+        'current_rolls': current_rolls,
+        'active_lines': active_lines,
+        'pending_count': pending_count,
+        'in_cutting_kg': in_cutting_kg,
+        'can_delete': can_delete,
+    }
+
+
+def create_tmo_balance(*, name, description='', color_theme='indigo', user=None):
+    """Sklad masteri tomonidan erkin yangi balans yaratish."""
+    ensure_default_tmo_balances()
+    clean_name = str(name or '').strip()
+    if len(clean_name) < 2 or len(clean_name) > 120:
+        raise TmoError("Balans nomi 2 tadan 120 tagacha belgidan iborat bo'lishi kerak.")
+    if clean_name.lower() == 'asosiy zakaz':
+        raise TmoError("«Asosiy zakaz» tizim nomi sifatida band.")
+    if TmoBalance.objects.filter(is_active=True, name__iexact=clean_name).exists():
+        raise TmoError(f"«{clean_name}» nomli balans allaqachon mavjud.")
+
+    clean_desc = str(description or '').strip()[:250]
+    theme = str(color_theme or 'indigo').strip()
+    if theme not in TmoBalance.ColorTheme.values:
+        theme = TmoBalance.ColorTheme.INDIGO
+
+    base_slug = slugify(clean_name).upper().replace('-', '_')
+    base_code = (base_slug or 'BAL')[:42]
+    code = base_code
+    suffix = 2
+    while TmoBalance.objects.filter(code=code).exists():
+        code = f"{base_code}_{suffix}"[:50]
+        suffix += 1
+
+    return TmoBalance.objects.create(
+        name=clean_name,
+        code=code,
+        description=clean_desc,
+        color_theme=theme,
+        is_system=False,
+        is_active=True,
+        created_by=user,
+    )
+
+
+def delete_tmo_balance(balance, *, user=None):
+    """Erkin balansni o'chirish: faqat qoldiq va orada/kesimdagi matolar 0 bo'lsagina ruxsat."""
+    with transaction.atomic():
+        locked = TmoBalance.objects.select_for_update().get(id=balance.id)
+        if locked.is_system:
+            raise TmoError("Asosiy tizim balansini (Ostatka / Namuna) o'chirib bo'lmaydi.")
+        if not locked.is_active:
+            raise TmoError("Bu balans allaqachon o'chirilgan.")
+
+        summary = balance_stock_summary(locked)
+        if summary['current_kg'] > ZERO or summary['current_rolls'] > 0:
+            raise TmoError(
+                f"«{locked.name}» balansida qoldiq bor ({summary['current_kg']} kg) — faqat 0 bo'lsagina o'chirish mumkin."
+            )
+        if summary['pending_count'] > 0 or summary['in_cutting_kg'] > ZERO:
+            raise TmoError(
+                f"«{locked.name}» balansidagi mato hali kesimda yoki tasdiq kutilmoqda — 0 bo'lmaguncha o'chirib bo'lmaydi."
+            )
+
+        if TmoLot.objects.filter(custom_balance=locked).exists():
+            locked.is_active = False
+            locked.deleted_at = timezone.now()
+            locked.save(update_fields=['is_active', 'deleted_at'])
+            return 'soft'
+        locked.delete()
+        return 'hard'
 
 
 def parse_decimal(value, label, *, required=True, min_val=None, max_val=None, max_digits=10, decimal_places=2):
@@ -138,10 +285,19 @@ def _create_lot_and_lines(
     received_date=None,
     note='',
     sync_order_receipts=False,
+    custom_balance=None,
 ):
     clean_lot = str(lot_code or '').strip()[:100]
     if not clean_lot:
         raise TmoError("Partiya / Barkas raqamini kiriting.")
+    if custom_balance is not None:
+        if not custom_balance.is_active:
+            raise TmoError(f"«{custom_balance.name}» balansi faol emas.")
+        balance_type = _balance_type_for_custom(custom_balance)
+    elif balance_type in (TmoLot.BalanceType.LEFTOVER, TmoLot.BalanceType.SAMPLE):
+        leftover_bal, sample_bal = ensure_default_tmo_balances()
+        custom_balance = leftover_bal if balance_type == TmoLot.BalanceType.LEFTOVER else sample_bal
+
     clean_supplier = str(supplier_name or '').strip()[:150]
     clean_note = str(note or '').strip()[:300]
     r_date = received_date if isinstance(received_date, datetime.date) else parse_date_or_today(received_date)
@@ -153,6 +309,7 @@ def _create_lot_and_lines(
             lot_code=clean_lot,
             stream=stream,
             balance_type=balance_type,
+            custom_balance=custom_balance,
             source=source,
             supplier_name=clean_supplier,
             received_date=r_date,
@@ -203,7 +360,7 @@ def _create_lot_and_lines(
             OrderChangeLog.objects.create(
                 order=order,
                 user=user,
-                message=f"TMO qabuli ({lot.get_balance_type_display()}): {clean_lot} — {total_kg} kg ({len(created_lines)} qator)"[:300],
+                message=f"TMO qabuli ({lot.balance_label}): {clean_lot} — {total_kg} kg ({len(created_lines)} qator)"[:300],
             )
     return lot, created_lines
 
@@ -212,7 +369,8 @@ def receive_order_lot(
     order,
     *,
     lot_code,
-    balance_type,
+    balance_type=TmoLot.BalanceType.MAIN_ORDER,
+    custom_balance=None,
     source,
     lines_data,
     user,
@@ -220,26 +378,75 @@ def receive_order_lot(
     received_date=None,
     note='',
 ):
-    """Zakaz bo'yicha partiya qabuli: Asosiy zakaz yoki Namuna balansiga tushadi."""
+    """Zakaz bo'yicha partiya qabuli: Asosiy zakaz yoki istalgan Boshqa balansga (Namuna, Ostatka, erkin) tushadi."""
     if order is None:
         raise TmoError("Zakaz tanlanishi shart.")
-    if balance_type not in (TmoLot.BalanceType.MAIN_ORDER, TmoLot.BalanceType.SAMPLE):
-        raise TmoError("Zakaz partiyasi uchun balans 'Asosiy zakaz' yoki 'Namuna' bo'lishi kerak.")
     if source not in (TmoLot.Source.DYE_HOUSE, TmoLot.Source.PURCHASE):
         raise TmoError("Manba 'Bo'yoqxona (Barkas)' yoki 'Ko'chadan sotib olingan' bo'lishi kerak.")
+
+    if custom_balance is not None:
+        resolved_balance_type = _balance_type_for_custom(custom_balance)
+        sync_receipts = False
+    else:
+        if balance_type not in (TmoLot.BalanceType.MAIN_ORDER, TmoLot.BalanceType.SAMPLE):
+            raise TmoError("Zakaz partiyasi uchun balans 'Asosiy zakaz' yoki 'Boshqa balans' bo'lishi kerak.")
+        resolved_balance_type = balance_type
+        sync_receipts = (balance_type == TmoLot.BalanceType.MAIN_ORDER)
 
     return _create_lot_and_lines(
         order=order,
         lot_code=lot_code,
         stream=TmoLot.Stream.ORDER,
-        balance_type=balance_type,
+        balance_type=resolved_balance_type,
+        custom_balance=custom_balance,
         source=source,
         lines_data=lines_data,
         user=user,
         supplier_name=supplier_name,
         received_date=received_date,
         note=note,
-        sync_order_receipts=(balance_type == TmoLot.BalanceType.MAIN_ORDER),
+        sync_order_receipts=sync_receipts,
+    )
+
+
+def receive_balance_lot(
+    *,
+    balance,
+    lot_code,
+    source,
+    lines_data,
+    user,
+    supplier_name='',
+    received_date=None,
+    note='',
+    order=None,
+):
+    """Istalgan faol 'Boshqa balans' ga kirim (Ostatka, Namuna yoki sklad masteri ochgan erkin balans)."""
+    if balance is None or not balance.is_active:
+        raise TmoError("Faol balans tanlanishi shart.")
+    allowed_sources = (
+        TmoLot.Source.INITIAL_STOCK,
+        TmoLot.Source.DEPARTMENT_RETURN,
+        TmoLot.Source.PURCHASE,
+        TmoLot.Source.DYE_HOUSE,
+    )
+    if source not in allowed_sources:
+        raise TmoError("Manba noto'g'ri tanlandi.")
+
+    stream = TmoLot.Stream.ORDER if (order is not None and balance.code == 'SAMPLE') else TmoLot.Stream.LEFTOVER
+    return _create_lot_and_lines(
+        order=order,
+        lot_code=lot_code,
+        stream=stream,
+        balance_type=_balance_type_for_custom(balance),
+        custom_balance=balance,
+        source=source,
+        lines_data=lines_data,
+        user=user,
+        supplier_name=supplier_name,
+        received_date=received_date,
+        note=note,
+        sync_order_receipts=False,
     )
 
 
@@ -262,19 +469,17 @@ def receive_leftover_lot(
     )
     if source not in allowed_sources:
         raise TmoError("Ostatka uchun manba noto'g'ri tanlandi.")
-
-    return _create_lot_and_lines(
-        order=order,
+    leftover_bal, _ = ensure_default_tmo_balances()
+    return receive_balance_lot(
+        balance=leftover_bal,
         lot_code=lot_code,
-        stream=TmoLot.Stream.LEFTOVER,
-        balance_type=TmoLot.BalanceType.LEFTOVER,
         source=source,
         lines_data=lines_data,
         user=user,
         supplier_name=supplier_name,
         received_date=received_date,
         note=note,
-        sync_order_receipts=False,
+        order=order,
     )
 
 
@@ -488,27 +693,38 @@ def issue_direct(line, *, kind, kg, rolls=0, user, counterparty='', note=''):
     return movement
 
 
-def transfer_to_leftover(line, *, kg, rolls=0, user, note=''):
-    """Maxsus amal: zakaz/namuna partiyasidagi qoldiqni Ostatka balansiga ko'chirish."""
-    qty = parse_kg(kg, label="Ostatkaga o'tkaziladigan kg")
+def transfer_to_leftover(line, *, kg, rolls=0, user, note='', target_balance=None):
+    """Maxsus amal: partiyadagi qoldiqni tanlangan Boshqa balansga (default Ostatka) ko'chirish."""
+    qty = parse_kg(kg, label="Boshqa balansga o'tkaziladigan kg")
     roll_cnt = parse_rolls(rolls)
     clean_note = str(note or '').strip()[:300]
 
+    if target_balance is None:
+        target_balance, _ = ensure_default_tmo_balances()
+
     with transaction.atomic():
-        locked = TmoLotLine.objects.select_for_update(of=('self',)).select_related('lot').get(id=line.id)
-        if locked.lot.balance_type == TmoLot.BalanceType.LEFTOVER:
-            raise TmoError("Bu mato allaqachon Ostatka balansida turibdi.")
+        locked_target = TmoBalance.objects.select_for_update().get(id=target_balance.id)
+        if not locked_target.is_active:
+            raise TmoError("Tanlangan balans faol emas.")
+
+        locked = TmoLotLine.objects.select_for_update(of=('self',)).select_related('lot', 'lot__custom_balance').get(id=line.id)
+        if locked.lot.custom_balance_id == locked_target.id or (
+            locked_target.code == 'LEFTOVER' and locked.lot.balance_type == TmoLot.BalanceType.LEFTOVER
+        ):
+            raise TmoError(f"Bu mato allaqachon «{locked_target.name}» balansida turibdi.")
         _deduct_line_stock(locked, qty, roll_cnt)
 
+        prefix = 'OST' if locked_target.code == 'LEFTOVER' else locked_target.code[:8]
         leftover_lot = TmoLot.objects.create(
             order=locked.lot.order,
-            lot_code=f"OST-{locked.lot.lot_code}"[:100],
+            lot_code=f"{prefix}-{locked.lot.lot_code}"[:100],
             stream=TmoLot.Stream.LEFTOVER,
-            balance_type=TmoLot.BalanceType.LEFTOVER,
+            balance_type=_balance_type_for_custom(locked_target),
+            custom_balance=locked_target,
             source=TmoLot.Source.ORDER_TRANSFER,
             supplier_name=locked.lot.supplier_name,
             received_date=timezone.localdate(),
-            note=clean_note or f"{locked.lot.lot_code} partiyasidan ostatkaga o'tkazildi",
+            note=(clean_note or f"{locked.lot.lot_code} partiyasidan «{locked_target.name}» balansiga o'tkazildi")[:300],
             created_by=user,
         )
         new_line = TmoLotLine.objects.create(

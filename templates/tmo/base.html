@@ -32,6 +32,10 @@
                         class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'dashboard' or uname == 'order_detail' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-clipboard-list mr-1"></i> Zakaz matolari
                     </a>
+                    <a href="{% url 'tmo:receive' %}"
+                        class="px-3 py-1.5 rounded-lg text-sm font-black {% if uname == 'receive' %}bg-sky-500 text-slate-950{% else %}bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25{% endif %}">
+                        <i class="fa-solid fa-plus-circle mr-1"></i> Partiya qabul qilish
+                    </a>
                     <a href="{% url 'tmo:lots_list' %}"
                         class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'lots_list' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-ruler-combined mr-1"></i> Partiyalar &amp; O'lchov
@@ -46,13 +50,9 @@
                         <span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black" title="Kesimdan qaytish tasdig'i">+{{ badges.pending_returns }}</span>
                         {% endif %}
                     </a>
-                    <a href="{% url 'tmo:leftovers' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'leftovers' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
-                        <i class="fa-solid fa-boxes-stacked mr-1"></i> Ostatka balansi
-                    </a>
-                    <a href="{% url 'tmo:samples' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'samples' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
-                        <i class="fa-solid fa-flask mr-1"></i> Namuna balansi
+                    <a href="{% url 'tmo:other_balances' %}"
+                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'other_balances' or uname == 'leftovers' or uname == 'samples' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-layer-group mr-1"></i> Boshqa balans
                     </a>
                     {% endwith %}
                 </nav>

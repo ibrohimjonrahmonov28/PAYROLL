@@ -10,9 +10,14 @@
             class="w-60 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
         <select name="balans" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
             <option value="">Barcha balanslar</option>
-            {% for key, label in balance_choices %}
-            <option value="{{ key }}" {% if balance == key %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
+            <option value="MAIN_ORDER" {% if balance == 'MAIN_ORDER' %}selected{% endif %}>Asosiy zakaz</option>
+            <optgroup label="Boshqa balanslar">
+                {% for bal in other_balances %}
+                {% with bal_id_str=bal.id|stringformat:"d" %}{% with bal_key="BAL:"|add:bal_id_str %}
+                <option value="{{ bal_key }}" {% if balance == bal_key %}selected{% endif %}>{{ bal.name }}</option>
+                {% endwith %}{% endwith %}
+                {% endfor %}
+            </optgroup>
         </select>
         <select name="holat" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
             <option value="">Qoldig'i borlar</option>

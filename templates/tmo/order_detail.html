@@ -31,8 +31,8 @@
             <p class="font-black text-emerald-300 text-lg">{{ order_stock_kg|floatformat:1 }} kg</p>
         </div>
         <div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5">
-            <p class="text-[11px] text-slate-400">Namuna balansi</p>
-            <p class="font-black text-purple-300 text-lg">{{ sample_kg|floatformat:1 }} kg</p>
+            <p class="text-[11px] text-slate-400">Boshqa balanslar (zakaz)</p>
+            <p class="font-black text-purple-300 text-lg">{{ other_order_kg|floatformat:1 }} kg</p>
         </div>
     </div>
 </div>
@@ -93,7 +93,12 @@
     {% csrf_token %}
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-            <h2 class="text-base font-black text-white"><i class="fa-solid fa-plus-circle text-sky-400 mr-1.5"></i>Yangi partiya (Barkas) qabul qilish</h2>
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-black text-white"><i class="fa-solid fa-plus-circle text-sky-400 mr-1.5"></i>Yangi partiya (Barkas) qabul qilish</h2>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    Qo'lda qabul · Bo'yoqxona avtomatik qabuli: hali ishlanmoqda
+                </span>
+            </div>
             <p class="text-xs text-slate-400">Asosiy mato va alohida aksesuarlar bitta partiya bo'lib birlashadi — faqat kelgan qatorlarga kg kiriting (hammasini to'ldirish shart emas).</p>
         </div>
         <button type="button" onclick="addCustomOrderLine()" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">
@@ -107,7 +112,11 @@
         <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tushish balansi *</span>
             <select name="balance_type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
                 <option value="MAIN_ORDER">Asosiy zakaz (ishlab chiqarish)</option>
-                <option value="SAMPLE">Namuna (obrazets uchun)</option>
+                <optgroup label="Boshqa balanslar">
+                    {% for bal in other_balances %}
+                    <option value="BAL:{{ bal.id }}">{{ bal.name }}</option>
+                    {% endfor %}
+                </optgroup>
             </select>
         </label>
         <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>

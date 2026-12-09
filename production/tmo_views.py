@@ -1,31 +1,35 @@
 """
 Tayyor Mato Ombori (TMO) views:
 - /tmo/ — Zakazlar kesimida TMO boshqaruv paneli;
-- /tmo/orders/<id>/ — Zakaz partiyalari va yangi barkas/partiya qabuli (Asosiy mato + Aksesuar, Asosiy zakaz / Namuna);
-- /tmo/lots/ — Barcha partiya qatorlari, en/gramaj o'lchovi, kesimga/sotuvga/ostatkaga harakatlar;
+- /tmo/receive/ — Yangi partiya qabul qilish (Qo'lda kiritish + Bo'yoqxona avtomatik qabuli "Hali ishlanmoqda");
+- /tmo/orders/<id>/ — Zakaz partiyalari va yangi barkas/partiya qabuli;
+- /tmo/lots/ — Barcha partiya qatorlari, en/gramaj o'lchovi, kesimga/sotuvga/balansga harakatlar;
 - /tmo/dispatches/ — Kesim bilan "Orada" turgan yuklar va qaytish tasdiqlari;
-- /tmo/leftovers/ — Alohida Ostatka matolar balansi;
-- /tmo/samples/ — Alohida Namuna matolar balansi.
+- /tmo/balances/ — Boshqa balanslar (Ostatka, Namuna va sklad masteri ochadigan erkin balanslar; 0 bo'lsagina o'chiriladi).
 """
 import functools
 from collections import defaultdict
 from decimal import Decimal
 
 from django.contrib import messages
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from production.manager_new_fabrics import build_order_fabric_batches, order_fabric_closure_map
-from production.models import Order, OrderItemFabric, TmoLot, TmoLotLine, TmoMovement
+from production.models import Order, OrderItemFabric, TmoBalance, TmoLot, TmoLotLine, TmoMovement
 from production.tmo_services import (
     TmoError,
     _create_lot_and_lines,
+    create_tmo_balance,
+    delete_tmo_balance,
+    ensure_default_tmo_balances,
+    get_active_other_balances,
     issue_direct,
-    net_cutting_kg_for_line,
     parse_date_or_today,
+    receive_balance_lot,
     receive_leftover_lot,
     receive_order_lot,
     return_from_cutting,
@@ -35,6 +39,13 @@ from production.tmo_services import (
     tmo_reject_return,
     transfer_to_leftover,
 )
+
+OTHER_RECEIVE_SOURCES = [
+    (TmoLot.Source.INITIAL_STOCK, "Boshlang'ich qoldiq (1 martalik)"),
+    (TmoLot.Source.DEPARTMENT_RETURN, "Bo'limdan qaytgan"),
+    (TmoLot.Source.PURCHASE, "Ko'chadan sotib olingan"),
+    (TmoLot.Source.DYE_HOUSE, "Bo'yoqxona (Barkas)"),
+]
 
 ZERO = Decimal('0')
 
@@ -82,13 +93,71 @@ def _global_kpis():
     pending_cutting_kg = TmoMovement.objects.filter(
         kind=TmoMovement.Kind.TO_CUTTING, status=TmoMovement.Status.PENDING,
     ).aggregate(s=Sum('kg'))['s'] or ZERO
+    leftover_kg = by_bal[TmoLot.BalanceType.LEFTOVER]
+    sample_kg = by_bal[TmoLot.BalanceType.SAMPLE]
+    custom_kg = by_bal[TmoLot.BalanceType.CUSTOM]
+    other_balances = list(get_active_other_balances())
     return {
         'main_stock_kg': by_bal[TmoLot.BalanceType.MAIN_ORDER],
-        'sample_stock_kg': by_bal[TmoLot.BalanceType.SAMPLE],
-        'leftover_stock_kg': by_bal[TmoLot.BalanceType.LEFTOVER],
+        'other_balances_stock_kg': leftover_kg + sample_kg + custom_kg,
+        'leftover_stock_kg': leftover_kg,
+        'sample_stock_kg': sample_kg,
+        'custom_stock_kg': custom_kg,
+        'other_balances_count': len(other_balances),
         'resting_lines_count': resting_cnt,
         'pending_cutting_kg': pending_cutting_kg,
     }
+
+
+def _resolve_balance_choice(raw_value):
+    """Formadan kelgan balans tanlovini (`MAIN_ORDER`, `SAMPLE`, `LEFTOVER` yoki `BAL:<id>`) ajratadi."""
+    val = (raw_value or TmoLot.BalanceType.MAIN_ORDER).strip()
+    if val.startswith('BAL:'):
+        bal_id = val[4:]
+        if not bal_id.isdigit():
+            raise TmoError("Tanlangan balans topilmadi.")
+        bal = TmoBalance.objects.filter(id=int(bal_id), is_active=True).first()
+        if not bal:
+            raise TmoError("Tanlangan balans topilmadi yoki o'chirilgan.")
+        return None, bal
+    if val == TmoLot.BalanceType.SAMPLE:
+        _, sample_bal = ensure_default_tmo_balances()
+        return TmoLot.BalanceType.SAMPLE, sample_bal
+    if val == TmoLot.BalanceType.LEFTOVER:
+        leftover_bal, _ = ensure_default_tmo_balances()
+        return TmoLot.BalanceType.LEFTOVER, leftover_bal
+    return TmoLot.BalanceType.MAIN_ORDER, None
+
+
+def _build_order_intake_rows(order, measured_by_batch=None):
+    fabric_plan = build_order_fabric_batches(order)
+    if measured_by_batch:
+        for b in fabric_plan['batches']:
+            b['measured'] = measured_by_batch.get(b['key'])
+
+    intake_rows = []
+    for b in fabric_plan['batches']:
+        f_type = (
+            OrderItemFabric.FabricType.ACCESSORY
+            if b['has_accessory'] and not b['has_main']
+            else OrderItemFabric.FabricType.MAIN
+        )
+        intake_rows.append({
+            'idx': str(b['index']),
+            'batch_key': b['key'],
+            'fabric_type': f_type,
+            'fabric_type_label': 'Aksesuar' if f_type == OrderItemFabric.FabricType.ACCESSORY else 'Asosiy mato',
+            'fabric_name': b['names'],
+            'color': b['color'],
+            'factory_color_code': b['factory_color_code'],
+            'composition': b['composition'],
+            'planned_width_cm': b['width_cm'] or '',
+            'planned_gsm': b['density_gsm'] or '',
+            'planned_finished_kg': b['planned_finished_kg'],
+            'received_kg': b['received_kg'],
+            'remaining_kg': b['remaining_kg'],
+        })
+    return fabric_plan, intake_rows
 
 
 def _annotate_lines(lines):
@@ -196,11 +265,10 @@ def tmo_dashboard(request):
 @tmo_required
 def tmo_order_detail(request, order_id):
     order = get_object_or_404(Order.objects.select_related('manager'), id=order_id, is_new_flow=True)
-    fabric_plan = build_order_fabric_batches(order)
 
     lines_qs = (
         TmoLotLine.objects.filter(lot__order=order)
-        .select_related('lot', 'lot__created_by', 'measured_by')
+        .select_related('lot', 'lot__custom_balance', 'lot__created_by', 'measured_by')
         .order_by('-lot__received_date', '-lot_id', 'id')
     )
     lines = _annotate_lines(lines_qs)
@@ -214,34 +282,10 @@ def tmo_order_detail(request, order_id):
                 'min_width_cm': ln.min_width_cm,
             }
 
-    for b in fabric_plan['batches']:
-        b['measured'] = measured_by_batch.get(b['key'])
+    fabric_plan, intake_rows = _build_order_intake_rows(order, measured_by_batch=measured_by_batch)
 
-    intake_rows = []
-    for b in fabric_plan['batches']:
-        f_type = (
-            OrderItemFabric.FabricType.ACCESSORY
-            if b['has_accessory'] and not b['has_main']
-            else OrderItemFabric.FabricType.MAIN
-        )
-        intake_rows.append({
-            'idx': str(b['index']),
-            'batch_key': b['key'],
-            'fabric_type': f_type,
-            'fabric_type_label': 'Aksesuar' if f_type == OrderItemFabric.FabricType.ACCESSORY else 'Asosiy mato',
-            'fabric_name': b['names'],
-            'color': b['color'],
-            'factory_color_code': b['factory_color_code'],
-            'composition': b['composition'],
-            'planned_width_cm': b['width_cm'] or '',
-            'planned_gsm': b['density_gsm'] or '',
-            'planned_finished_kg': b['planned_finished_kg'],
-            'received_kg': b['received_kg'],
-            'remaining_kg': b['remaining_kg'],
-        })
-
-    sample_kg = sum((ln.current_kg or ZERO for ln in lines if ln.lot.balance_type == TmoLot.BalanceType.SAMPLE), ZERO)
     order_stock_kg = sum((ln.current_kg or ZERO for ln in lines if ln.lot.balance_type == TmoLot.BalanceType.MAIN_ORDER), ZERO)
+    other_order_kg = sum((ln.current_kg or ZERO for ln in lines if ln.lot.balance_type != TmoLot.BalanceType.MAIN_ORDER), ZERO)
     recent_movements = (
         TmoMovement.objects.filter(line__lot__order=order)
         .select_related('line', 'line__lot', 'created_by', 'resolved_by')
@@ -255,7 +299,8 @@ def tmo_order_detail(request, order_id):
         'intake_rows': intake_rows,
         'lines': lines,
         'order_stock_kg': order_stock_kg,
-        'sample_kg': sample_kg,
+        'other_order_kg': other_order_kg,
+        'other_balances': list(get_active_other_balances()),
         'recent_movements': recent_movements,
         'today_iso': timezone.localdate().isoformat(),
         'badges': _nav_badges(),
@@ -267,18 +312,19 @@ def tmo_order_detail(request, order_id):
 def tmo_receive_order_lot(request, order_id):
     order = get_object_or_404(Order, id=order_id, is_new_flow=True)
     lot_code = (request.POST.get('lot_code') or '').strip()
-    balance_type = (request.POST.get('balance_type') or TmoLot.BalanceType.MAIN_ORDER).strip()
     source = (request.POST.get('source') or TmoLot.Source.DYE_HOUSE).strip()
     supplier_name = (request.POST.get('supplier_name') or '').strip()
     note = (request.POST.get('note') or '').strip()
     lines_data = _extract_post_lines(request)
 
     try:
+        balance_type, custom_balance = _resolve_balance_choice(request.POST.get('balance_type'))
         r_date = parse_date_or_today(request.POST.get('received_date'), label="Qabul sanasi")
         lot, created_lines = receive_order_lot(
             order,
             lot_code=lot_code,
-            balance_type=balance_type,
+            balance_type=balance_type or TmoLot.BalanceType.CUSTOM,
+            custom_balance=custom_balance,
             source=source,
             lines_data=lines_data,
             user=request.user,
@@ -289,7 +335,7 @@ def tmo_receive_order_lot(request, order_id):
         total_kg = sum((ln.received_kg for ln in created_lines), ZERO)
         messages.success(
             request,
-            f"Partiya «{lot.lot_code}» ({lot.get_balance_type_display()}) qabul qilindi: "
+            f"Partiya «{lot.lot_code}» ({lot.balance_label}) qabul qilindi: "
             f"{len(created_lines)} ta qator, jami {total_kg} kg. Endi tindirilib en/gramaj kiritiladi.",
         )
     except TmoError as exc:
@@ -303,8 +349,12 @@ def tmo_lots_list(request):
     state = request.GET.get('holat', '').strip()
     q = request.GET.get('q', '').strip()
 
-    qs = TmoLotLine.objects.select_related('lot', 'lot__order', 'measured_by').order_by('-lot__received_date', '-id')
-    if balance in TmoLot.BalanceType.values:
+    qs = TmoLotLine.objects.select_related('lot', 'lot__order', 'lot__custom_balance', 'measured_by').order_by('-lot__received_date', '-id')
+    if balance == TmoLot.BalanceType.MAIN_ORDER:
+        qs = qs.filter(lot__balance_type=TmoLot.BalanceType.MAIN_ORDER)
+    elif balance.startswith('BAL:') and balance[4:].isdigit():
+        qs = qs.filter(lot__custom_balance_id=int(balance[4:]))
+    elif balance in TmoLot.BalanceType.values:
         qs = qs.filter(lot__balance_type=balance)
     if state == 'resting':
         qs = qs.filter(current_kg__gt=0).filter(
@@ -332,12 +382,13 @@ def tmo_lots_list(request):
         )
 
     lines = _annotate_lines(qs[:200])
+    other_balances = list(get_active_other_balances())
     return render(request, 'tmo/lots_list.html', {
         'lines': lines,
         'balance': balance,
         'state': state,
         'q': q,
-        'balance_choices': TmoLot.BalanceType.choices,
+        'other_balances': other_balances,
         'badges': _nav_badges(),
     })
 
@@ -442,6 +493,10 @@ def tmo_direct_return(request, line_id):
 def tmo_transfer_to_leftover(request, line_id):
     line = get_object_or_404(TmoLotLine.objects.select_related('lot'), id=line_id)
     fallback = reverse('tmo:order_detail', args=[line.lot.order_id]) if line.lot.order_id else reverse('tmo:lots_list')
+    target_balance = None
+    target_id = (request.POST.get('target_balance_id') or '').strip()
+    if target_id.isdigit():
+        target_balance = get_object_or_404(TmoBalance, id=int(target_id), is_active=True)
     try:
         mv, new_line = transfer_to_leftover(
             line,
@@ -449,10 +504,11 @@ def tmo_transfer_to_leftover(request, line_id):
             rolls=request.POST.get('rolls'),
             user=request.user,
             note=request.POST.get('note', ''),
+            target_balance=target_balance,
         )
         messages.success(
             request,
-            f"«{line.fabric_name}» dan {mv.kg} kg Ostatka balansiga («{new_line.lot.lot_code}») o'tkazildi.",
+            f"«{line.fabric_name}» dan {mv.kg} kg «{new_line.lot.balance_label}» balansiga («{new_line.lot.lot_code}») o'tkazildi.",
         )
     except TmoError as exc:
         messages.error(request, str(exc))
@@ -515,39 +571,295 @@ def tmo_reject_return_view(request, movement_id):
     return redirect('tmo:dispatches')
 
 
+def _attach_balance_stats(balances):
+    """Barcha faol balanslar uchun qoldiq va o'chirish mumkinligini 2 ta agregat query bilan biriktiradi."""
+    bal_ids = [b.id for b in balances]
+    if not bal_ids:
+        return balances
+
+    line_stats = {
+        row['lot__custom_balance_id']: row
+        for row in TmoLotLine.objects.filter(lot__custom_balance_id__in=bal_ids)
+        .values('lot__custom_balance_id')
+        .annotate(
+            kg=Sum('current_kg'),
+            rolls=Sum('current_rolls'),
+            active_lines=Count('id', filter=Q(current_kg__gt=0)),
+        )
+    }
+    mv_stats = {
+        row['line__lot__custom_balance_id']: row
+        for row in TmoMovement.objects.filter(line__lot__custom_balance_id__in=bal_ids)
+        .values('line__lot__custom_balance_id')
+        .annotate(
+            pending_count=Count('id', filter=Q(status=TmoMovement.Status.PENDING)),
+            sent_kg=Sum('kg', filter=Q(kind=TmoMovement.Kind.TO_CUTTING, status=TmoMovement.Status.ACCEPTED)),
+            ret_kg=Sum(
+                'kg',
+                filter=Q(kind=TmoMovement.Kind.RETURN_FROM_CUTTING) & ~Q(status=TmoMovement.Status.REJECTED),
+            ),
+        )
+    }
+
+    for b in balances:
+        ls = line_stats.get(b.id) or {}
+        ms = mv_stats.get(b.id) or {}
+        b.stock_kg = ls.get('kg') or ZERO
+        b.stock_rolls = int(ls.get('rolls') or 0)
+        b.active_lines = int(ls.get('active_lines') or 0)
+        b.pending_count = int(ms.get('pending_count') or 0)
+        sent = ms.get('sent_kg') or ZERO
+        ret = ms.get('ret_kg') or ZERO
+        b.in_cutting_kg = max(ZERO, sent - ret)
+        b.can_delete = (
+            not b.is_system
+            and b.is_active
+            and b.stock_kg <= ZERO
+            and b.stock_rolls == 0
+            and b.pending_count == 0
+            and b.in_cutting_kg <= ZERO
+        )
+    return balances
+
+
 @tmo_required
-def tmo_leftovers_view(request):
+def tmo_other_balances_view(request, default_balance_code=None):
+    balances = _attach_balance_stats(list(get_active_other_balances()))
+    balans_param = request.GET.get('balans', '').strip()
     show_empty = request.GET.get('hammasi') == '1'
     q = request.GET.get('q', '').strip()
+
+    selected_balance = None
+    if balans_param.isdigit():
+        target_id = int(balans_param)
+        selected_balance = next((b for b in balances if b.id == target_id), None)
+    elif not balans_param and default_balance_code:
+        selected_balance = next((b for b in balances if b.code == default_balance_code), None)
+
     qs = (
-        TmoLotLine.objects.filter(lot__balance_type=TmoLot.BalanceType.LEFTOVER)
-        .select_related('lot', 'lot__order', 'measured_by')
+        TmoLotLine.objects.filter(lot__custom_balance__isnull=False)
+        .exclude(lot__balance_type=TmoLot.BalanceType.MAIN_ORDER)
+        .select_related('lot', 'lot__order', 'lot__custom_balance', 'measured_by')
         .order_by('-lot__received_date', '-id')
     )
+    if selected_balance is not None:
+        qs = qs.filter(lot__custom_balance=selected_balance)
     if not show_empty:
         qs = qs.filter(current_kg__gt=0)
     if q:
         qs = qs.filter(
-            Q(lot__lot_code__icontains=q) | Q(fabric_name__icontains=q) | Q(color__icontains=q)
-            | Q(factory_color_code__icontains=q) | Q(lot__supplier_name__icontains=q)
+            Q(lot__lot_code__icontains=q)
+            | Q(lot__order__order_number__icontains=q)
+            | Q(fabric_name__icontains=q)
+            | Q(color__icontains=q)
+            | Q(factory_color_code__icontains=q)
+            | Q(lot__supplier_name__icontains=q)
         )
-    lines = _annotate_lines(qs[:200])
-    stock_total = sum((ln.current_kg or ZERO for ln in lines if ln.current_kg > 0), ZERO)
 
-    return render(request, 'tmo/leftovers.html', {
-        'lines': lines,
+    lines = _annotate_lines(qs[:200])
+    all_stock_total = sum((b.stock_kg for b in balances), ZERO)
+    stock_total = selected_balance.stock_kg if selected_balance is not None else all_stock_total
+    orders = Order.objects.filter(is_new_flow=True).exclude(
+        status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED]
+    ).order_by('-created_at')[:100]
+
+    return render(request, 'tmo/other_balances.html', {
+        'balances': balances,
+        'other_balances': balances,
+        'selected_balance': selected_balance,
+        'default_receive_balance': selected_balance or (balances[0] if balances else None),
+        'all_stock_total': all_stock_total,
         'stock_total': stock_total,
+        'lines': lines,
         'show_empty': show_empty,
         'q': q,
+        'orders': orders,
         'today_iso': timezone.localdate().isoformat(),
-        'leftover_sources': [
-            (TmoLot.Source.INITIAL_STOCK, "Boshlang'ich qoldiq (1 martalik)"),
-            (TmoLot.Source.DEPARTMENT_RETURN, "Bo'limdan qaytgan"),
-            (TmoLot.Source.PURCHASE, "Ko'chadan sotib olingan"),
-        ],
+        'other_sources': OTHER_RECEIVE_SOURCES,
         'fabric_types': OrderItemFabric.FabricType.choices,
+        'color_themes': TmoBalance.ColorTheme.choices,
         'badges': _nav_badges(),
     })
+
+
+@tmo_required
+@require_POST
+def tmo_create_balance_view(request):
+    try:
+        bal = create_tmo_balance(
+            name=request.POST.get('name', ''),
+            description=request.POST.get('description', ''),
+            color_theme=request.POST.get('color_theme', 'indigo'),
+            user=request.user,
+        )
+        messages.success(request, f"Yangi balans «{bal.name}» yaratildi.")
+        return redirect(f"{reverse('tmo:other_balances')}?balans={bal.id}")
+    except TmoError as exc:
+        messages.error(request, str(exc))
+    return redirect('tmo:other_balances')
+
+
+@tmo_required
+@require_POST
+def tmo_delete_balance_view(request, balance_id):
+    balance = get_object_or_404(TmoBalance, id=balance_id)
+    try:
+        name = balance.name
+        delete_tmo_balance(balance, user=request.user)
+        messages.success(request, f"«{name}» balansi o'chirildi (qoldig'i 0 edi).")
+    except TmoError as exc:
+        messages.error(request, str(exc))
+        return redirect(f"{reverse('tmo:other_balances')}?balans={balance.id}")
+    return redirect('tmo:other_balances')
+
+
+@tmo_required
+@require_POST
+def tmo_receive_balance_lot(request, balance_id):
+    target_id = (request.POST.get('balance_id') or '').strip()
+    bal_id = int(target_id) if target_id.isdigit() else balance_id
+    balance = get_object_or_404(TmoBalance, id=bal_id, is_active=True)
+
+    lot_code = (request.POST.get('lot_code') or '').strip()
+    source = (request.POST.get('source') or TmoLot.Source.INITIAL_STOCK).strip()
+    order_id = (request.POST.get('order_id') or '').strip()
+    order = Order.objects.filter(id=int(order_id), is_new_flow=True).first() if order_id.isdigit() else None
+    lines_data = _extract_post_lines(request)
+
+    try:
+        r_date = parse_date_or_today(request.POST.get('received_date'), label="Sana")
+        lot, created_lines = receive_balance_lot(
+            balance=balance,
+            lot_code=lot_code,
+            source=source,
+            lines_data=lines_data,
+            user=request.user,
+            supplier_name=(request.POST.get('supplier_name') or '').strip(),
+            received_date=r_date,
+            note=(request.POST.get('note') or '').strip(),
+            order=order,
+        )
+        total_kg = sum((ln.received_kg for ln in created_lines), ZERO)
+        messages.success(request, f"«{balance.name}» balansiga «{lot.lot_code}» qabul qilindi: {total_kg} kg.")
+    except TmoError as exc:
+        messages.error(request, str(exc))
+    return redirect(f"{reverse('tmo:other_balances')}?balans={balance.id}")
+
+
+@tmo_required
+def tmo_receive_hub_view(request):
+    tab = (request.GET.get('tab') or 'manual').strip()
+    if tab not in ('manual', 'dyehouse'):
+        tab = 'manual'
+    mode = (request.GET.get('mode') or 'order').strip()
+    if mode not in ('order', 'other'):
+        mode = 'order'
+
+    orders = list(
+        Order.objects.filter(is_new_flow=True)
+        .exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
+        .order_by('-created_at', '-id')[:100]
+    )
+    order_param = (request.GET.get('order') or '').strip()
+    selected_order = None
+    intake_rows = []
+    if order_param.isdigit():
+        selected_order = Order.objects.filter(id=int(order_param), is_new_flow=True).first()
+        if selected_order is not None:
+            _, intake_rows = _build_order_intake_rows(selected_order)
+
+    other_balances = list(get_active_other_balances())
+    bal_param = (request.GET.get('balans') or '').strip()
+    selected_balance_id = int(bal_param) if bal_param.isdigit() else (other_balances[0].id if other_balances else None)
+
+    return render(request, 'tmo/receive.html', {
+        'tab': tab,
+        'mode': mode,
+        'orders': orders,
+        'selected_order': selected_order,
+        'intake_rows': intake_rows,
+        'other_balances': other_balances,
+        'selected_balance_id': selected_balance_id,
+        'today_iso': timezone.localdate().isoformat(),
+        'fabric_types': OrderItemFabric.FabricType.choices,
+        'other_sources': OTHER_RECEIVE_SOURCES,
+        'badges': _nav_badges(),
+    })
+
+
+@tmo_required
+@require_POST
+def tmo_receive_manual_post(request):
+    mode = (request.POST.get('mode') or 'order').strip()
+    lot_code = (request.POST.get('lot_code') or '').strip()
+    source = (request.POST.get('source') or TmoLot.Source.DYE_HOUSE).strip()
+    supplier_name = (request.POST.get('supplier_name') or '').strip()
+    note = (request.POST.get('note') or '').strip()
+    lines_data = _extract_post_lines(request)
+    order_id = (request.POST.get('order_id') or '').strip()
+
+    try:
+        r_date = parse_date_or_today(request.POST.get('received_date'), label="Qabul sanasi")
+        if mode == 'other':
+            bal_id = (request.POST.get('balance_id') or '').strip()
+            balance = TmoBalance.objects.filter(id=int(bal_id), is_active=True).first() if bal_id.isdigit() else None
+            if balance is None:
+                raise TmoError("Tushish balansini tanlang.")
+            order = Order.objects.filter(id=int(order_id), is_new_flow=True).first() if order_id.isdigit() else None
+            lot, created_lines = receive_balance_lot(
+                balance=balance,
+                lot_code=lot_code,
+                source=source,
+                lines_data=lines_data,
+                user=request.user,
+                supplier_name=supplier_name,
+                received_date=r_date,
+                note=note,
+                order=order,
+            )
+            total_kg = sum((ln.received_kg for ln in created_lines), ZERO)
+            messages.success(
+                request,
+                f"«{balance.name}» balansiga «{lot.lot_code}» qabul qilindi: {len(created_lines)} qator, {total_kg} kg.",
+            )
+            return redirect(f"{reverse('tmo:other_balances')}?balans={balance.id}")
+
+        order = Order.objects.filter(id=int(order_id), is_new_flow=True).first() if order_id.isdigit() else None
+        if order is None:
+            raise TmoError("Zakazni tanlang.")
+        balance_type, custom_balance = _resolve_balance_choice(request.POST.get('balance_type'))
+        lot, created_lines = receive_order_lot(
+            order,
+            lot_code=lot_code,
+            balance_type=balance_type or TmoLot.BalanceType.CUSTOM,
+            custom_balance=custom_balance,
+            source=source,
+            lines_data=lines_data,
+            user=request.user,
+            supplier_name=supplier_name,
+            received_date=r_date,
+            note=note,
+        )
+        total_kg = sum((ln.received_kg for ln in created_lines), ZERO)
+        messages.success(
+            request,
+            f"Partiya «{lot.lot_code}» ({lot.balance_label}) qabul qilindi: "
+            f"{len(created_lines)} ta qator, jami {total_kg} kg. Endi tindirilib en/gramaj kiritiladi.",
+        )
+        if lot.balance_type == TmoLot.BalanceType.MAIN_ORDER:
+            return redirect(f"{reverse('tmo:order_detail', args=[order.id])}#tmo-lots")
+        return redirect(f"{reverse('tmo:other_balances')}?balans={lot.custom_balance_id}")
+    except TmoError as exc:
+        messages.error(request, str(exc))
+    err_url = f"{reverse('tmo:receive')}?mode={'other' if mode == 'other' else 'order'}"
+    if order_id.isdigit() and mode != 'other':
+        err_url += f"&order={order_id}"
+    return redirect(err_url)
+
+
+@tmo_required
+def tmo_leftovers_view(request):
+    return tmo_other_balances_view(request, default_balance_code='LEFTOVER')
 
 
 @tmo_required
@@ -579,40 +891,7 @@ def tmo_receive_leftover(request):
 
 @tmo_required
 def tmo_samples_view(request):
-    show_empty = request.GET.get('hammasi') == '1'
-    q = request.GET.get('q', '').strip()
-    qs = (
-        TmoLotLine.objects.filter(lot__balance_type=TmoLot.BalanceType.SAMPLE)
-        .select_related('lot', 'lot__order', 'measured_by')
-        .order_by('-lot__received_date', '-id')
-    )
-    if not show_empty:
-        qs = qs.filter(current_kg__gt=0)
-    if q:
-        qs = qs.filter(
-            Q(lot__lot_code__icontains=q) | Q(lot__order__order_number__icontains=q)
-            | Q(fabric_name__icontains=q) | Q(color__icontains=q)
-        )
-    lines = _annotate_lines(qs[:200])
-    stock_total = sum((ln.current_kg or ZERO for ln in lines if ln.current_kg > 0), ZERO)
-    orders = Order.objects.filter(is_new_flow=True).exclude(
-        status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED]
-    ).order_by('-created_at')[:100]
-
-    return render(request, 'tmo/samples.html', {
-        'lines': lines,
-        'stock_total': stock_total,
-        'show_empty': show_empty,
-        'q': q,
-        'orders': orders,
-        'today_iso': timezone.localdate().isoformat(),
-        'sample_sources': [
-            (TmoLot.Source.DYE_HOUSE, "Bo'yoqxona (Barkas)"),
-            (TmoLot.Source.PURCHASE, "Ko'chadan sotib olingan"),
-        ],
-        'fabric_types': OrderItemFabric.FabricType.choices,
-        'badges': _nav_badges(),
-    })
+    return tmo_other_balances_view(request, default_balance_code='SAMPLE')
 
 
 @tmo_required

@@ -1,0 +1,354 @@
+{% extends 'tmo/base.html' %}
+
+{% block title %}Yangi partiya qabul qilish — TMO{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="text-2xl font-black text-white">Yangi partiya qabul qilish</h1>
+        <p class="text-xs text-slate-400">Hozircha barcha partiyalar qo'lda kiritib qabul qilinadi. Bo'yoqxona bo'limi ulangach, avtomatik qabul ham shu yerdan ishlaydi.</p>
+    </div>
+    <a href="{% url 'tmo:other_balances' %}" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">
+        <i class="fa-solid fa-layer-group mr-1 text-indigo-400"></i> Boshqa balanslarni boshqarish
+    </a>
+</div>
+
+<!-- 2 ta asosiy tab: Qo'lda qabul vs Bo'yoqxona avtomatik (Hali ishlanmoqda) -->
+<div class="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+    <a href="{% url 'tmo:receive' %}?tab=manual&mode={{ mode }}{% if selected_order %}&order={{ selected_order.id }}{% endif %}"
+        class="px-4 py-2.5 rounded-xl text-sm font-black inline-flex items-center gap-2 {% if tab == 'manual' %}bg-sky-500 text-slate-950{% else %}bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800{% endif %}">
+        <i class="fa-solid fa-keyboard"></i> Qo'lda kiritib qabul qilish
+    </a>
+    <a href="{% url 'tmo:receive' %}?tab=dyehouse"
+        class="px-4 py-2.5 rounded-xl text-sm font-black inline-flex items-center gap-2 {% if tab == 'dyehouse' %}bg-amber-500 text-slate-950{% else %}bg-slate-900 border border-slate-800 text-slate-300 hover:bg-slate-800{% endif %}">
+        <i class="fa-solid fa-industry"></i> Bo'yoqxonadan avtomatik qabul
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-black {% if tab == 'dyehouse' %}bg-slate-950 text-amber-300{% else %}bg-amber-500/20 text-amber-300 border border-amber-500/40{% endif %}">
+            Hali ishlanmoqda
+        </span>
+    </a>
+</div>
+
+{% if tab == 'dyehouse' %}
+<div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-6 space-y-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="space-y-2 max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-black">
+                <i class="fa-solid fa-helmet-safety"></i> Hali ishlanmoqda
+            </div>
+            <h2 class="text-xl font-black text-white">Bo'yoqxonadan avtomatik partiya qabuli</h2>
+            <p class="text-sm text-slate-300">
+                Bo'yoqxona bo'limi tizimga qo'shilganda, tayyor bo'lgan barkas/partiyalarni ular to'g'ridan-to'g'ri TMO ga jo'natadi va bu yerda bir bosishda qabul qilish mumkin bo'ladi.
+                Ungacha partiyalarni <b>«Qo'lda kiritib qabul qilish»</b> bo'limidan kiriting.
+            </p>
+        </div>
+        <a href="{% url 'tmo:receive' %}?tab=manual&mode=order"
+            class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-sm shrink-0">
+            <i class="fa-solid fa-keyboard mr-1.5"></i> Qo'lda qabul qilishga o'tish
+        </a>
+    </div>
+
+    <div class="overflow-x-auto opacity-60">
+        <table class="w-full text-sm border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-400 text-xs uppercase">
+                <tr>
+                    <th class="px-3 py-2 text-left">Bo'yoqxona</th>
+                    <th class="px-3 py-2 text-left">Barkas №</th>
+                    <th class="px-3 py-2 text-left">Zakaz</th>
+                    <th class="px-3 py-2 text-left">Tarkib (Asosiy + Aksesuar)</th>
+                    <th class="px-3 py-2 text-right">Kg / Rulon</th>
+                    <th class="px-3 py-2 text-right">Holat</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="6" class="px-4 py-10 text-center text-slate-400">
+                        <i class="fa-solid fa-clock text-amber-400 mr-1.5"></i>
+                        Bo'yoqxona integratsiyasi hali ishlanmoqda — avtomatik jo'natmalar ulanishdan so'ng shu jadvalda ko'rinadi.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<!-- Qo'lda qabul ichida 2 rejim -->
+<div class="flex flex-wrap items-center gap-2">
+    <a href="{% url 'tmo:receive' %}?tab=manual&mode=order{% if selected_order %}&order={{ selected_order.id }}{% endif %}"
+        class="px-3.5 py-2 rounded-xl text-xs font-black {% if mode == 'order' %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/40{% else %}bg-slate-900 border border-slate-800 text-slate-400 hover:text-white{% endif %}">
+        <i class="fa-solid fa-clipboard-list mr-1"></i> Zakaz bo'yicha qabul
+    </a>
+    <a href="{% url 'tmo:receive' %}?tab=manual&mode=other"
+        class="px-3.5 py-2 rounded-xl text-xs font-black {% if mode == 'other' %}bg-indigo-500/20 text-indigo-300 border border-indigo-500/40{% else %}bg-slate-900 border border-slate-800 text-slate-400 hover:text-white{% endif %}">
+        <i class="fa-solid fa-layer-group mr-1"></i> Boshqa balansga qabul (Zakazsiz)
+    </a>
+</div>
+
+{% if mode == 'order' %}
+<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+    <form method="GET" class="flex flex-wrap items-center gap-3 w-full">
+        <input type="hidden" name="tab" value="manual">
+        <input type="hidden" name="mode" value="order">
+        <label class="flex-1 min-w-[260px]">
+            <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Zakazni tanlang *</span>
+            <select name="order" onchange="this.form.submit()" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-sm">
+                <option value="">— Zakazni tanlang —</option>
+                {% for o in orders %}
+                <option value="{{ o.id }}" {% if selected_order and selected_order.id == o.id %}selected{% endif %}>
+                    {{ o.order_number }} · {{ o.client_name }} ({{ o.get_status_display }})
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        {% if selected_order %}
+        <a href="{% url 'tmo:order_detail' selected_order.id %}" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-sky-300 mt-5">
+            Zakaz sahifasini ochish <i class="fa-solid fa-arrow-up-right-from-square ml-1"></i>
+        </a>
+        {% endif %}
+    </form>
+</div>
+
+{% if selected_order %}
+<form method="POST" action="{% url 'tmo:receive_manual' %}" class="bg-slate-900 border border-sky-700/50 rounded-2xl p-5 space-y-4">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="order">
+    <input type="hidden" name="order_id" value="{{ selected_order.id }}">
+
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="text-base font-black text-white">{{ selected_order.order_number }} · {{ selected_order.client_name }} — Partiya qabuli</h2>
+            <p class="text-xs text-slate-400">Kelgan mato va aksesuarlarga kg kiriting (bo'sh qolganlari avtomatik tashlab ketiladi).</p>
+        </div>
+        <button type="button" onclick="addHubCustomOrderRow()" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">
+            <i class="fa-solid fa-plus mr-1"></i> Qo'shimcha qator (Aksesuar/Mato)
+        </button>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-sm">
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya / Barkas № *</span>
+            <input name="lot_code" required maxlength="100" placeholder="B-204" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tushish balansi *</span>
+            <select name="balance_type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                <option value="MAIN_ORDER">Asosiy zakaz (ishlab chiqarish)</option>
+                <optgroup label="Boshqa balanslar">
+                    {% for bal in other_balances %}
+                    <option value="BAL:{{ bal.id }}">{{ bal.name }}</option>
+                    {% endfor %}
+                </optgroup>
+            </select>
+        </label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+            <select name="source" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                <option value="DYE_HOUSE">Bo'yoqxona (Barkas)</option>
+                <option value="PURCHASE">Ko'chadan sotib olingan</option>
+            </select>
+        </label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+            <input type="date" name="received_date" value="{{ today_iso }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Bo'yoqxona / Yetkazib beruvchi</span>
+            <input name="supplier_name" maxlength="150" placeholder="Ixtiyoriy" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+            <input name="note" maxlength="300" placeholder="Ixtiyoriy" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-300 text-xs uppercase">
+                <tr>
+                    <th class="px-2.5 py-2 text-left">Turi</th>
+                    <th class="px-2.5 py-2 text-left">Mato / Aksesuar</th>
+                    <th class="px-2.5 py-2 text-left">Rang / Kod</th>
+                    <th class="px-2.5 py-2 text-right">Reja / Qolgan</th>
+                    <th class="px-2.5 py-2 text-left w-36">Kelgan kg</th>
+                    <th class="px-2.5 py-2 text-left w-28">Rulon soni</th>
+                </tr>
+            </thead>
+            <tbody id="hub-order-rows" class="divide-y divide-slate-800">
+                {% for r in intake_rows %}
+                <tr>
+                    <td class="px-2.5 py-2">
+                        <input type="hidden" name="line_idx" value="{{ r.idx }}">
+                        <input type="hidden" name="line-{{ r.idx }}-batch_key" value="{{ r.batch_key }}">
+                        <input type="hidden" name="line-{{ r.idx }}-fabric_type" value="{{ r.fabric_type }}">
+                        <input type="hidden" name="line-{{ r.idx }}-fabric_name" value="{{ r.fabric_name }}">
+                        <input type="hidden" name="line-{{ r.idx }}-color" value="{{ r.color }}">
+                        <input type="hidden" name="line-{{ r.idx }}-factory_color_code" value="{{ r.factory_color_code }}">
+                        <input type="hidden" name="line-{{ r.idx }}-composition" value="{{ r.composition }}">
+                        <input type="hidden" name="line-{{ r.idx }}-planned_width_cm" value="{{ r.planned_width_cm }}">
+                        <input type="hidden" name="line-{{ r.idx }}-planned_gsm" value="{{ r.planned_gsm }}">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold {% if r.fabric_type == 'ACCESSORY' %}bg-amber-500/20 text-amber-300{% else %}bg-emerald-500/15 text-emerald-300{% endif %}">
+                            {{ r.fabric_type_label }}
+                        </span>
+                    </td>
+                    <td class="px-2.5 py-2 font-bold text-white">{{ r.fabric_name }}</td>
+                    <td class="px-2.5 py-2 text-xs text-slate-300">{{ r.factory_color_code }} {{ r.color }} {% if r.planned_width_cm %}· {{ r.planned_width_cm }} sm{% endif %} {% if r.planned_gsm %}· {{ r.planned_gsm }} gr{% endif %}</td>
+                    <td class="px-2.5 py-2 text-right text-xs text-slate-300">
+                        Reja: <b class="text-white">{{ r.planned_finished_kg|floatformat:1 }}</b> kg
+                        <div class="text-slate-400">Qolgan: {{ r.remaining_kg|floatformat:1 }} kg</div>
+                    </td>
+                    <td class="px-2.5 py-2">
+                        <input name="line-{{ r.idx }}-received_kg" inputmode="decimal" placeholder="0"
+                            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right">
+                    </td>
+                    <td class="px-2.5 py-2">
+                        <input name="line-{{ r.idx }}-received_rolls" inputmode="numeric" placeholder="0"
+                            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right">
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="flex justify-end">
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-sm">
+            <i class="fa-solid fa-check mr-1"></i> Partiyani qabul qilish
+        </button>
+    </div>
+</form>
+{% else %}
+<div class="bg-slate-900 border border-dashed border-slate-700 rounded-2xl p-8 text-center text-slate-400 space-y-3">
+    <p class="text-sm font-bold text-slate-200">Yuqoridan zakazni tanlang — uning Asosiy mato va Aksesuar qatorlari darhol ochiladi.</p>
+    <p class="text-xs">Agar zakazsiz ostatka, namuna yoki boshqa erkin balansga mato olmoqchi bo'lsangiz, <b>«Boshqa balansga qabul (Zakazsiz)»</b> rejimiga o'ting.</p>
+</div>
+{% endif %}
+
+{% else %}
+<!-- Boshqa balansga qabul (Zakazsiz / ixtiyoriy zakaz bilan) -->
+<form method="POST" action="{% url 'tmo:receive_manual' %}" class="bg-slate-900 border border-indigo-700/50 rounded-2xl p-5 space-y-4">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="other">
+
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="text-base font-black text-white">Boshqa balansga partiya qabuli</h2>
+            <p class="text-xs text-slate-400">Ostatka, Namuna yoki o'zingiz yaratgan istalgan balansga qo'lda mato kiriting.</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <a href="{% url 'tmo:other_balances' %}" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-indigo-300">
+                <i class="fa-solid fa-plus mr-1"></i> Yangi balans yaratish
+            </a>
+            <button type="button" onclick="addHubOtherRow()" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">
+                <i class="fa-solid fa-plus mr-1"></i> Qator qo'shish
+            </button>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-sm">
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tushish balansi *</span>
+            <select name="balance_id" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for b in other_balances %}
+                <option value="{{ b.id }}" {% if selected_balance_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya kodi *</span>
+            <input name="lot_code" required maxlength="100" placeholder="BAL-101" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+            <select name="source" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for key, label in other_sources %}
+                <option value="{{ key }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Zakaz (ixtiyoriy)</span>
+            <select name="order_id" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                <option value="">— Zakazsiz —</option>
+                {% for o in orders %}
+                <option value="{{ o.id }}">{{ o.order_number }} · {{ o.client_name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+            <input type="date" name="received_date" value="{{ today_iso }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+        <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Bo'lim / Izoh</span>
+            <input name="supplier_name" maxlength="150" placeholder="Yetkazib beruvchi / Izoh" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm border border-slate-800">
+            <thead class="bg-slate-800/60 text-slate-300 text-xs uppercase">
+                <tr>
+                    <th class="px-2.5 py-2 text-left">Turi</th>
+                    <th class="px-2.5 py-2 text-left">Mato / Aksesuar nomi *</th>
+                    <th class="px-2.5 py-2 text-left">Rang / Kod</th>
+                    <th class="px-2.5 py-2 text-left">Tarkibi</th>
+                    <th class="px-2.5 py-2 text-left w-32">Kg *</th>
+                    <th class="px-2.5 py-2 text-left w-24">Rulon</th>
+                </tr>
+            </thead>
+            <tbody id="hub-other-rows" class="divide-y divide-slate-800">
+                <tr>
+                    <td class="px-2.5 py-2">
+                        <input type="hidden" name="line_idx" value="0">
+                        <select name="line-0-fabric_type" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold">
+                            {% for key, label in fabric_types %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="px-2.5 py-2"><input name="line-0-fabric_name" required maxlength="160" placeholder="Suprem 180gr" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-color" maxlength="120" placeholder="Qora" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-composition" maxlength="150" placeholder="100% paxta" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-received_kg" required inputmode="decimal" placeholder="120" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+                    <td class="px-2.5 py-2"><input name="line-0-received_rolls" inputmode="numeric" value="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="flex justify-end">
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-sm">
+            <i class="fa-solid fa-check mr-1"></i> Qabul qilish
+        </button>
+    </div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let hubOrderIdx = 0;
+    function addHubCustomOrderRow() {
+        const key = 'c' + (++hubOrderIdx);
+        const tbody = document.getElementById('hub-order-rows');
+        if (!tbody) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="px-2.5 py-2">
+                <input type="hidden" name="line_idx" value="${key}">
+                <input type="hidden" name="line-${key}-batch_key" value="">
+                <select name="line-${key}-fabric_type" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-amber-300">
+                    <option value="ACCESSORY" selected>Aksesuar</option>
+                    <option value="MAIN">Asosiy mato</option>
+                </select>
+            </td>
+            <td class="px-2.5 py-2"><input name="line-${key}-fabric_name" placeholder="Ribana / Beka..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-color" placeholder="Rang" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"></td>
+            <td class="px-2.5 py-2 text-right text-xs text-slate-500">Qo'shimcha</td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_kg" inputmode="decimal" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_rolls" inputmode="numeric" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+        `;
+        tbody.appendChild(tr);
+    }
+
+    let hubOtherIdx = 0;
+    function addHubOtherRow() {
+        const key = String(++hubOtherIdx);
+        const tbody = document.getElementById('hub-other-rows');
+        if (!tbody) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="px-2.5 py-2">
+                <input type="hidden" name="line_idx" value="${key}">
+                <select name="line-${key}-fabric_type" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold">
+                    <option value="ACCESSORY" selected>Aksesuar</option>
+                    <option value="MAIN">Asosiy mato</option>
+                </select>
+            </td>
+            <td class="px-2.5 py-2"><input name="line-${key}-fabric_name" maxlength="160" placeholder="Ribana / Beka..." class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-color" maxlength="120" placeholder="Rang" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-composition" maxlength="150" placeholder="Tarkibi" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_kg" inputmode="decimal" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_rolls" inputmode="numeric" value="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+        `;
+        tbody.appendChild(tr);
+    }
+</script>
+{% endblock %}

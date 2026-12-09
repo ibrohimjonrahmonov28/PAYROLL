@@ -32,13 +32,7 @@
                 </td>
                 {% endif %}
                 <td class="px-2.5 py-2.5 whitespace-nowrap">
-                    {% if ln.lot.balance_type == 'MAIN_ORDER' %}
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">Asosiy zakaz</span>
-                    {% elif ln.lot.balance_type == 'SAMPLE' %}
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">Namuna</span>
-                    {% else %}
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Ostatka</span>
-                    {% endif %}
+                    <span class="px-2 py-0.5 rounded text-[11px] font-bold border {{ ln.lot.balance_badge_classes }}">{{ ln.lot.balance_label }}</span>
                 </td>
                 <td class="px-2.5 py-2.5">
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -125,16 +119,15 @@
                                 class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">
                                 <i class="fa-solid fa-share-from-square mr-1"></i>Chiqim
                             </button>
-                            {% if ln.lot.balance_type != 'LEFTOVER' %}
                             <button type="button" onclick="openLeftoverTransferModal(this)"
                                 data-url="{% url 'tmo:to_leftover' ln.id %}"
                                 data-label="{{ ln.lot.lot_code }} · {{ ln.fabric_name }}"
                                 data-max="{{ ln.current_kg }}"
                                 data-rolls="{{ ln.current_rolls }}"
+                                data-current-balance-id="{{ ln.lot.custom_balance_id|default:'' }}"
                                 class="px-2 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/40 text-xs font-bold">
-                                <i class="fa-solid fa-boxes-stacked mr-1"></i>Ostatkaga
+                                <i class="fa-solid fa-boxes-stacked mr-1"></i>Balansga
                             </button>
-                            {% endif %}
                         {% endif %}
                         {% if ln.in_cutting_kg > 0 %}
                         <button type="button" onclick="openReturnModal(this)"

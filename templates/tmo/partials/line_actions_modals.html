@@ -95,16 +95,25 @@
     </form>
 </div>
 
-<!-- 4. Maxsus amal: Ostatkaga o'tkazish -->
+<!-- 4. Maxsus amal: Boshqa balansga o'tkazish -->
 <div id="tmo-leftover-modal" class="tmo-modal hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <form method="POST" id="tmo-leftover-form" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
         <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 class="text-base font-black text-white"><i class="fa-solid fa-boxes-stacked text-amber-400 mr-1.5"></i>Ostatkaga o'tkazish</h3>
+            <h3 class="text-base font-black text-white"><i class="fa-solid fa-layer-group text-amber-400 mr-1.5"></i>Boshqa balansga o'tkazish</h3>
             <button type="button" onclick="closeTmoModal('tmo-leftover-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <p class="text-xs text-slate-300"><b id="tmo-leftover-label" class="text-white"></b> · Bor: <b id="tmo-leftover-max" class="text-emerald-300"></b></p>
+        {% if other_balances %}
+        <label class="block text-sm"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Qaysi balansga *</span>
+            <select name="target_balance_id" id="l-target-balance" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                {% for bal in other_balances %}
+                <option value="{{ bal.id }}" data-code="{{ bal.code }}">{{ bal.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% endif %}
         <div class="grid grid-cols-2 gap-3 text-sm">
             <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Kg *</span>
                 <input name="kg" id="l-kg" required inputmode="decimal" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
@@ -115,7 +124,7 @@
             <input name="note" maxlength="300" placeholder="Zakaz tugagandan qolgan qoldiq" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
         <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
             <button type="button" onclick="closeTmoModal('tmo-leftover-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Bekor</button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-black text-slate-950">Ostatkaga o'tkazish</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-black text-slate-950">Balansga o'tkazish</button>
         </div>
     </form>
 </div>
@@ -180,6 +189,21 @@
         document.getElementById('tmo-leftover-max').textContent = _cleanDec(btn.dataset.max) + ' kg';
         document.getElementById('l-kg').value = _cleanDec(btn.dataset.max);
         document.getElementById('l-rolls').value = btn.dataset.rolls || '0';
+        const sel = document.getElementById('l-target-balance');
+        if (sel) {
+            const curId = btn.dataset.currentBalanceId || '';
+            let firstEnabled = null;
+            let leftoverOpt = null;
+            Array.from(sel.options).forEach(opt => {
+                const isSame = curId && opt.value === curId;
+                opt.disabled = isSame;
+                opt.hidden = isSame;
+                if (!isSame && !firstEnabled) firstEnabled = opt;
+                if (!isSame && opt.dataset.code === 'LEFTOVER') leftoverOpt = opt;
+            });
+            const pick = leftoverOpt || firstEnabled;
+            if (pick) sel.value = pick.value;
+        }
         document.getElementById('tmo-leftover-modal').classList.remove('hidden');
     }
     function openReturnModal(btn) {
