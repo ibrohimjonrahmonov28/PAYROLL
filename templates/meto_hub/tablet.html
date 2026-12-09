@@ -253,12 +253,20 @@
                             </h2>
                         </div>
 
+                        <div class="flex items-center gap-1.5">
+                        <!-- Vaqtinchalik (egasi 2026-12-09): jismonan bo'sh konteynerlarni tekshirib bo'shatish -->
+                        <button type="button" onclick="openAuditModal()"
+                            class="touch-btn px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 bg-slate-800 border-emerald-700/70 text-emerald-300 hover:bg-emerald-950/60">
+                            <i class="fa-solid fa-list-check"></i>
+                            <span>Tekshirish</span>
+                        </button>
                         <!-- Unlink mode toggle button -->
                         <button type="button" id="unlink-toggle-btn" onclick="toggleUnlinkMode()"
                             class="touch-btn px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 bg-slate-800 border-slate-700 text-rose-300 hover:bg-rose-950/60">
                             <i class="fa-solid fa-link-slash"></i>
                             <span id="unlink-toggle-text">Bekor Qilish Rejimi</span>
                         </button>
+                        </div>
                     </div>
 
                     <!-- Direct Scanner Input Box (Always Focused) -->
@@ -887,6 +895,81 @@
         {% endif %}
 
     </main>
+
+    {% if branch != 'UYCHI' %}
+    <!-- ============================================================== -->
+    <!-- VAQTINCHALIK (egasi 2026-12-09): BO'SH KONTEYNERLAR TEKSHIRUVI   -->
+    <!-- Jismonan bo'sh konteynerlar bittalab skanerlanadi: bazada bo'sh  -->
+    <!-- = yashil, band = qizil; "Hammasini bo'shatish" qizillarni bo'sh  -->
+    <!-- holatga keltiradi. Ro'yxat sahifa yangilansa ham saqlanadi.      -->
+    <!-- ============================================================== -->
+    <div id="audit-modal"
+        class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-4xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/80">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg flex-shrink-0">
+                        <i class="fa-solid fa-list-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-white">Bo'sh konteynerlarni tekshirish</h3>
+                        <p class="text-xs text-slate-400">Bo'sh konteynerlarni bittalab skanerlang: yashil — bazada ham bo'sh,
+                            qizil — bazada band</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAuditModal()"
+                    class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-lg touch-btn">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 space-y-3 flex-shrink-0">
+                <input type="text" id="audit-scan-input" autocomplete="off"
+                    placeholder="Bo'sh konteyner QR kodini uring (KONT-000123)..."
+                    class="w-full px-4 py-3.5 bg-slate-950 border-2 border-emerald-500/60 rounded-2xl text-white font-mono text-base sm:text-lg focus:outline-none focus:border-emerald-400 scanner-glow">
+                <div id="audit-msg"
+                    class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs sm:text-sm font-bold min-h-[2.5rem] flex items-center gap-2 text-slate-300">
+                    <i class="fa-solid fa-qrcode text-emerald-400"></i>
+                    <span id="audit-msg-text">Konteynerlarni bittalab skanerlang.</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="px-2 py-2 rounded-xl bg-slate-950 border border-slate-800">
+                        <div class="text-[11px] font-bold text-slate-400">Skanerlandi</div>
+                        <div id="audit-count-all" class="text-xl font-black font-mono text-white">0</div>
+                    </div>
+                    <div class="px-2 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/40">
+                        <div class="text-[11px] font-bold text-emerald-300">Bo'sh (yashil)</div>
+                        <div id="audit-count-empty" class="text-xl font-black font-mono text-emerald-300">0</div>
+                    </div>
+                    <div class="px-2 py-2 rounded-xl bg-rose-500/10 border border-rose-500/40">
+                        <div class="text-[11px] font-bold text-rose-300">Band (qizil)</div>
+                        <div id="audit-count-busy" class="text-xl font-black font-mono text-rose-300">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="audit-rows" class="px-4 sm:px-5 pb-4 overflow-y-auto flex-1 min-h-0 space-y-1.5"></div>
+
+            <div class="p-4 sm:p-5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-950/80">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeAuditModal()"
+                        class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm touch-btn">
+                        Yopish
+                    </button>
+                    <button type="button" onclick="clearAuditList()"
+                        class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold text-xs sm:text-sm touch-btn">
+                        Ro'yxatni tozalash
+                    </button>
+                </div>
+                <button type="button" id="audit-release-btn" disabled onclick="releaseAuditList()"
+                    class="px-6 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-sm sm:text-base shadow-xl shadow-rose-600/20 touch-btn flex items-center gap-2">
+                    <i class="fa-solid fa-box-open"></i>
+                    <span id="audit-release-text">Hammasini bo'shatish</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- ============================================================== -->
     <!-- MODAL 1: CHECKLIST DIALOG (TEKSHIRUV / SKANERLASH OYNASI)       -->
@@ -2058,11 +2141,214 @@
             if (currentMode === 'link' && !document.getElementById('check-modal').classList.contains('hidden')) {
                 return;
             }
+            const auditModalEl = document.getElementById('audit-modal');
+            if (auditModalEl && !auditModalEl.classList.contains('hidden')) {
+                document.getElementById('audit-scan-input')?.focus();
+                return;
+            }
             if (currentMode === 'link' && scanInput) {
                 scanInput.focus();
             }
         });
     </script>
+
+    {% if branch != 'UYCHI' %}
+    <!-- VAQTINCHALIK: BO'SH KONTEYNERLAR TEKSHIRUVI (audit-modal) -->
+    <script>
+        const AUDIT_STORE_KEY = 'tablet_kont_audit_v1';
+        const auditInput = document.getElementById('audit-scan-input');
+        let auditRows = [];          // skanerlash tartibida: {code, found, empty, kind, status_label, detail}
+        let auditQueue = Promise.resolve();
+        let auditLoaded = false;
+
+        function auditSave() {
+            try { localStorage.setItem(AUDIT_STORE_KEY, JSON.stringify(auditRows.map(r => r.code))); } catch (e) {}
+        }
+
+        function auditStoredCodes() {
+            try {
+                const codes = JSON.parse(localStorage.getItem(AUDIT_STORE_KEY) || '[]');
+                return Array.isArray(codes) ? codes : [];
+            } catch (e) { return []; }
+        }
+
+        function setAuditMsg(text, type = 'info') {
+            const box = document.getElementById('audit-msg');
+            const colors = {
+                success: 'bg-emerald-950/60 border-emerald-700 text-emerald-200',
+                error: 'bg-rose-950/60 border-rose-700 text-rose-200',
+                warning: 'bg-amber-950/60 border-amber-700 text-amber-200',
+                info: 'bg-slate-950 border-slate-800 text-slate-300',
+            };
+            box.className = 'p-3 rounded-xl border text-xs sm:text-sm font-bold min-h-[2.5rem] flex items-center gap-2 ' + (colors[type] || colors.info);
+            document.getElementById('audit-msg-text').textContent = text;
+        }
+
+        function renderAudit() {
+            const wrap = document.getElementById('audit-rows');
+            wrap.innerHTML = '';
+            if (!auditRows.length) {
+                const empty = document.createElement('div');
+                empty.className = 'py-8 text-center text-slate-500 text-sm font-bold';
+                empty.textContent = "Hali konteyner skanerlanmadi.";
+                wrap.append(empty);
+            }
+            auditRows.slice().reverse().forEach((r, idx) => {
+                const green = r.found && r.empty;
+                const row = document.createElement('div');
+                row.className = 'px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs sm:text-sm '
+                    + (green ? 'bg-emerald-950/50 border-emerald-700/80 text-emerald-200'
+                             : 'bg-rose-950/60 border-rose-700 text-rose-200');
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 min-w-0';
+                const num = document.createElement('span');
+                num.className = 'w-8 text-right text-[11px] font-mono text-slate-500 flex-shrink-0';
+                num.textContent = auditRows.length - idx;
+                const icon = document.createElement('i');
+                icon.className = 'fa-solid ' + (green ? 'fa-circle-check text-emerald-400' : 'fa-circle-xmark text-rose-400') + ' flex-shrink-0';
+                const code = document.createElement('span');
+                code.className = 'font-mono font-black flex-shrink-0';
+                code.textContent = r.code + (r.kind && r.kind !== 'Katta' ? ` (${r.kind})` : '');
+                const detail = document.createElement('span');
+                detail.className = 'truncate text-[11px] sm:text-xs opacity-80';
+                detail.textContent = r.detail || '';
+                left.append(num, icon, code, detail);
+                const status = document.createElement('span');
+                status.className = 'flex-shrink-0 px-2 py-0.5 rounded-lg text-[11px] font-black '
+                    + (green ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300');
+                status.textContent = r.status_label || '';
+                row.append(left, status);
+                wrap.append(row);
+            });
+            const busy = auditRows.filter(r => r.found && !r.empty).length;
+            document.getElementById('audit-count-all').textContent = auditRows.length;
+            document.getElementById('audit-count-empty').textContent = auditRows.filter(r => r.found && r.empty).length;
+            document.getElementById('audit-count-busy').textContent = busy;
+            const btn = document.getElementById('audit-release-btn');
+            btn.disabled = busy === 0;
+            document.getElementById('audit-release-text').textContent =
+                busy ? `Hammasini bo'shatish (${busy} ta band)` : "Hammasini bo'shatish";
+        }
+
+        async function auditFetch(codes) {
+            return postJSON(`{% url 'meto_hub_flow_api_container_audit' %}`, { codes });
+        }
+
+        async function openAuditModal() {
+            document.getElementById('audit-modal').classList.remove('hidden');
+            setTimeout(() => auditInput?.focus(), 50);
+            if (auditLoaded) return;
+            auditLoaded = true;
+            const stored = auditStoredCodes();
+            renderAudit();
+            if (!stored.length) return;
+            setAuditMsg(`Avvalgi ro'yxat (${stored.length} ta) yangilanmoqda...`, 'info');
+            const r = await auditFetch(stored);
+            if (r.ok) {
+                auditRows = r.data.rows || [];
+                renderAudit();
+                setAuditMsg(`Avvalgi ro'yxat tiklandi: ${auditRows.length} ta konteyner (holati bazadan qayta olindi).`, 'info');
+            } else {
+                auditLoaded = false;
+                setAuditMsg(r.data.message || "Ro'yxatni yuklab bo'lmadi.", 'error');
+            }
+        }
+
+        function closeAuditModal() {
+            document.getElementById('audit-modal').classList.add('hidden');
+            if (currentMode === 'link' && scanInput) scanInput.focus();
+        }
+
+        function clearAuditList() {
+            if (auditRows.length && !confirm(`Ro'yxatdagi ${auditRows.length} ta konteyner tozalansinmi? (bazada hech narsa o'zgarmaydi)`)) {
+                auditInput?.focus();
+                return;
+            }
+            auditRows = [];
+            auditSave();
+            renderAudit();
+            setAuditMsg("Ro'yxat tozalandi. Konteynerlarni bittalab skanerlang.", 'info');
+            auditInput?.focus();
+        }
+
+        async function auditScan(raw) {
+            const key = containerKey(raw);
+            if (!key) {
+                playSoundError();
+                setAuditMsg(`«${raw}» — konteyner QR kodi emas (KONT-000123).`, 'error');
+                return;
+            }
+            if (auditRows.some(r => r.code === key)) {
+                playSoundBeep();
+                setAuditMsg(`${key} allaqachon ro'yxatda.`, 'warning');
+                return;
+            }
+            const r = await auditFetch([key]);
+            const row = r.ok && r.data.rows && r.data.rows[0];
+            if (!row) {
+                playSoundError();
+                setAuditMsg(r.data.message || 'Xatolik', 'error');
+                return;
+            }
+            if (!row.found) {
+                playSoundError();
+                setAuditMsg(`${row.code} — bunday konteyner yaratilmagan, ro'yxatga qo'shilmadi.`, 'error');
+                return;
+            }
+            auditRows.push(row);
+            auditSave();
+            renderAudit();
+            if (row.empty) {
+                playSoundSuccess();
+                setAuditMsg(`${row.code} — bazada ham bo'sh ✓`, 'success');
+            } else {
+                playSoundError();
+                setAuditMsg(`${row.code} — bazada BAND: ${row.status_label}${row.detail ? ' · ' + row.detail : ''}`, 'error');
+            }
+        }
+
+        async function releaseAuditList() {
+            const busy = auditRows.filter(r => r.found && !r.empty);
+            if (!busy.length) return;
+            if (!confirm(`⚠️ DIQQAT! ${busy.length} ta band (qizil) konteyner bazada bo'sh holatga keltiriladi:\n` +
+                         `qutidan / ta'mir chekidan uziladi va Kosonda bo'sh deb turadi.\n\nTasdiqlaysizmi?`)) {
+                auditInput?.focus();
+                return;
+            }
+            const btn = document.getElementById('audit-release-btn');
+            btn.disabled = true;
+            const r = await postJSON(`{% url 'meto_hub_flow_api_container_audit_release' %}`,
+                                     { codes: auditRows.map(x => x.code) });
+            if (r.ok) {
+                playSoundSuccess();
+                auditRows = r.data.rows || auditRows;
+                auditSave();
+                setAuditMsg(r.data.message, 'success');
+                if (typeof addSessionLog === 'function') addSessionLog(true, r.data.message);
+                if (typeof applyUnlinkState === 'function' && 'locked_pastal' in r.data) applyUnlinkState(r.data);
+                const statEl = document.getElementById('stat-empty-c');
+                if (statEl && r.data.released) statEl.textContent = (parseInt(statEl.textContent, 10) || 0) + r.data.released.length;
+            } else {
+                playSoundError();
+                setAuditMsg(r.data.message || "Bo'shatib bo'lmadi.", 'error');
+            }
+            renderAudit();
+            auditInput?.focus();
+        }
+
+        if (auditInput) {
+            auditInput.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const raw = auditInput.value.trim();
+                auditInput.value = '';
+                if (!raw) return;
+                auditQueue = auditQueue.then(() => auditScan(raw)).catch(() => {});
+            });
+            attachAutoEnter(auditInput, (v) => FULL_CONTAINER_RE.test(v));
+        }
+    </script>
+    {% endif %}
 
     <!-- ============================================================== -->
     <!-- LOGIC 2: CHECKLIST MODAL (YUK XATI & PATOK DISPATCH)          -->

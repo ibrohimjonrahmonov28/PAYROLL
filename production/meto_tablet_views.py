@@ -41,6 +41,24 @@ TABLET_CARD_SELECT = ('batch__order_item__order__customer', 'batch__order_item__
 TABLET_CARD_PREFETCH = ('batch__items__order_item_size', 'batch__items__flow_size', 'batch__items__boxes__container')
 
 
+def can_use_tablet(user):
+    """Planshetni ocha oladigan foydalanuvchi (Sklad, Uychi, Meto, Tasnif, Stiker, Admin, Superadmin)."""
+    return bool(user.is_authenticated and (
+        user.is_superadmin()
+        or user.role in (
+            User.Role.ADMIN,
+            User.Role.METO,
+            User.Role.METO_SKLAD,
+            User.Role.UYCHI_SKLAD,
+            User.Role.BRANCH_ADMIN,
+            User.Role.STICKER,
+            User.Role.TASNIF,
+        )
+        or can(user, 'sklad')
+        or can(user, 'uychi')
+    ))
+
+
 def tablet_access_required(view_func):
     """Meto Planshetga kirish ruxsati (Sklad, Uychi, Meto, Admin, Superadmin)."""
     @functools.wraps(view_func)
@@ -48,20 +66,7 @@ def tablet_access_required(view_func):
         user = request.user
         if not user.is_authenticated:
             return redirect(f"{reverse('root_login')}?next={request.path}")
-        allowed = (
-            user.is_superadmin()
-            or user.role in (
-                User.Role.ADMIN,
-                User.Role.METO,
-                User.Role.METO_SKLAD,
-                User.Role.UYCHI_SKLAD,
-                User.Role.BRANCH_ADMIN,
-                User.Role.STICKER,
-                User.Role.TASNIF,
-            )
-            or can(user, 'sklad')
-            or can(user, 'uychi')
-        )
+        allowed = can_use_tablet(user)
         if not allowed:
             if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('ajax') == '1':
                 return JsonResponse({'status': 'FORBIDDEN', 'message': "Planshetga kirish ruxsatingiz yo'q."}, status=403)
@@ -547,3 +552,51 @@ def api_tablet_kg_receive(request):
         })
     except flow_logic.FlowError as e:
         return JsonResponse({'status': 'ERROR', 'message': str(e)}, status=400)
+
+
+# ------------------------------------------------------------------ vaqtinchalik: bo'sh konteynerlar tekshiruvi
+# Egasi 2026-12-09: vaqtinchalik zaruriy chora — planshetni hozir ishlata oladigan har bir rol (can_use_tablet)
+# tekshira ham, bo'shata ham oladi.
+
+def _tablet_api(view_func):
+    """Planshet JSON API: kirish ruxsati (can_use_tablet) + FlowError -> 400."""
+    @functools.wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not can_use_tablet(request.user):
+            return JsonResponse({'status': 'FORBIDDEN', 'message': "Planshetga kirish ruxsatingiz yo'q."}, status=403)
+        try:
+            return view_func(request, *args, **kwargs)
+        except flow_logic.FlowError as exc:
+            return JsonResponse({'status': 'ERROR', 'message': str(exc)}, status=400)
+    return wrapper
+
+
+def _json_body(request):
+    try:
+        data = json.loads(request.body or b'{}')
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+@require_POST
+@_tablet_api
+def api_container_audit(request):
+    """Planshet «Tekshirish»: skanerlangan konteynerlar bo'sh (yashil) yoki band (qizil). Hech narsani o'zgartirmaydi."""
+    return JsonResponse({'status': 'OK', 'rows': flow_logic.audit_containers(_json_body(request).get('codes'))})
+
+
+@require_POST
+@_tablet_api
+def api_container_audit_release(request):
+    """Planshet «Tekshirish» → «Hammasini bo'shatish»: skanerlangan band konteynerlarni bo'sh holatga keltiradi."""
+    codes = _json_body(request).get('codes')
+    released = flow_logic.release_audited_containers(codes, request.user)
+    return JsonResponse({
+        'status': 'OK',
+        'message': (f"{len(released)} ta konteyner bo'sh holatga keltirildi." if released
+                    else "Hamma skanerlangan konteyner allaqachon bo'sh edi."),
+        'released': released,
+        'rows': flow_logic.audit_containers(codes),
+        'locked_pastal': active_tablet_locked_progress(request),
+    })

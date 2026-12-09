@@ -1094,6 +1094,90 @@ def release_for_scan(box, source, receipt, user):
         release(container, user, note="sanoqchi qog'ozni urdi")
 
 
+# ------------------------------------------------------------------ vaqtinchalik: jismonan bo'sh konteynerlar tekshiruvi
+
+AUDIT_MAX_CODES = 1000
+AUDIT_NOTE = "Tekshiruv: jismonan bo'sh (planshet)"
+
+
+def _audit_numbers(raws):
+    """Skanerlangan kodlar -> konteyner raqamlari (tartib saqlanadi, takrorlar va noto'g'ri kodlar tashlanadi)."""
+    if not isinstance(raws, (list, tuple)):
+        return []
+    numbers = []
+    for raw in raws[:AUDIT_MAX_CODES]:
+        number = parse_container_code(str(raw))
+        if number is not None and number not in numbers:
+            numbers.append(number)
+    return numbers
+
+
+def _audit_row(container):
+    """Planshet tekshiruvi uchun bitta qator: bo'sh (yashil) yoki band (qizil) va nima bilan bandligi."""
+    box = container.box
+    receipt = container.repair_receipt
+    is_empty = container.status == Container.Status.EMPTY and box is None and receipt is None
+    detail = ''
+    if box is not None:
+        parts = [box.box_code]
+        if box.pastal_code:
+            parts.append(box.pastal_code)
+        if box.assigned_screen:
+            parts.append(get_patok_code(box.assigned_screen))
+        detail = ' · '.join(parts)
+    elif receipt is not None:
+        detail = f"{receipt.box.box_code} · {receipt.cycle}-ta'mir"
+    return {
+        'code': container.code,
+        'found': True,
+        'empty': is_empty,
+        'kind': container.get_kind_display(),
+        'status': container.status,
+        'status_label': container.get_status_display(),
+        'detail': detail,
+    }
+
+
+def audit_containers(raws):
+    """Skanerlangan konteynerlarning hozirgi holati (o'zgartirmaydi). Topilmagan kod — found=False."""
+    numbers = _audit_numbers(raws)
+    found = {c.number: c for c in Container.objects.filter(number__in=numbers)
+             .select_related('box__cutting_batch_item__batch', 'repair_receipt__box')}
+    rows = []
+    for number in numbers:
+        container = found.get(number)
+        if container is None:
+            rows.append({'code': f"KONT-{number:06d}", 'found': False, 'empty': False,
+                         'status_label': "Topilmadi", 'detail': "Bunday konteyner yaratilmagan"})
+        else:
+            rows.append(_audit_row(container))
+    return rows
+
+
+def release_audited_containers(raws, user):
+    """«Hammasini bo'shatish» (tekshiruv, egasi 2026-12-09): jismonan bo'sh deb skanerlangan konteynerlarni bazada
+    ham bo'sh qiladi — qutidan/ta'mir chekidan uziladi, Koson (HQ) da turibdi. Har biriga RELEASED hodisasi yoziladi.
+    Qutilar va stikerlarga tegilmaydi (oltin qoida)."""
+    numbers = _audit_numbers(raws)
+    if not numbers:
+        raise FlowError("Bo'shatish uchun konteyner skanerlanmagan.")
+    released = []
+    with transaction.atomic():
+        containers = (Container.objects.select_for_update(of=('self',))
+                      .select_related('box', 'repair_receipt__box').filter(number__in=numbers).order_by('number'))
+        for container in containers:
+            if container.status == Container.Status.EMPTY and container.box_id is None \
+                    and container.repair_receipt_id is None:
+                continue
+            box = container.box or (container.repair_receipt.box if container.repair_receipt_id else None)
+            before = container.get_status_display()
+            container.box, container.repair_receipt, container.linked_at = None, None, None
+            _set_status(container, Container.Status.EMPTY, ContainerEvent.Action.RELEASED, user, box=box,
+                        branch='HQ', note=f"{AUDIT_NOTE}, avval: {before}")
+            released.append(container.code)
+    return released
+
+
 def format_kg(value):
     """Sklad og'irligini chiroyli ko'rinishga keltirish: Decimal('1250.50') -> '1 250.5'."""
     amount = Decimal(value or 0).quantize(Decimal('0.01'))

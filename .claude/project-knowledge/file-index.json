@@ -32,8 +32,8 @@
   },
   "CLAUDE.md": {
    "module": "ops",
-   "lines": 225,
-   "sha256_16": "968986ddedb513d3"
+   "lines": 226,
+   "sha256_16": "3f095a4b99969b4b"
   },
   "Dockerfile": {
    "module": "ops",
@@ -942,8 +942,8 @@
   },
   "production/meto_flow.py": {
    "module": "production.meto",
-   "lines": 1160,
-   "sha256_16": "f1132a5927df0c59",
+   "lines": 1244,
+   "sha256_16": "bd5fea62e2811b16",
    "symbols": [
     "FlowError:47",
     "can:51",
@@ -1013,12 +1013,16 @@
     "after_initial_inspection:1057",
     "after_repair_return:1067",
     "release_for_scan:1085",
-    "format_kg:1097",
-    "container_state:1108",
-    "container_states_by_batch:1116",
-    "box_containers:1135",
-    "pending_lines_prefetch:1146",
-    "pending_shipment:1152"
+    "_audit_numbers:1103",
+    "_audit_row:1115",
+    "audit_containers:1141",
+    "release_audited_containers:1157",
+    "format_kg:1181",
+    "container_state:1192",
+    "container_states_by_batch:1200",
+    "box_containers:1219",
+    "pending_lines_prefetch:1230",
+    "pending_shipment:1236"
    ]
   },
   "production/meto_flow_views.py": {
@@ -1136,22 +1140,27 @@
   },
   "production/meto_tablet_views.py": {
    "module": "production.meto",
-   "lines": 550,
-   "sha256_16": "5e3077cd31d68c44",
+   "lines": 603,
+   "sha256_16": "e6c3478b906ea578",
    "symbols": [
     "_script_json:35",
-    "tablet_access_required:44",
-    "_tablet_branch:74",
-    "_tablet_card:98",
-    "_tablet_kg_pending_cards:194",
-    "_tablet_sklad_cards:210",
-    "_tablet_incoming:223",
-    "_tablet_pending_shipments:262",
-    "_tablet_incoming_shipments:318",
-    "_tablet_patok_rows:381",
-    "meto_tablet_view:402",
-    "meto_tablet_state_api:473",
-    "api_tablet_kg_receive:526"
+    "can_use_tablet:44",
+    "tablet_access_required:62",
+    "_tablet_branch:79",
+    "_tablet_card:103",
+    "_tablet_kg_pending_cards:199",
+    "_tablet_sklad_cards:215",
+    "_tablet_incoming:228",
+    "_tablet_pending_shipments:267",
+    "_tablet_incoming_shipments:323",
+    "_tablet_patok_rows:386",
+    "meto_tablet_view:407",
+    "meto_tablet_state_api:478",
+    "api_tablet_kg_receive:531",
+    "_tablet_api:561",
+    "_json_body:574",
+    "api_container_audit:584",
+    "api_container_audit_release:591"
    ]
   },
   "production/meto_urls.py": {
@@ -1630,8 +1639,8 @@
   },
   "production/tayyorlov_urls.py": {
    "module": "production.platform",
-   "lines": 75,
-   "sha256_16": "30c8b8eca8034574"
+   "lines": 78,
+   "sha256_16": "e9050de76db87043"
   },
   "production/telegram_reports.py": {
    "module": "production.reports",
@@ -1721,8 +1730,8 @@
   },
   "production/test_meto_flow.py": {
    "module": "tests",
-   "lines": 2913,
-   "sha256_16": "528d05eb66188a50",
+   "lines": 2998,
+   "sha256_16": "b461d1cb5597b423",
    "symbols": [
     "MetoFlowBase:22",
     "MetoFlowStepsTest:96",
@@ -1742,7 +1751,8 @@
     "OldPastalContainerAdoptAndOtkReleaseTest:2216",
     "TabletPastalLockTest:2391",
     "OtkAcceptContainerReleaseTest:2626",
-    "ShipmentRecallToBoshSkladTest:2719"
+    "ShipmentRecallToBoshSkladTest:2719",
+    "TabletContainerAuditTest:2915"
    ]
   },
   "production/test_norma_canvas.py": {
@@ -2433,8 +2443,8 @@
   },
   "templates/meto_hub/tablet.html": {
    "module": "templates",
-   "lines": 2784,
-   "sha256_16": "4675f93d5aae24af"
+   "lines": 3070,
+   "sha256_16": "0e55b1cbadac9d63"
   },
   "templates/meto_hub/uychi_dashboard.html": {
    "module": "templates",

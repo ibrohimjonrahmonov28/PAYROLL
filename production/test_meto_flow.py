@@ -2910,3 +2910,88 @@ class ShipmentRecallToBoshSkladTest(MetoFlowBase):
 
 
 
+
+
+class TabletContainerAuditTest(MetoFlowBase):
+    """Planshet «Tekshirish» (vaqtinchalik, egasi 2026-12-09): jismonan bo'sh konteynerlar skanerlanadi —
+    bazada bo'sh = yashil, band = qizil; «Hammasini bo'shatish» bandlarini bo'sh holatga keltiradi."""
+
+    def setUp(self):
+        super().setUp()
+        codes = self.ready()
+        meto_flow.give_to_patok(self.batch, 3, codes, self.sklad)
+        self.box = self.boxes()[0]
+        self.busy = Container.objects.get(box=self.box)
+        self.free = self.new_containers(1)[0]
+        self.audit_url = reverse('meto_hub_flow_api_container_audit')
+        self.release_url = reverse('meto_hub_flow_api_container_audit_release')
+
+    def test_audit_marks_green_red_and_unknown_without_changing_anything(self):
+        res = self.post_json(self.sklad, self.audit_url,
+                             {'codes': [self.free.code, f"kont+{self.busy.number}", self.free.code, 'KONT-999999', 'xx']})
+        self.assertEqual(res.status_code, 200, res.content)
+        rows = res.json()['rows']
+        self.assertEqual([(r['code'], r['found'], r['empty']) for r in rows],
+                         [(self.free.code, True, True), (self.busy.code, True, False), ('KONT-999999', False, False)])
+        self.assertIn(self.box.box_code, rows[1]['detail'])
+        self.assertEqual(rows[1]['status_label'], 'Patokda')
+        self.busy.refresh_from_db()
+        self.assertEqual((self.busy.status, self.busy.box_id), (Container.Status.AT_PATOK, self.box.id))
+
+    def test_release_empties_only_busy_ones_and_logs_it(self):
+        before = ContainerEvent.objects.filter(action=ContainerEvent.Action.RELEASED).count()
+        res = self.post_json(self.sklad, self.release_url, {'codes': [self.free.code, self.busy.code]})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()['released'], [self.busy.code])
+        self.assertTrue(all(r['empty'] for r in res.json()['rows']))
+        self.busy.refresh_from_db()
+        self.assertEqual((self.busy.status, self.busy.box, self.busy.linked_at, self.busy.branch),
+                         (Container.Status.EMPTY, None, None, 'HQ'))
+        event = ContainerEvent.objects.filter(container=self.busy, action=ContainerEvent.Action.RELEASED).get()
+        self.assertEqual((event.box_id, event.user_id), (self.box.id, self.sklad.id))
+        self.assertEqual(ContainerEvent.objects.filter(action=ContainerEvent.Action.RELEASED).count(), before + 1)
+        # quti va stikerlarga tegilmaydi (oltin qoida)
+        box = Box.objects.get(id=self.box.id)
+        self.assertEqual((box.box_code, box.status), (self.box.box_code, self.box.status))
+        # qayta bosilsa hech narsa o'zgarmaydi
+        again = self.post_json(self.sklad, self.release_url, {'codes': [self.busy.code]})
+        self.assertEqual(again.json()['released'], [])
+
+    def test_repair_container_is_released_too(self):
+        receipt = RepairReceipt.objects.create(box=self.box, cycle=1, quantity=2)
+        small = self.new_containers(1, 'SMALL')[0]
+        small.repair_receipt, small.status = receipt, Container.Status.IN_REPAIR
+        small.save()
+        rows = self.post_json(self.sklad, self.audit_url, {'codes': [small.code]}).json()['rows']
+        self.assertFalse(rows[0]['empty'])
+        self.post_json(self.sklad, self.release_url, {'codes': [small.code]})
+        small.refresh_from_db()
+        self.assertEqual((small.status, small.repair_receipt_id), (Container.Status.EMPTY, None))
+
+    def test_permissions_and_empty_request(self):
+        # planshetga kira olmaydigan rol (OTK) — taqiqlangan, hech narsa o'zgarmaydi
+        self.assertEqual(self.post_json(self.otk, self.audit_url, {'codes': [self.busy.code]}).status_code, 403)
+        self.assertEqual(self.post_json(self.otk, self.release_url, {'codes': [self.busy.code]}).status_code, 403)
+        self.assertEqual(self.post_json(self.sklad, self.release_url, {'codes': []}).status_code, 400)
+        self.busy.refresh_from_db()
+        self.assertEqual(self.busy.status, Container.Status.AT_PATOK)
+
+    def test_every_tablet_role_can_audit_and_release(self):
+        # egasi 2026-12-09: vaqtinchalik chora — planshetni ishlata oladigan har bir rol bo'shata oladi
+        others = self.new_containers(4)
+        for user, container in zip((self.tasnif, self.sticker, self.meto, self.uychi), others):
+            container.status = Container.Status.FILLED
+            container.save()
+            res = self.post_json(user, self.release_url, {'codes': [container.code]})
+            self.assertEqual(res.status_code, 200, (user.role, res.content))
+            self.assertEqual(res.json()['released'], [container.code])
+            container.refresh_from_db()
+            self.assertEqual(container.status, Container.Status.EMPTY)
+
+    def test_tablet_page_shows_the_audit_button_only_for_koson(self):
+        self.client.force_login(self.sklad)
+        page = self.client.get(reverse('meto_hub_tablet'))
+        self.assertContains(page, 'id="audit-modal"')
+        self.assertContains(page, self.audit_url)
+        self.client.force_login(self.uychi)
+        self.assertNotContains(self.client.get(reverse('meto_hub_tablet')), 'id="audit-modal"')
