@@ -2859,6 +2859,8 @@ class PastalFlow(models.Model):
     sklad_received_at = models.DateTimeField(null=True, blank=True)
     patok_given_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     patok_given_at = models.DateTimeField(null=True, blank=True)
+    # Bot patokka bergani uchun sinxron AT_PATOK ga o'tkazilgan bo'lsa — avvalgi joy "STAGE/BRANCH" (undo_bot_sync uchun)
+    bot_sync_prev = models.CharField(max_length=40, blank=True, default='', verbose_name="Sinxrongacha joyi")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

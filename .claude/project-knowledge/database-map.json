@@ -6,8 +6,8 @@
    "latest": "0027_packing_role_taxlovchi"
   },
   "production": {
-   "count": 67,
-   "latest": "0067_return_p12_36_to_bosh_sklad"
+   "count": 68,
+   "latest": "0068_pastalflow_bot_sync_prev"
   },
   "screens": {
    "count": 0,
@@ -1678,6 +1678,7 @@
     "boxes_split_at": "DateTimeField",
     "sklad_received_at": "DateTimeField",
     "patok_given_at": "DateTimeField",
+    "bot_sync_prev": "CharField",
     "updated_at": "DateTimeField"
    },
    "relations": [
@@ -1748,7 +1749,7 @@
   },
   "production.PastalFlowSize": {
    "table": "production_pastalflowsize",
-   "file": "production/models.py:2876",
+   "file": "production/models.py:2878",
    "fields": {
     "id": "BigAutoField",
     "meto_qty": "PositiveIntegerField",
@@ -1766,7 +1767,7 @@
   },
   "production.Shipment": {
    "table": "production_shipment",
-   "file": "production/models.py:2888",
+   "file": "production/models.py:2890",
    "fields": {
     "id": "BigAutoField",
     "number": "CharField[unique]",
@@ -1792,7 +1793,7 @@
   },
   "production.ShipmentPastal": {
    "table": "production_shipmentpastal",
-   "file": "production/models.py:2916",
+   "file": "production/models.py:2918",
    "fields": {
     "id": "BigAutoField",
     "status": "CharField[idx,choices]",

@@ -163,15 +163,22 @@ def _bot_given(batch):
     return batch.dispatch_status in BOT_GIVEN_STATUSES and bool(batch.assigned_screen)
 
 
+SYNC_TAG = '[sinxron'          # yuk xati qatori / konteyner voqeasi / yuk xati izohidagi belgi (undo_bot_sync uchun)
+SYNC_UNDONE = 'UNDONE'        # bekor qilingan pastal qayta sinxronlanmaydi
+_SYNC_LINE_RE = re.compile(r"\[sinxron:(\w+):(\w+)\]")
+_SYNC_CONT_RE = re.compile(r"\[sinxron avval:(\w+)/(\w+)\]")
+_SYNC_CLOSED_MARK = ' [sinxron: bo\'sh yuk xati yopildi]'
+
+
 def sync_bot_dispatched_flows(limit=300):
     """Telegram bot / eski Uychi ombori patokka bergan (DISPATCHED/ACCEPTED, patok yozilgan) pastal yangi oqimda hali
     skladda / yo'lda / tekshiruvda turgan bo'lsa — AT_PATOK ga o'tkaziladi (egasi 2026-12-10): ochiq yuk xati qatori
-    yopiladi (yo'ldagisi qabul qilingan, tekshiruvdagisi olib tashlanadi), konteynerlar AT_PATOK (OTK'da odatdagidek
+    yopiladi (yo'ldagisi qabul qilingan, tekshiruvdagisi qaytarilgan), konteynerlar AT_PATOK (OTK'da odatdagidek
     bo'shaydi). Qutilar, stikerlar, dispatch holati o'zgarmaydi. Master rad etsa — sync_rejected_flows skladga qaytaradi.
-    -> o'tkazilgan pastallar soni."""
+    Har o'zgarishning avvalgi holati yoziladi — undo_bot_sync aniq qaytaradi. -> o'tkazilgan pastallar soni."""
     flow_ids = list(PastalFlow.objects.filter(
         stage__in=SYNC_STAGES, batch__dispatch_status__in=BOT_GIVEN_STATUSES, batch__assigned_screen__isnull=False,
-    ).order_by('id').values_list('id', flat=True)[:limit])
+    ).exclude(bot_sync_prev=SYNC_UNDONE).order_by('id').values_list('id', flat=True)[:limit])
     moved = 0
     for flow_id in flow_ids:
         with transaction.atomic():
@@ -186,27 +193,74 @@ def sync_bot_dispatched_flows(limit=300):
             for line in (ShipmentPastal.objects.select_for_update(of=('self',)).select_related('shipment')
                          .filter(batch=batch, status__in=[ShipmentPastal.Status.PENDING, ShipmentPastal.Status.IN_TRANSIT])):
                 shipment = line.shipment
-                if line.status == ShipmentPastal.Status.PENDING:
-                    line.delete()
-                    if not shipment.lines.exists():
-                        shipment.delete()
-                    continue
-                line.status, line.resolved_at, line.note = ShipmentPastal.Status.ACCEPTED, now, note[:300]
+                marker = f" [sinxron:{line.status}:{shipment.status}]"
+                line.status = (ShipmentPastal.Status.RETURNED if line.status == ShipmentPastal.Status.PENDING
+                               else ShipmentPastal.Status.ACCEPTED)
+                line.resolved_at, line.note = now, (note[:300 - len(marker)] + marker)
                 line.save(update_fields=['status', 'resolved_at', 'note'])
-                _close_if_done(shipment)
+                if not shipment.lines.filter(status__in=[ShipmentPastal.Status.PENDING,
+                                                         ShipmentPastal.Status.IN_TRANSIT]).exists():
+                    shipment.status, shipment.closed_at = Shipment.Status.CLOSED, now
+                    shipment.save(update_fields=['status', 'closed_at'])
+            flow.bot_sync_prev = f"{flow.stage}/{flow.branch}"
             flow.stage, flow.branch = PastalFlow.Stage.AT_PATOK, branch
             flow.patok_given_at = flow.patok_given_at or batch.accepted_at or batch.dispatched_at or now
-            flow.save(update_fields=['stage', 'branch', 'patok_given_at', 'updated_at'])
+            flow.save(update_fields=['stage', 'branch', 'patok_given_at', 'bot_sync_prev', 'updated_at'])
             for container in Container.objects.select_for_update(of=('self',)).filter(box__cutting_batch_item__batch=batch):
                 if (container.status, container.branch) != (Container.Status.AT_PATOK, branch):
+                    before = f" [sinxron avval:{container.status}/{container.branch}]"
                     _set_status(container, Container.Status.AT_PATOK, ContainerEvent.Action.DISPATCHED, None,
-                                branch=branch, note=note)
+                                branch=branch, note=note[:200 - len(before)] + before)
             moved += 1
     # Pastalsiz qolgan "yo'lda" yuk xatlari (masalan, qatorlari boshqa joyda hal bo'lgan) yopiladi
     for shipment in Shipment.objects.filter(status=Shipment.Status.IN_TRANSIT).exclude(
             lines__status=ShipmentPastal.Status.IN_TRANSIT):
-        _close_if_done(shipment)
+        shipment.status, shipment.closed_at = Shipment.Status.CLOSED, timezone.now()
+        shipment.notes = (shipment.notes or '') + _SYNC_CLOSED_MARK
+        shipment.save(update_fields=['status', 'closed_at', 'notes'])
     return moved
+
+
+def undo_bot_sync(user=None):
+    """sync_bot_dispatched_flows ni bekor qilish: hali AT_PATOK turgan sinxronlangan pastallar avvalgi bosqich/filialga,
+    yuk xati qatorlari va yuk xatlari avvalgi holatiga, konteynerlar (hali o'sha qutida bo'lsa) avvalgi holat/filialga
+    qaytadi. Pastal bot_sync_prev=UNDONE bo'ladi — qayta sinxronlanmaydi. -> {'flows', 'lines', 'containers', 'shipments'}"""
+    result = {'flows': 0, 'lines': 0, 'containers': 0, 'shipments': 0}
+    flows = PastalFlow.objects.filter(stage=PastalFlow.Stage.AT_PATOK).exclude(bot_sync_prev__in=['', SYNC_UNDONE])
+    for flow_id in list(flows.values_list('id', flat=True)):
+        with transaction.atomic():
+            flow = PastalFlow.objects.select_for_update().get(id=flow_id)
+            batch = CuttingBatch.objects.select_for_update().get(id=flow.batch_id)
+            stage, _, branch = flow.bot_sync_prev.partition('/')
+            for line in (ShipmentPastal.objects.select_for_update(of=('self',)).select_related('shipment')
+                         .filter(batch=batch, note__contains='[sinxron:')):
+                match = _SYNC_LINE_RE.search(line.note)
+                if not match:
+                    continue
+                line.status, line.resolved_at, line.resolved_by, line.note = match.group(1), None, None, ''
+                line.save(update_fields=['status', 'resolved_at', 'resolved_by', 'note'])
+                shipment = line.shipment
+                if shipment.status != match.group(2):
+                    shipment.status, shipment.closed_at = match.group(2), None
+                    shipment.save(update_fields=['status', 'closed_at'])
+                result['lines'] += 1
+            for container in Container.objects.select_for_update(of=('self',)).filter(box__cutting_batch_item__batch=batch):
+                event = (ContainerEvent.objects.filter(container=container, box=container.box, note__contains=SYNC_TAG)
+                         .order_by('-id').first())
+                match = event and _SYNC_CONT_RE.search(event.note)
+                if match:
+                    _set_status(container, match.group(1), ContainerEvent.Action.RETURNED, user, branch=match.group(2),
+                                note="Sinxron bekor qilindi")
+                    result['containers'] += 1
+            flow.stage, flow.branch, flow.bot_sync_prev = stage, branch, SYNC_UNDONE
+            flow.save(update_fields=['stage', 'branch', 'bot_sync_prev', 'updated_at'])
+            result['flows'] += 1
+    for shipment in Shipment.objects.filter(notes__contains=_SYNC_CLOSED_MARK.strip()):
+        shipment.status, shipment.closed_at = Shipment.Status.IN_TRANSIT, None
+        shipment.notes = shipment.notes.replace(_SYNC_CLOSED_MARK, '')
+        shipment.save(update_fields=['status', 'closed_at', 'notes'])
+        result['shipments'] += 1
+    return result
 
 
 def _items(batch):

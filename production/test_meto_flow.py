@@ -3,6 +3,7 @@ Yangi meto oqimi (beta, egasi talabi 2026-11-19): production/meto_flow.py, /meto
 meto → tasnif → stiker → sklad (kg, konteyner) → Koson patogi yoki Uychi yuk xati (qaytarish bilan) → OTK v2 → sanoqchi.
 """
 import datetime
+import io
 import json
 from decimal import Decimal
 
@@ -3280,7 +3281,8 @@ class BotDispatchedSyncTest(MetoFlowBase):
                                                          assigned_screen=3)
         self.client.force_login(self.uychi)
         self.client.get(reverse('meto_hub_flow_uychi'))   # Uychi sahifasi ham sinxronlaydi
-        self.assertFalse(Shipment.objects.filter(id=pending.id).exists())
+        pending.refresh_from_db()
+        self.assertEqual((pending.status, pending.lines.get().status), (Shipment.Status.CLOSED, ShipmentPastal.Status.RETURNED))
         self.assertEqual(meto_flow.get_flow(batch2).stage, PastalFlow.Stage.AT_PATOK)
         self.assertEqual(len(codes2), Container.objects.filter(status=Container.Status.AT_PATOK, branch='HQ').count())
 
@@ -3291,3 +3293,53 @@ class BotDispatchedSyncTest(MetoFlowBase):
         empty.refresh_from_db()
         self.assertEqual(empty.status, Shipment.Status.CLOSED)
         self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.SKLAD)   # WAITING — tegilmaydi
+
+
+class BotSyncUndoTest(MetoFlowBase):
+    """undo_bot_sync: sinxronlangan pastallar, yuk xatlari va konteynerlar avvalgi holatiga aniq qaytadi."""
+
+    def test_undo_restores_everything_and_is_not_resynced(self):
+        from django.core.management import call_command
+        b_transit = self.batch
+        codes1 = self.ready(b_transit)
+        transit = meto_flow.create_shipment([b_transit], codes1, self.sklad)
+        b_uychi = self.cut('11-2', m=30, l=20)
+        codes2 = self.ready(b_uychi)
+        uychi_ship = meto_flow.create_shipment([b_uychi], codes2, self.sklad)
+        meto_flow.receive_line(uychi_ship.lines.get(), codes2, self.uychi)
+        b_pending = self.cut('11-3', m=10, l=10)
+        self.ready(b_pending)
+        pending = meto_flow.request_verification([b_pending], self.sklad)
+        b_plain = self.cut('11-4', m=10, l=0)   # konteynersiz, yuk xatisiz (Bosh sklad)
+        self.to_sklad(b_plain, meto=(10, 0), tasnif=(10, 0))
+        empty = Shipment.objects.create(number='YX-999999', source_branch='HQ', destination_branch='UYCHI',
+                                        status=Shipment.Status.IN_TRANSIT)
+        before_containers = dict(Container.objects.values_list('id', 'status'))
+        before_branches = dict(Container.objects.values_list('id', 'branch'))
+        before_flows = {b.id: (meto_flow.get_flow(b).stage, meto_flow.get_flow(b).branch)
+                        for b in (b_transit, b_uychi, b_pending, b_plain)}
+        for batch, screen in ((b_transit, 20), (b_uychi, 21), (b_pending, 3), (b_plain, 4)):
+            CuttingBatch.objects.filter(id=batch.id).update(dispatch_status=CuttingBatch.DispatchStatus.ACCEPTED,
+                                                            assigned_screen=screen)
+
+        self.assertEqual(meto_flow.sync_bot_dispatched_flows(), 4)
+        self.assertTrue(all(meto_flow.get_flow(b).stage == PastalFlow.Stage.AT_PATOK
+                            for b in (b_transit, b_uychi, b_pending, b_plain)))
+
+        call_command('undo_bot_sync', '--yes', stdout=io.StringIO())
+        for batch_id, place in before_flows.items():
+            flow = PastalFlow.objects.get(batch_id=batch_id)
+            self.assertEqual((flow.stage, flow.branch), place, batch_id)
+            self.assertEqual(flow.bot_sync_prev, meto_flow.SYNC_UNDONE)
+        self.assertEqual(dict(Container.objects.values_list('id', 'status')), before_containers)
+        self.assertEqual(dict(Container.objects.values_list('id', 'branch')), before_branches)
+        for shipment, status in ((transit, Shipment.Status.IN_TRANSIT), (pending, Shipment.Status.PENDING),
+                                 (empty, Shipment.Status.IN_TRANSIT)):
+            shipment.refresh_from_db()
+            self.assertEqual(shipment.status, status)
+        self.assertEqual(transit.lines.get().status, ShipmentPastal.Status.IN_TRANSIT)
+        self.assertEqual(pending.lines.get().status, ShipmentPastal.Status.PENDING)
+        self.assertEqual((empty.notes, transit.lines.get().note), ('', ''))
+        # qayta sinxronlanmaydi
+        self.assertEqual(meto_flow.sync_bot_dispatched_flows(), 0)
+        self.assertEqual(meto_flow.get_flow(b_plain).stage, PastalFlow.Stage.SKLAD)

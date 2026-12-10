@@ -251,7 +251,7 @@
    "production/meto_urls.py",
    "production/meto_views.py"
   ],
-  "lines": 5045,
+  "lines": 5099,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -265,7 +265,7 @@
   "files": [
    "production/models.py"
   ],
-  "lines": 2936,
+  "lines": 2938,
   "depends_on": [
    "accounts.core",
    "production.services"
@@ -630,7 +630,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18619,
+  "lines": 18671,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
