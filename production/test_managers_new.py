@@ -875,6 +875,10 @@ class FabricCategoryAndBatchReceiptTests(TestCase):
         self.assertContains(detail, '101.2%')
         self.assertContains(detail, '+1.2%')
         self.assertContains(detail, 'Birlashgan (3 qism)')
+        # TMO amallari (qabul/o'chirish) menejer sahifasida yo'q — faqat ko'rish
+        self.assertNotContains(detail, 'TMO qabul')
+        self.assertNotContains(detail, 'openFabricReceiptModal')
+        self.assertNotContains(detail, 'fabric-receipts/')
         lst = self.client.get(reverse('managers_new:order_list'))
         self.assertContains(lst, '94.4%')
 

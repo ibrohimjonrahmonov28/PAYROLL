@@ -599,8 +599,6 @@ def order_detail(request, order_id):
         'fabric_batches': fabric_plan['batches'],
         'unmatched_receipts': fabric_plan['unmatched_receipts'],
         'fabric_summary': fabric_plan['summary'],
-        'can_receive_fabric': _can_receive_fabric(request.user, order),
-        'today_iso': timezone.localdate().isoformat(),
         'can_edit': _can_edit(request.user, order),
         'lock_message': _lock_message(order),
         'status_label': STATUS_LABELS.get(order.status, order.get_status_display()),

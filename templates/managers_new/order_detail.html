@@ -20,11 +20,6 @@
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
-            {% if request.user.is_tmo %}
-            <a href="{% url 'tmo:order_detail' order.id %}" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white">
-                <i class="fa-solid fa-warehouse mr-1"></i> TMO qabul
-            </a>
-            {% endif %}
             {% if can_edit %}
             <a href="{% url 'managers_new:order_edit' order.id %}" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold text-white">
                 <i class="fa-solid fa-pen mr-1"></i> Tahrirlash
@@ -322,7 +317,6 @@
                         <th class="px-2.5 py-2 text-right">Reja tayyor</th>
                         <th class="px-2.5 py-2 text-right">Tayyor mato ombori</th>
                         <th class="px-2.5 py-2 text-right">Farq / Yopilish</th>
-                        {% if can_receive_fabric %}<th class="px-2.5 py-2 text-right">Amal</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800">
@@ -374,14 +368,6 @@
                                 {% for rec in b.receipts %}
                                 <div class="flex items-center justify-end gap-1.5 text-slate-300">
                                     <span>{{ rec.received_date|date:"d.m" }} · <b>{{ rec.received_kg|floatformat:1 }} kg</b>{% if rec.lot_code %} ({{ rec.lot_code }}){% endif %}</span>
-                                    {% if can_receive_fabric %}
-                                    <form method="POST" action="{% url 'managers_new:fabric_receipt_delete' order.id rec.id %}" class="inline" onsubmit="return confirm('Ushbu qabul yozuvi o\'chirilsinmi?');">
-                                        {% csrf_token %}
-                                        <button type="submit" title="O'chirish" class="text-rose-400 hover:text-rose-300 px-1">
-                                            <i class="fa-solid fa-xmark"></i>
-                                        </button>
-                                    </form>
-                                    {% endif %}
                                 </div>
                                 {% endfor %}
                             </div>
@@ -400,19 +386,6 @@
                                 <span class="text-xs text-slate-500">Kutilmoqda</span>
                             {% endif %}
                         </td>
-                        {% if can_receive_fabric %}
-                        <td class="px-2.5 py-2.5 text-right">
-                            <button type="button"
-                                onclick="openFabricReceiptModal(this)"
-                                data-batch-key="{{ b.key }}"
-                                data-batch-label="{{ b.label }}"
-                                data-planned="{{ b.planned_finished_kg|floatformat:2 }}"
-                                data-suggested="{% if b.remaining_kg > 0 %}{{ b.remaining_kg|floatformat:2 }}{% else %}{{ b.planned_finished_kg|floatformat:2 }}{% endif %}"
-                                class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white whitespace-nowrap">
-                                <i class="fa-solid fa-plus mr-1"></i> Qabul
-                            </button>
-                        </td>
-                        {% endif %}
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -425,12 +398,6 @@
             {% for rec in unmatched_receipts %}
             <div class="flex items-center justify-between gap-2">
                 <span>{{ rec.received_date|date:"d.m.Y" }} — {{ rec.batch_label|default:rec.batch_key }}: <b>{{ rec.received_kg|floatformat:1 }} kg</b>{% if rec.lot_code %} ({{ rec.lot_code }}){% endif %}</span>
-                {% if can_receive_fabric %}
-                <form method="POST" action="{% url 'managers_new:fabric_receipt_delete' order.id rec.id %}" onsubmit="return confirm('Qabul o\'chirilsinmi?');">
-                    {% csrf_token %}
-                    <button class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">O'chirish</button>
-                </form>
-                {% endif %}
             </div>
             {% endfor %}
         </div>
@@ -468,75 +435,4 @@
     </div>
 </div>
 
-{% if can_receive_fabric and fabric_batches %}
-<!-- Sklad qabulini kiritish modali -->
-<div id="fabric-receipt-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <form method="POST" action="{% url 'managers_new:fabric_receipt_add' order.id %}" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
-        {% csrf_token %}
-        <input type="hidden" name="batch_key" id="receipt-batch-key">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 class="text-base font-black text-white flex items-center gap-2">
-                <i class="fa-solid fa-warehouse text-sky-400"></i>
-                Tayyor mato ombori qabulini kiritish
-            </h3>
-            <button type="button" onclick="closeFabricReceiptModal()" class="text-slate-400 hover:text-white">
-                <i class="fa-solid fa-xmark text-lg"></i>
-            </button>
-        </div>
-        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-1">
-            <div class="font-bold text-white" id="receipt-batch-label"></div>
-            <div class="text-slate-400">Reja (tayyor mato): <b class="text-emerald-300" id="receipt-batch-planned"></b></div>
-        </div>
-        <div class="space-y-3 text-sm">
-            <label class="block">
-                <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Qabul qilingan (kg) *</span>
-                <input type="text" name="received_kg" id="receipt-kg-input" required inputmode="decimal" placeholder="420"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black text-lg focus:outline-none focus:border-sky-500">
-            </label>
-            <div class="grid grid-cols-2 gap-3">
-                <label class="block">
-                    <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya / rulon №</span>
-                    <input type="text" name="lot_code" maxlength="100" placeholder="Lot-12"
-                        class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500">
-                </label>
-                <label class="block">
-                    <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
-                    <input type="date" name="received_date" value="{{ today_iso }}"
-                        class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500">
-                </label>
-            </div>
-            <label class="block">
-                <span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
-                <input type="text" name="note" maxlength="250" placeholder="Ixtiyoriy izoh"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-500">
-            </label>
-        </div>
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-            <button type="button" onclick="closeFabricReceiptModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">
-                Bekor qilish
-            </button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-black text-slate-950">
-                <i class="fa-solid fa-check mr-1"></i> Saqlash
-            </button>
-        </div>
-    </form>
-</div>
-<script>
-    function openFabricReceiptModal(btn) {
-        document.getElementById('receipt-batch-key').value = btn.dataset.batchKey || '';
-        document.getElementById('receipt-batch-label').textContent = btn.dataset.batchLabel || '';
-        document.getElementById('receipt-batch-planned').textContent = (btn.dataset.planned || '0').replace(',', '.') + ' kg';
-        const kgInput = document.getElementById('receipt-kg-input');
-        kgInput.value = (btn.dataset.suggested || '').replace(',', '.');
-        document.getElementById('fabric-receipt-modal').classList.remove('hidden');
-        setTimeout(() => { kgInput.focus(); kgInput.select(); }, 30);
-    }
-    function closeFabricReceiptModal() {
-        document.getElementById('fabric-receipt-modal').classList.add('hidden');
-    }
-    document.getElementById('fabric-receipt-modal')?.addEventListener('click', (e) => {
-        if (e.target.id === 'fabric-receipt-modal') closeFabricReceiptModal();
-    });
-</script>
-{% endif %}
 {% endblock %}
