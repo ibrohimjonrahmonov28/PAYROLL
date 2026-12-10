@@ -3223,3 +3223,71 @@ class ForceToBoshSkladTest(MetoFlowBase):
         self.assertNotContains(self.client.get(reverse('meto_hub_flow_sklad')), 'id="force-pastal-input"')
         self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.IN_TRANSIT)
         self.assertEqual(self.post_json(self.admin, self.url, {'pastal': 'YOQ-1'}).status_code, 400)
+
+
+class BotDispatchedSyncTest(MetoFlowBase):
+    """Bot (yoki eski Uychi ombori) patokka bergan pastal yangi oqimda skladda/yo'lda qolmasin (egasi 2026-12-10)."""
+
+    def setUp(self):
+        super().setUp()
+        self.codes = self.ready()
+
+    def bot_give(self, screen, status=CuttingBatch.DispatchStatus.ACCEPTED):
+        CuttingBatch.objects.filter(id=self.batch.id).update(
+            dispatch_status=status, assigned_screen=screen, assigned_branch='HQ' if screen < 14 else 'UYCHI',
+            dispatched_at=timezone.now(), dispatched_by='Bot')
+        self.batch.refresh_from_db()
+
+    def test_koson_sklad_pastal_given_by_bot_moves_to_patok(self):
+        box_codes = [b.box_code for b in self.boxes()]
+        self.bot_give(5, CuttingBatch.DispatchStatus.DISPATCHED)
+        self.client.force_login(self.sklad)
+        page = self.client.get(reverse('meto_hub_flow_sklad'))
+        self.assertEqual(page.status_code, 200)
+        flow = meto_flow.get_flow(self.batch)
+        self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.AT_PATOK, 'HQ'))
+        self.assertEqual(set(Container.objects.filter(box__isnull=False).values_list('status', 'branch')),
+                         {(Container.Status.AT_PATOK, 'HQ')})
+        self.assertTrue(ContainerEvent.objects.filter(note__contains='K5-patokka berilgan (sinxron)').exists())
+        self.assertEqual([b.box_code for b in self.boxes()], box_codes)   # oltin qoida
+        self.assertEqual(meto_flow.sync_bot_dispatched_flows(), 0)          # takrorlanmaydi
+        # Master rad etsa — mavjud qoida skladga qaytaradi
+        CuttingBatch.objects.filter(id=self.batch.id).update(
+            dispatch_status=CuttingBatch.DispatchStatus.WAITING, assigned_screen=None)
+        meto_flow.sync_rejected_flows()
+        self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.SKLAD)
+        self.assertEqual(meto_flow.sync_bot_dispatched_flows(), 0)
+
+    def test_in_transit_and_pending_lines_are_closed(self):
+        shipment = meto_flow.create_shipment([self.batch], self.codes, self.sklad)
+        self.bot_give(20)   # U7 — Uychi patokida tikilmoqda, yuk xati hali "yo'lda"
+        self.assertEqual(meto_flow.sync_bot_dispatched_flows(), 1)
+        flow = meto_flow.get_flow(self.batch)
+        self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.AT_PATOK, 'UYCHI'))
+        shipment.refresh_from_db()
+        self.assertEqual(shipment.status, Shipment.Status.CLOSED)
+        self.assertEqual(shipment.lines.get().status, ShipmentPastal.Status.ACCEPTED)
+        self.assertEqual(set(Container.objects.filter(box__isnull=False).values_list('status', 'branch')),
+                         {(Container.Status.AT_PATOK, 'UYCHI')})
+        # superadmin ham bot bergan pastalni Bosh skladga tushira olmaydi
+        with self.assertRaises(FlowError):
+            meto_flow.force_to_bosh_sklad(self.batch, self.admin)
+
+        batch2 = self.cut('11-2', m=30, l=20)
+        codes2 = self.ready(batch2)
+        pending = meto_flow.request_verification([batch2], self.sklad)
+        CuttingBatch.objects.filter(id=batch2.id).update(dispatch_status=CuttingBatch.DispatchStatus.ACCEPTED,
+                                                         assigned_screen=3)
+        self.client.force_login(self.uychi)
+        self.client.get(reverse('meto_hub_flow_uychi'))   # Uychi sahifasi ham sinxronlaydi
+        self.assertFalse(Shipment.objects.filter(id=pending.id).exists())
+        self.assertEqual(meto_flow.get_flow(batch2).stage, PastalFlow.Stage.AT_PATOK)
+        self.assertEqual(len(codes2), Container.objects.filter(status=Container.Status.AT_PATOK, branch='HQ').count())
+
+    def test_empty_in_transit_shipment_is_closed(self):
+        empty = Shipment.objects.create(number='YX-999999', source_branch='HQ', destination_branch='UYCHI',
+                                        status=Shipment.Status.IN_TRANSIT)
+        meto_flow.sync_bot_dispatched_flows()
+        empty.refresh_from_db()
+        self.assertEqual(empty.status, Shipment.Status.CLOSED)
+        self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.SKLAD)   # WAITING — tegilmaydi

@@ -155,6 +155,60 @@ def sync_rejected_flows():
                             note=f"Master qaytardi: {batch.rejection_reason[:150]}")
 
 
+BOT_GIVEN_STATUSES = (CuttingBatch.DispatchStatus.DISPATCHED, CuttingBatch.DispatchStatus.ACCEPTED)
+SYNC_STAGES = ('SKLAD', 'IN_TRANSIT')
+
+
+def _bot_given(batch):
+    return batch.dispatch_status in BOT_GIVEN_STATUSES and bool(batch.assigned_screen)
+
+
+def sync_bot_dispatched_flows(limit=300):
+    """Telegram bot / eski Uychi ombori patokka bergan (DISPATCHED/ACCEPTED, patok yozilgan) pastal yangi oqimda hali
+    skladda / yo'lda / tekshiruvda turgan bo'lsa — AT_PATOK ga o'tkaziladi (egasi 2026-12-10): ochiq yuk xati qatori
+    yopiladi (yo'ldagisi qabul qilingan, tekshiruvdagisi olib tashlanadi), konteynerlar AT_PATOK (OTK'da odatdagidek
+    bo'shaydi). Qutilar, stikerlar, dispatch holati o'zgarmaydi. Master rad etsa — sync_rejected_flows skladga qaytaradi.
+    -> o'tkazilgan pastallar soni."""
+    flow_ids = list(PastalFlow.objects.filter(
+        stage__in=SYNC_STAGES, batch__dispatch_status__in=BOT_GIVEN_STATUSES, batch__assigned_screen__isnull=False,
+    ).order_by('id').values_list('id', flat=True)[:limit])
+    moved = 0
+    for flow_id in flow_ids:
+        with transaction.atomic():
+            flow = PastalFlow.objects.select_related('batch').get(id=flow_id)
+            batch = CuttingBatch.objects.select_for_update().get(id=flow.batch_id)
+            if flow.stage not in SYNC_STAGES or not _bot_given(batch):   # oraliqda o'zgargan
+                continue
+            screen = batch.assigned_screen
+            branch = 'HQ' if screen in KOSON_SCREENS else 'UYCHI'
+            note = f"Bot orqali {get_patok_code(screen)}-patokka berilgan (sinxron)"
+            now = timezone.now()
+            for line in (ShipmentPastal.objects.select_for_update(of=('self',)).select_related('shipment')
+                         .filter(batch=batch, status__in=[ShipmentPastal.Status.PENDING, ShipmentPastal.Status.IN_TRANSIT])):
+                shipment = line.shipment
+                if line.status == ShipmentPastal.Status.PENDING:
+                    line.delete()
+                    if not shipment.lines.exists():
+                        shipment.delete()
+                    continue
+                line.status, line.resolved_at, line.note = ShipmentPastal.Status.ACCEPTED, now, note[:300]
+                line.save(update_fields=['status', 'resolved_at', 'note'])
+                _close_if_done(shipment)
+            flow.stage, flow.branch = PastalFlow.Stage.AT_PATOK, branch
+            flow.patok_given_at = flow.patok_given_at or batch.accepted_at or batch.dispatched_at or now
+            flow.save(update_fields=['stage', 'branch', 'patok_given_at', 'updated_at'])
+            for container in Container.objects.select_for_update(of=('self',)).filter(box__cutting_batch_item__batch=batch):
+                if (container.status, container.branch) != (Container.Status.AT_PATOK, branch):
+                    _set_status(container, Container.Status.AT_PATOK, ContainerEvent.Action.DISPATCHED, None,
+                                branch=branch, note=note)
+            moved += 1
+    # Pastalsiz qolgan "yo'lda" yuk xatlari (masalan, qatorlari boshqa joyda hal bo'lgan) yopiladi
+    for shipment in Shipment.objects.filter(status=Shipment.Status.IN_TRANSIT).exclude(
+            lines__status=ShipmentPastal.Status.IN_TRANSIT):
+        _close_if_done(shipment)
+    return moved
+
+
 def _items(batch):
     return list(batch.items.select_related('order_item_size').order_by('order_item_size__id', 'id'))
 
@@ -1003,6 +1057,9 @@ def return_uychi_to_koson(batch, user, note=''):
             raise FlowError(f"{batch.pastal_code or batch.name}: pastal Uychi skladida emas "
                             f"({flow.get_stage_display()}, {flow.get_branch_display()}).")
         _require_no_open_shipment(batch)
+        if _bot_given(batch):
+            raise FlowError(f"{batch.pastal_code or batch.name}: bot orqali {get_patok_code(batch.assigned_screen)}-patokka "
+                            f"berilgan — pastal patokda.")
         flow.branch = 'HQ'
         flow.save(update_fields=['branch', 'updated_at'])
         clean_note = (note or '').strip()
@@ -1034,6 +1091,8 @@ def force_to_bosh_sklad(batch, user, note=''):
         if flow.stage not in FORCE_STAGES:
             raise FlowError(f"{name}: pastal «{flow.get_stage_display()}» bosqichida — faqat skladdagi yoki yo'ldagi "
                             f"pastalni Bosh skladga tushirish mumkin.")
+        if _bot_given(batch):
+            raise FlowError(f"{name}: bot orqali {get_patok_code(batch.assigned_screen)}-patokka berilgan — pastal patokda.")
         before = f"{flow.get_stage_display()} ({flow.get_branch_display()})"
         clean_note = (note or '').strip()
         line_note = ("Superadmin: Bosh skladga tushirildi" + (f" — {clean_note}" if clean_note else ''))[:300]

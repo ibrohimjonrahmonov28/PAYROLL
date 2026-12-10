@@ -677,6 +677,7 @@ def _sklad_sections(request, branch):
     """Bosh sklad / Uychi sahifasining jonli qismlari — sahifa ochilganda ham, ?partial=1 yangilanishida ham."""
     if branch == 'HQ':
         flow_logic.sync_rejected_flows()
+    flow_logic.sync_bot_dispatched_flows()   # bot patokka bergan pastal — skladda/yo'lda qolib ketmasin
     ctx = _sklad_list_ctx(request, branch)
     ctx.update({'incoming': list(_incoming(branch)), 'patok_rows': _patok_rows(branch)})
     if branch == 'HQ':

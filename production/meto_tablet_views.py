@@ -413,6 +413,7 @@ def meto_tablet_view(request):
     3. Patokka Berish (Tikuvga tekshirib chiqarish)
     """
     flow_logic.sync_rejected_flows()
+    flow_logic.sync_bot_dispatched_flows()
     branch = _tablet_branch(request)
     can_switch_branch = request.user.is_superadmin() or request.user.role == User.Role.ADMIN
 
@@ -478,6 +479,7 @@ def meto_tablet_view(request):
 def meto_tablet_state_api(request):
     """Planshet uchun jonli yangilanish API (/tayyorlov/api/tablet/state/)."""
     flow_logic.sync_rejected_flows()
+    flow_logic.sync_bot_dispatched_flows()
     branch = _tablet_branch(request)
     branch_c = Container.objects.filter(branch=branch)
     empty_c = branch_c.filter(status=Container.Status.EMPTY).count()
