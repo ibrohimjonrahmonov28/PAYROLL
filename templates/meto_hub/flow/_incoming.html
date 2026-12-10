@@ -1,4 +1,4 @@
-{% comment %}Kelayotgan yuk xati qatorlari (incoming): Uychi — tekshirib qabul / qaytarish; Koson — qaytarilgan pastalni qabul.{% endcomment %}
+{% comment %}Kelayotgan yuk xati qatorlari (incoming): Uychi — tekshirib qabul / qaytarish (superadmin: darhol Kosonga qaytarish); Koson — qaytarilgan pastalni qabul.{% endcomment %}
 <section class="space-y-3">
     <h2 class="text-sm font-black uppercase text-white">{{ incoming_title }} <span class="text-slate-400">({{ incoming|length }})</span></h2>
     {% for line in incoming %}
@@ -12,6 +12,12 @@
             {% if line.shipment.destination_branch == 'UYCHI' %}
             <button type="button" onclick="returnLine('{% url 'meto_hub_flow_api_return' line.id %}', '{{ line.batch.pastal_code|default:line.batch.name|escapejs }}')"
                 class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-rose-300 font-bold text-sm">Qaytarish</button>
+            {% if request.user.is_superadmin %}
+            <button type="button" onclick="recallShipmentLine({{ line.id }}, '{{ line.batch.pastal_code|default:line.batch.name|escapejs }}', '{{ line.shipment.number|escapejs }}')"
+                title="Faqat superadmin: yuk xatisiz darhol Koson Bosh skladiga tushadi"
+                class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-rotate-left"></i> Kosonga qaytarish</button>
+            {% endif %}
             {% endif %}
             <button type="button" onclick="receiveLine('{% url 'meto_hub_flow_api_receive' line.id %}', {{ line.batch_id }}, '{{ line.shipment.number|escapejs }} · {{ line.batch.pastal_code|default:line.batch.name|escapejs }}', {% if line.shipment.destination_branch == 'HQ' %}true{% else %}false{% endif %})"
                 class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-sm">Tekshirib qabul qilish</button>

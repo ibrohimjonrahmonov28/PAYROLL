@@ -3040,3 +3040,26 @@ class UychiReturnToKosonTest(MetoFlowBase):
         self.assertEqual(res.status_code, 400)
         meto_flow.give_to_patok(self.batch, 3, self.codes, self.sklad)
         self.assertEqual(self.post_json(self.admin, self.url, {}).status_code, 400)   # patokdagi pastal ham emas
+
+
+class UychiIncomingReturnToKosonTest(MetoFlowBase):
+    """Superadmin: Uychiga kelayotgan (tekshirib qabul kutayotgan) pastalni ham darhol Koson Bosh skladiga qaytarish."""
+
+    def test_superadmin_sees_button_and_line_returns_to_koson(self):
+        codes = self.ready()
+        shipment = meto_flow.create_shipment([self.batch], codes, self.sklad)
+        line = shipment.lines.get()
+        self.client.force_login(self.uychi)
+        self.assertNotContains(self.client.get(reverse('meto_hub_flow_uychi')), 'Kosonga qaytarish')
+        self.assertEqual(self.post_json(self.uychi, reverse('meto_hub_flow_api_shipment_line_recall', args=[line.id]),
+                                        {}).status_code, 403)
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse('meto_hub_flow_uychi'))
+        self.assertContains(page, f'recallShipmentLine({line.id},')
+        res = self.post_json(self.admin, reverse('meto_hub_flow_api_shipment_line_recall', args=[line.id]),
+                             {'note': 'Xato'})
+        self.assertEqual(res.status_code, 200, res.content)
+        flow = meto_flow.get_flow(self.batch)
+        self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.SKLAD, 'HQ'))
+        self.assertEqual(set(Container.objects.values_list('status', 'branch')), {(Container.Status.FILLED, 'HQ')})
+        self.assertNotContains(self.client.get(reverse('meto_hub_flow_uychi')), f'recallShipmentLine({line.id},')
