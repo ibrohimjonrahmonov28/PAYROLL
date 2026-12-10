@@ -2,6 +2,18 @@
 holat filtrlari va qidiruv, Koson patokiga berish (konteyner tekshiruvi) va Uychiga (planshetda tekshirib) jo'natish;
 Uychidan qaytgan pastalni qabul, patokdagi pastallar. Ro'yxat jonli yangilanadi (_sklad_js.html).{% endcomment %}
 <div class="space-y-6">
+    {% if request.user.is_superadmin %}
+    <!-- Superadmin: pastalni qayerda bo'lsa ham (Uychi skladi, yo'lda, planshet tekshiruvida) Bosh skladga tushirish -->
+    <form onsubmit="return forceToBoshSklad(event)"
+        class="flex flex-wrap items-center gap-2 px-4 py-3 rounded-2xl bg-rose-950/20 border border-rose-700/40">
+        <span class="text-xs font-black uppercase text-rose-300"><i class="fa-solid fa-user-shield mr-1"></i> Superadmin</span>
+        <span class="text-xs text-slate-400">Pastalni qayerda bo'lsa ham Bosh skladga tushirish (konteyner tekshiruvisiz):</span>
+        <input id="force-pastal-input" autocomplete="off" placeholder="P12-36"
+            class="w-36 px-3 py-1.5 rounded-xl bg-slate-950 border border-rose-600/50 text-white font-mono font-black text-sm focus:outline-none focus:border-rose-400">
+        <button class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs">
+            <i class="fa-solid fa-warehouse mr-1"></i> Bosh skladga tushirish</button>
+    </form>
+    {% endif %}
     {% include 'meto_hub/flow/_link_panel.html' %}
     <div id="sklad-top" class="space-y-6 empty:hidden">{% include 'meto_hub/flow/_sklad_top.html' %}</div>
     <div class="space-y-3">

@@ -18,6 +18,11 @@
                 class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-rotate-left"></i> Kosonga qaytarish</button>
             {% endif %}
+            {% elif request.user.is_superadmin %}
+            <button type="button" onclick="forceToBoshSklad(null, {{ line.batch_id }}, '{{ line.batch.pastal_code|default:line.batch.name|escapejs }}')"
+                title="Faqat superadmin: konteyner tekshiruvisiz darhol Bosh skladga tushadi"
+                class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-warehouse"></i> Bosh skladga tushirish</button>
             {% endif %}
             <button type="button" onclick="receiveLine('{% url 'meto_hub_flow_api_receive' line.id %}', {{ line.batch_id }}, '{{ line.shipment.number|escapejs }} · {{ line.batch.pastal_code|default:line.batch.name|escapejs }}', {% if line.shipment.destination_branch == 'HQ' %}true{% else %}false{% endif %})"
                 class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-sm">Tekshirib qabul qilish</button>

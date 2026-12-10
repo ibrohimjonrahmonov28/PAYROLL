@@ -251,7 +251,7 @@
    "production/meto_urls.py",
    "production/meto_views.py"
   ],
-  "lines": 4903,
+  "lines": 4983,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -342,7 +342,7 @@
    "production/tmo_urls.py",
    "production/tmo_views.py"
   ],
-  "lines": 5745,
+  "lines": 5746,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -594,7 +594,7 @@
    "templates/tmo/receive.html",
    "templates/tmo/samples.html"
   ],
-  "lines": 64985,
+  "lines": 65036,
   "depends_on": []
  },
  "tests": {
@@ -630,7 +630,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18368,
+  "lines": 18551,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

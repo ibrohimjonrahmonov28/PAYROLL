@@ -16,6 +16,7 @@ Bosh sklad / Uychi sahifasi: jonli yangilanish va ro'yxat amallari.
         const RECALL_SHIP_URL = "{% url 'meto_hub_flow_api_shipment_recall' 0 %}";
         const RECALL_LINE_URL = "{% url 'meto_hub_flow_api_shipment_line_recall' 0 %}";
         const RETURN_UYCHI_URL = "{% url 'meto_hub_flow_api_return_uychi' 0 %}";
+        const FORCE_URL = "{% url 'meto_hub_flow_api_force_bosh_sklad' %}";
         const state = { f: "{{ sklad_filter|escapejs }}", q: "{{ sklad_q|escapejs }}" };
         let inflight = false, queued = false, changedTimer = null, searchTimer = null;
 
@@ -246,6 +247,20 @@ Bosh sklad / Uychi sahifasi: jonli yangilanish va ro'yxat amallari.
             const r = await postJSON(RETURN_UYCHI_URL.replace('/0/', `/${batchId}/`), { note: note.trim() });
             toast(r.data.message || (r.ok ? 'Kosonga qaytarildi' : 'Xatolik'), r.ok);
             if (r.ok) refresh();
+        };
+
+        // Superadmin: pastal kodini yozib (yoki ro'yxatdagi tugma) qayerda bo'lsa ham Bosh skladga tushirish
+        window.forceToBoshSklad = async function (event, batchId, pastal) {
+            if (event) event.preventDefault();
+            const input = document.getElementById('force-pastal-input');
+            const code = batchId ? '' : (input ? input.value.trim() : '');
+            if (!batchId && !code) { toast('Pastal kodini yozing (masalan, P12-36).', false); return false; }
+            const note = prompt(`«${pastal || code}» pastalini Bosh skladga tushirishni tasdiqlaysizmi?\nKonteyner tekshiruvisiz darhol tushadi. Sababi (ixtiyoriy):`, '');
+            if (note === null) return false;
+            const r = await postJSON(FORCE_URL, batchId ? { batch_id: batchId, note: note.trim() } : { pastal: code, note: note.trim() });
+            toast(r.data.message || (r.ok ? 'Bosh skladga tushirildi' : 'Xatolik'), r.ok);
+            if (r.ok) { if (input) input.value = ''; refresh(); }
+            return false;
         };
 
         window.toggleAllShip = function (box) {

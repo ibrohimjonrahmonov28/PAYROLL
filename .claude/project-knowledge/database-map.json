@@ -6,8 +6,8 @@
    "latest": "0027_packing_role_taxlovchi"
   },
   "production": {
-   "count": 66,
-   "latest": "0066_tmo_balances"
+   "count": 67,
+   "latest": "0067_return_p12_36_to_bosh_sklad"
   },
   "screens": {
    "count": 0,

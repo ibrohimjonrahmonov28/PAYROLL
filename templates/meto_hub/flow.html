@@ -59,7 +59,7 @@ Boshqa bo'limlarga havolalar yo'q — faqat joriy bo'lim ish maydoni va umumiy k
         <div class="p-5 border-b border-slate-800 flex items-center justify-between gap-3">
             <div>
                 <h3 id="check-title" class="text-lg font-black text-white"></h3>
-                <p class="text-xs text-slate-400">Har konteyner QR kodini skaner qiling — yashil bo'lsa joyida. Hammasi
+                <p id="check-hint" class="text-xs text-slate-400">Har konteyner QR kodini skaner qiling — yashil bo'lsa joyida. Hammasi
                     yashil bo'lmaguncha tasdiqlanmaydi.</p>
             </div>
             <button type="button" onclick="closeCheck()" class="text-slate-400 hover:text-white px-2"><i
@@ -140,6 +140,10 @@ Boshqa bo'limlarga havolalar yo'q — faqat joriy bo'lim ish maydoni va umumiy k
                     right.textContent = r.container;
                     right.classList.add('bg-rose-500/20', 'text-rose-300');
                     check.expected.set(r.container, right);
+                } else if (check.partial) {   // qaytgan pastal: Bosh skladda qayta biriktiriladi — to'siq emas
+                    right.textContent = 'konteynersiz — skladda biriktirasiz';
+                    right.classList.add('bg-amber-500/20', 'text-amber-300');
+                    check.unlinked += 1;
                 } else {
                     right.textContent = 'konteynersiz';
                     right.classList.add('bg-rose-600', 'text-white');
@@ -151,9 +155,16 @@ Boshqa bo'limlarga havolalar yo'q — faqat joriy bo'lim ish maydoni va umumiy k
             box.append(wrap);
         });
         document.getElementById('check-form').innerHTML = options.formHtml || '';
-        document.getElementById('check-msg').textContent = check.partial ? "Qaytgan pastal: skaner qilinmagan konteynerlar qabulda belgilanadi."
+        document.getElementById('check-hint').textContent = check.partial
+            ? "Qaytgan pastal: bor konteynerlarni skaner qiling. Konteynersiz yoki skaner qilinmagan bo'lsa ham qabul qilinadi."
+            : "Har konteyner QR kodini skaner qiling — yashil bo'lsa joyida. Hammasi yashil bo'lmaguncha tasdiqlanmaydi.";
+        document.getElementById('check-confirm').textContent = check.partial ? 'Bosh skladga qabul qilish' : 'Tasdiqlash';
+        document.getElementById('check-msg').textContent = check.partial
+            ? (check.unlinked ? `${check.unlinked} ta quti konteynersiz — qabul qiling, keyin Bosh skladda konteyner biriktirib patokka berasiz.`
+                              : "Skaner qilinmagan konteynerlar qabulda belgilanadi.")
             : (check.unlinked ? "Konteynersiz quti bor — avval biriktiring." : '');
-        document.getElementById('check-msg').className = 'text-sm font-bold min-h-[1.25rem] text-rose-300';
+        document.getElementById('check-msg').className = 'text-sm font-bold min-h-[1.25rem] '
+            + (check.partial ? 'text-amber-300' : 'text-rose-300');
         updateCheck();
         document.getElementById('check-modal').classList.remove('hidden');
         setTimeout(() => document.getElementById('check-input').focus(), 50);

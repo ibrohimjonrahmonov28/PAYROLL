@@ -1014,6 +1014,53 @@ def return_uychi_to_koson(batch, user, note=''):
     return flow
 
 
+FORCE_STAGES = (PastalFlow.Stage.SKLAD, PastalFlow.Stage.IN_TRANSIT)
+
+
+def force_to_bosh_sklad(batch, user, note=''):
+    """Superadmin: skladdagi yoki yo'ldagi pastalni qayerda bo'lsa ham konteyner tekshiruvisiz Koson Bosh skladiga
+    (SKLAD/HQ) tushirish — Uychi skladi, Uychiga yoki Uychidan yo'lda, planshet tekshiruvida. Ochiq yuk xati qatori
+    yopiladi (tekshiruvdagisi olib tashlanadi), konteynerlar biriktirilganicha Koson skladiga o'tadi; qutilar va
+    stikerlar o'zgarmaydi. Meto/tasnif va patokdagi pastallar rad etiladi. -> (flow, avvalgi joy matni)"""
+    if not (user and user.is_superadmin()):
+        raise FlowError("Bosh skladga majburan tushirish faqat superadmin uchun.")
+    with transaction.atomic():
+        batch = CuttingBatch.objects.select_for_update().get(id=batch.id)
+        flow = get_flow(batch)
+        name = batch.pastal_code or batch.name
+        if flow.stage == PastalFlow.Stage.SKLAD and flow.branch == 'HQ' and not ShipmentPastal.objects.filter(
+                batch=batch, status__in=[ShipmentPastal.Status.PENDING, ShipmentPastal.Status.IN_TRANSIT]).exists():
+            raise FlowError(f"{name} allaqachon Bosh skladda.")
+        if flow.stage not in FORCE_STAGES:
+            raise FlowError(f"{name}: pastal «{flow.get_stage_display()}» bosqichida — faqat skladdagi yoki yo'ldagi "
+                            f"pastalni Bosh skladga tushirish mumkin.")
+        before = f"{flow.get_stage_display()} ({flow.get_branch_display()})"
+        clean_note = (note or '').strip()
+        line_note = ("Superadmin: Bosh skladga tushirildi" + (f" — {clean_note}" if clean_note else ''))[:300]
+        now = timezone.now()
+        lines = list(ShipmentPastal.objects.select_for_update(of=('self',)).select_related('shipment')
+                     .filter(batch=batch, status__in=[ShipmentPastal.Status.PENDING, ShipmentPastal.Status.IN_TRANSIT]))
+        for line in lines:
+            shipment = line.shipment
+            if line.status == ShipmentPastal.Status.PENDING:   # planshet tekshiruvidan olib tashlanadi
+                line.delete()
+                if not shipment.lines.exists():
+                    shipment.delete()
+                continue
+            line.status = (ShipmentPastal.Status.ACCEPTED if shipment.destination_branch == 'HQ'
+                           else ShipmentPastal.Status.RETURNED)
+            line.resolved_by, line.resolved_at, line.note = user, now, line_note
+            line.save(update_fields=['status', 'resolved_by', 'resolved_at', 'note'])
+            _close_if_done(shipment)
+        flow.stage, flow.branch = PastalFlow.Stage.SKLAD, 'HQ'
+        flow.save(update_fields=['stage', 'branch', 'updated_at'])
+        event_note = f"{line_note}, avval: {before}"[:200]
+        for container in Container.objects.select_for_update(of=('self',)).filter(box__cutting_batch_item__batch=batch):
+            _set_status(container, Container.Status.FILLED, ContainerEvent.Action.RETURNED, user,
+                        box=container.box, branch='HQ', note=event_note)
+    return flow, before
+
+
 # ------------------------------------------------------------------ OTK v2 va sanoqchi: ta'mir konteyneri, bo'shash
 
 def is_box_inspected(box):

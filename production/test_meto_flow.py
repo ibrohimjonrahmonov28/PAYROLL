@@ -3063,3 +3063,163 @@ class UychiIncomingReturnToKosonTest(MetoFlowBase):
         self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.SKLAD, 'HQ'))
         self.assertEqual(set(Container.objects.values_list('status', 'branch')), {(Container.Status.FILLED, 'HQ')})
         self.assertNotContains(self.client.get(reverse('meto_hub_flow_uychi')), f'recallShipmentLine({line.id},')
+
+
+class ReturnedPastalWithReleasedContainersTest(MetoFlowBase):
+    """P12-36 holati (real baza 2026-12-10): Uychiga jo'natilgan, konteynerlari Tekshirishda bo'shatilgan, keyin Uychi
+    qaytarish yuk xati bilan Kosonga qaytargan — Koson uni konteynersiz qabul qiladi, qayta biriktirib patokka beradi."""
+
+    def test_koson_receives_return_without_containers_then_relinks_and_gives_to_patok(self):
+        codes = self.ready()
+        shipment = meto_flow.create_shipment([self.batch], codes, self.sklad)
+        meto_flow.release_audited_containers(codes, self.sklad)        # planshet "Tekshirish": jismonan bo'sh
+        back = meto_flow.return_line(shipment.lines.get(), self.uychi, '')
+        back_line = back.lines.get()
+        self.client.force_login(self.sklad)
+        self.assertContains(self.client.get(reverse('meto_hub_flow_sklad')), 'Uychidan qaytgan pastallar')
+        res = self.post_json(self.sklad, reverse('meto_hub_flow_api_receive', args=[back_line.id]), {'scanned': []})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertIn('ta quti konteynersiz', res.json()['message'])
+        flow = meto_flow.get_flow(self.batch)
+        self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.SKLAD, 'HQ'))
+        new_codes = []
+        for box, container in zip(self.boxes(), self.new_containers(len(self.boxes()))):
+            meto_flow.link_container(f"CONTROL:{box.box_code}", container.code, self.sklad)
+            new_codes.append(container.code)
+        meto_flow.give_to_patok(self.batch, 3, new_codes, self.sklad)
+        self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.AT_PATOK)
+
+
+class ReturnP1236MigrationAndTabletTest(MetoFlowBase):
+    """P12-36 migratsiyasi (0067) va planshet qabul modalida allowPartial=true tekshiruvi."""
+
+    def test_migration_returns_p12_36_to_bosh_sklad_then_relinks_and_dispatches(self):
+        import importlib
+        from django.apps import apps
+        mod = importlib.import_module('production.migrations.0067_return_p12_36_to_bosh_sklad')
+
+        batch = self.cut('P12-36')
+        codes = self.ready(batch, kg='108.50')
+        shipment = meto_flow.create_shipment([batch], codes, self.sklad)
+        meto_flow.release_audited_containers(codes, self.sklad)
+        back = meto_flow.return_line(shipment.lines.get(), self.uychi, '')
+        back_line = back.lines.get()
+        flow_before = meto_flow.get_flow(batch)
+        sklad_at_before = flow_before.sklad_received_at
+        boxes_before = list(Box.objects.filter(cutting_batch_item__batch=batch).values_list('box_code', flat=True))
+
+        mod.return_p12_36_to_bosh_sklad(apps, None)
+
+        batch.refresh_from_db()
+        flow_after = meto_flow.get_flow(batch)
+        back.refresh_from_db()
+        back_line.refresh_from_db()
+        self.assertEqual((flow_after.stage, flow_after.branch), (PastalFlow.Stage.SKLAD, 'HQ'))
+        self.assertEqual(flow_after.sklad_received_at, sklad_at_before)
+        self.assertEqual(batch.actual_weight_kg, Decimal('108.50'))
+        self.assertEqual(back.status, Shipment.Status.CLOSED)
+        self.assertEqual(back_line.status, ShipmentPastal.Status.ACCEPTED)
+        self.assertEqual(
+            list(Box.objects.filter(cutting_batch_item__batch=batch).values_list('box_code', flat=True)),
+            boxes_before,
+        )
+
+        # Idempotent: qayta chaqirilsa ham SKLAD/HQ da qoladi va xato bermaydi
+        mod.return_p12_36_to_bosh_sklad(apps, None)
+        self.assertEqual((meto_flow.get_flow(batch).stage, meto_flow.get_flow(batch).branch), (PastalFlow.Stage.SKLAD, 'HQ'))
+
+        # Endi Kosonda yangi konteyner biriktirib patokka berish mumkin
+        new_codes = []
+        for box, container in zip(self.boxes(batch), self.new_containers(len(self.boxes(batch)))):
+            meto_flow.link_container(f"CONTROL:{box.box_code}", container.code, self.sklad)
+            new_codes.append(container.code)
+        meto_flow.give_to_patok(batch, 3, new_codes, self.sklad)
+        self.assertEqual(meto_flow.get_flow(batch).stage, PastalFlow.Stage.AT_PATOK)
+
+    def test_migration_skips_p12_36_if_ticket_already_scanned(self):
+        import importlib
+        from django.apps import apps
+        mod = importlib.import_module('production.migrations.0067_return_p12_36_to_bosh_sklad')
+
+        batch = self.cut('P12-36')
+        codes = self.ready(batch, kg='55.00')
+        meto_flow.give_to_patok(batch, 3, codes, self.sklad)
+        first_box = self.boxes(batch)[0]
+        Ticket.objects.filter(box=first_box).update(status=Ticket.Status.SCANNED)
+
+        mod.return_p12_36_to_bosh_sklad(apps, None)
+
+        flow = meto_flow.get_flow(batch)
+        self.assertEqual(flow.stage, PastalFlow.Stage.AT_PATOK)
+
+    def test_tablet_start_receive_check_allows_partial_for_hq_returns(self):
+        self.client.force_login(self.sklad)
+        res = self.client.get(reverse('meto_hub_tablet'))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+        idx = html.index('function startReceiveCheck')
+        snippet = html[idx:idx + 500]
+        self.assertIn('allowPartial: true', snippet)
+
+
+class ForceToBoshSkladTest(MetoFlowBase):
+    """Superadmin: pastalni qayerda bo'lsa ham (yo'lda, Uychi skladi, tekshiruvda) Bosh skladga tushirish (2026-12-10)."""
+
+    def setUp(self):
+        super().setUp()
+        self.codes = self.ready()
+        self.url = reverse('meto_hub_flow_api_force_bosh_sklad')
+
+    def assert_in_bosh_sklad(self):
+        flow = meto_flow.get_flow(self.batch)
+        self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.SKLAD, 'HQ'))
+        self.assertFalse(ShipmentPastal.objects.filter(batch=self.batch, status__in=['PENDING', 'IN_TRANSIT']).exists())
+
+    def test_returned_without_containers_by_code_then_relink_and_give(self):
+        shipment = meto_flow.create_shipment([self.batch], self.codes, self.sklad)
+        meto_flow.release_audited_containers(self.codes, self.sklad)
+        back = meto_flow.return_line(shipment.lines.get(), self.uychi, '')
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('meto_hub_flow_sklad')), 'id="force-pastal-input"')
+        res = self.post_json(self.admin, self.url, {'pastal': ' 11-1 ', 'note': 'qaytdi'})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertIn('ta quti konteynersiz', res.json()['message'])
+        self.assert_in_bosh_sklad()
+        back.refresh_from_db()
+        self.assertEqual(back.status, Shipment.Status.CLOSED)
+        new = [c.code for c in self.new_containers(len(self.boxes()))]
+        for box, code in zip(self.boxes(), new):
+            meto_flow.link_container(f"CONTROL:{box.box_code}", code, self.sklad)
+        meto_flow.give_to_patok(self.batch, 3, new, self.sklad)
+
+    def test_in_transit_to_uychi_uychi_sklad_and_pending(self):
+        shipment = meto_flow.create_shipment([self.batch], self.codes, self.sklad)
+        self.assertEqual(self.post_json(self.admin, self.url, {'batch_id': self.batch.id}).status_code, 200)
+        self.assert_in_bosh_sklad()
+        self.assertEqual(set(Container.objects.filter(box__isnull=False).values_list('status', 'branch')),
+                         {(Container.Status.FILLED, 'HQ')})
+        shipment.refresh_from_db()
+        self.assertEqual(shipment.status, Shipment.Status.CLOSED)
+        # Uychi skladi
+        shipment = meto_flow.create_shipment([self.batch], self.codes, self.sklad)
+        meto_flow.receive_line(shipment.lines.get(), self.codes, self.uychi)
+        self.assertEqual(self.post_json(self.admin, self.url, {'pastal': '11-1'}).status_code, 200)
+        self.assert_in_bosh_sklad()
+        # Planshet tekshiruvida (PENDING) — tekshiruvdan olib tashlanadi
+        pending = meto_flow.request_verification([self.batch], self.sklad)
+        self.assertEqual(self.post_json(self.admin, self.url, {'pastal': '11-1'}).status_code, 200)
+        self.assertFalse(Shipment.objects.filter(id=pending.id).exists())
+        self.assert_in_bosh_sklad()
+        # Allaqachon Bosh skladda / patokda — rad
+        self.assertEqual(self.post_json(self.admin, self.url, {'pastal': '11-1'}).status_code, 400)
+        meto_flow.give_to_patok(self.batch, 3, self.codes, self.sklad)
+        self.assertEqual(self.post_json(self.admin, self.url, {'pastal': '11-1'}).status_code, 400)
+
+    def test_only_superadmin(self):
+        meto_flow.create_shipment([self.batch], self.codes, self.sklad)
+        for user in (self.sklad, self.uychi, self.meto):
+            self.assertEqual(self.post_json(user, self.url, {'pastal': '11-1'}).status_code, 403)
+        self.client.force_login(self.sklad)
+        self.assertNotContains(self.client.get(reverse('meto_hub_flow_sklad')), 'id="force-pastal-input"')
+        self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.IN_TRANSIT)
+        self.assertEqual(self.post_json(self.admin, self.url, {'pastal': 'YOQ-1'}).status_code, 400)

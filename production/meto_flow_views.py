@@ -1686,6 +1686,36 @@ def api_return_uychi_to_koson(request, batch_id):
 
 @_api('sklad')
 @require_POST
+def api_force_bosh_sklad(request):
+    """Superadmin: pastal kodini (yoki batch_id) yozib, qayerda bo'lsa ham Bosh skladga tushirish."""
+    if not request.user.is_superadmin():
+        return JsonResponse({'status': 'FORBIDDEN', 'message': "Bu amal faqat superadmin uchun."}, status=403)
+    data = _json(request)
+    batch_ids = _ids([data.get('batch_id')])
+    if batch_ids:
+        batches = list(CuttingBatch.objects.filter(id=batch_ids[0]))
+    else:
+        code = (data.get('pastal') or '').strip()
+        if not code:
+            raise FlowError("Pastal kodini yozing (masalan, P12-36).")
+        batches = list(flow_logic.v2_batches().filter(pastal_code__iexact=code))
+        if len(batches) > 1:   # bir kod ikki pastalda — yangi oqimda turganini tanlaymiz
+            movable = [b for b in batches if flow_logic.get_flow(b).stage in flow_logic.FORCE_STAGES]
+            batches = movable if len(movable) == 1 else batches
+        if len(batches) > 1:
+            raise FlowError(f"«{code}» kodli {len(batches)} ta pastal bor — bittasi skladda/yo'lda bo'lishi kerak.")
+    if not batches:
+        raise FlowError("Bunday pastal yangi Tayyorlov oqimida topilmadi.")
+    flow, before = flow_logic.force_to_bosh_sklad(batches[0], request.user, note=(data.get('note') or '').strip())
+    unlinked = sum(1 for row in flow_logic.check_list(batches[0]) if not row['container'])
+    message = f"{_name(batches[0])} Bosh skladga tushirildi (avval: {before})."
+    if unlinked:
+        message += f" {unlinked} ta quti konteynersiz — konteyner biriktirib patokka bering."
+    return JsonResponse({'status': 'OK', 'batch_id': batches[0].id, 'message': message})
+
+
+@_api('sklad')
+@require_POST
 def api_ship(request):
     data = _json(request)
     batches = list(flow_logic.v2_batches().filter(id__in=_ids(data.get('batch_ids'))))
@@ -1709,6 +1739,9 @@ def _line(request, line_id):
 def api_receive(request, line_id):
     line, missing = flow_logic.receive_line(_line(request, line_id), _json(request).get('scanned') or [], request.user)
     message = f"{_name(line.batch)} qabul qilindi."
+    unlinked = sum(1 for row in flow_logic.check_list(line.batch) if not row['container'])
+    if unlinked:
+        message += f" {unlinked} ta quti konteynersiz — skladda konteyner biriktiring, keyin patokka berasiz."
     if missing:
         message += f" Skaner qilinmagan konteynerlar: {', '.join(missing)} — skladda tekshiring."
     return JsonResponse({'status': 'OK', 'message': message})

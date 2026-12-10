@@ -2456,8 +2456,10 @@
             const canConfirm = modalCheck.allowPartial ? true : isAllGreen;
 
             modalConfirmBtn.disabled = !canConfirm;
-            if (canConfirm) {
+            if (isAllGreen) {
                 setModalMsg("Barcha konteynerlar tekshirildi! Tasdiqlashingiz mumkin.", "success");
+            } else if (canConfirm) {
+                setModalMsg("Qaytgan pastal: konteynersiz yoki skanerlanmagan qutilar bilan ham Bosh skladga qabul qilish mumkin.", "warning");
             }
         }
 
@@ -2544,7 +2546,7 @@
                 title: `Yuk Qabuli · ${shipNum} (${pastalCode})`,
                 batchIds: [batchId],
                 confirmText: "Qabul Qilishni Tasdiqlash",
-                allowPartial: false,
+                allowPartial: true,   // Uychidan qaytgan yukni Koson konteyneri bo'shagan/yetishmasa ham qabul qiladi
                 submit: (scanned) => {
                     return postJSON(`/tayyorlov/api/receive/${lineId}/`, { scanned });
                 }

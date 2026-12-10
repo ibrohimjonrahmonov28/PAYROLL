@@ -1,6 +1,6 @@
 {
  "_note": "Generated from Django's URL resolver (authoritative). Paths are full; 'name' is reverse() name incl. namespace. Access is additionally filtered by accounts/middleware.py allow-lists per role.",
- "route_count": 324,
+ "route_count": 325,
  "routes": [
   {
    "path": "/favicon.ico",
@@ -2227,6 +2227,16 @@
    "path": "/tayyorlov/api/uychi-qaytarish/<int:batch_id>/",
    "name": "meto_hub_flow_api_return_uychi",
    "view": "production.meto_flow_views.api_return_uychi_to_koson",
+   "urlconf": "production.tayyorlov_urls",
+   "decorators": [
+    "_api",
+    "require_POST"
+   ]
+  },
+  {
+   "path": "/tayyorlov/api/bosh-skladga/",
+   "name": "meto_hub_flow_api_force_bosh_sklad",
+   "view": "production.meto_flow_views.api_force_bosh_sklad",
    "urlconf": "production.tayyorlov_urls",
    "decorators": [
     "_api",
