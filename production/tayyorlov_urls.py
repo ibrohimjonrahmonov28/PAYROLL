@@ -67,6 +67,7 @@ urlpatterns = [
     path('api/shipment/line/<int:line_id>/recall/', flow.api_shipment_line_recall, name='meto_hub_flow_api_shipment_line_recall'),
     path('api/receive/<int:line_id>/', flow.api_receive, name='meto_hub_flow_api_receive'),
     path('api/return/<int:line_id>/', flow.api_return, name='meto_hub_flow_api_return'),
+    path('api/uychi-qaytarish/<int:batch_id>/', flow.api_return_uychi_to_koson, name='meto_hub_flow_api_return_uychi'),
     path('yukxat/<int:shipment_id>/chop-etish/', flow.shipment_print, name='meto_hub_shipment_print'),
     # Konteynerlar (/tayyorlov/konteynerlar/)
     path('konteynerlar/', containers_view, name='meto_hub_containers'),

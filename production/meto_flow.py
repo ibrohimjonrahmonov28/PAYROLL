@@ -991,6 +991,29 @@ def recall_shipment_line(line, user, note=''):
     return shipment, line, batch
 
 
+def return_uychi_to_koson(batch, user, note=''):
+    """Superadmin: Uychi skladidagi (SKLAD/UYCHI) pastalni yuk xatisiz darhol Koson Bosh skladiga (SKLAD/HQ) qaytarish.
+    Qutilar, stikerlar va konteyner biriktiruvlari o'zgarmaydi — faqat joyi; har konteynerga RETURNED voqeasi yoziladi."""
+    if not (user and user.is_superadmin()):
+        raise FlowError("Uychidan qaytarish faqat superadmin uchun.")
+    with transaction.atomic():
+        batch = CuttingBatch.objects.select_for_update().get(id=batch.id)
+        flow = get_flow(batch)
+        if not (flow.stage == PastalFlow.Stage.SKLAD and flow.branch == 'UYCHI'):
+            raise FlowError(f"{batch.pastal_code or batch.name}: pastal Uychi skladida emas "
+                            f"({flow.get_stage_display()}, {flow.get_branch_display()}).")
+        _require_no_open_shipment(batch)
+        flow.branch = 'HQ'
+        flow.save(update_fields=['branch', 'updated_at'])
+        clean_note = (note or '').strip()
+        event_note = ("Superadmin: Uychi skladidan Koson Bosh skladiga qaytarildi"
+                      + (f" — {clean_note}" if clean_note else ''))[:200]
+        for container in Container.objects.select_for_update(of=('self',)).filter(box__cutting_batch_item__batch=batch):
+            _set_status(container, Container.Status.FILLED, ContainerEvent.Action.RETURNED, user,
+                        box=container.box, branch='HQ', note=event_note)
+    return flow
+
+
 # ------------------------------------------------------------------ OTK v2 va sanoqchi: ta'mir konteyneri, bo'shash
 
 def is_box_inspected(box):

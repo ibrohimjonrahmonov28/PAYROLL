@@ -2995,3 +2995,48 @@ class TabletContainerAuditTest(MetoFlowBase):
         self.assertContains(page, self.audit_url)
         self.client.force_login(self.uychi)
         self.assertNotContains(self.client.get(reverse('meto_hub_tablet')), 'id="audit-modal"')
+
+
+class UychiReturnToKosonTest(MetoFlowBase):
+    """Superadmin: Uychi skladidagi pastalni yuk xatisiz darhol Koson Bosh skladiga qaytarish (egasi 2026-12-10)."""
+
+    def setUp(self):
+        super().setUp()
+        self.codes = self.ready()
+        shipment = meto_flow.create_shipment([self.batch], self.codes, self.sklad)
+        meto_flow.receive_line(shipment.lines.get(), self.codes, self.uychi)
+        self.url = reverse('meto_hub_flow_api_return_uychi', args=[self.batch.id])
+
+    def test_superadmin_returns_pastal_to_koson_sklad_without_touching_boxes(self):
+        box_codes = [b.box_code for b in self.boxes()]
+        shipments = Shipment.objects.count()
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse('meto_hub_flow_uychi'))
+        self.assertContains(page, 'Kosonga qaytarish')
+        res = self.post_json(self.admin, self.url, {'note': 'Xato yuborilgan'})
+        self.assertEqual(res.status_code, 200, res.content)
+        flow = meto_flow.get_flow(self.batch)
+        self.assertEqual((flow.stage, flow.branch), (PastalFlow.Stage.SKLAD, 'HQ'))
+        self.assertEqual(set(Container.objects.values_list('status', 'branch')), {(Container.Status.FILLED, 'HQ')})
+        self.assertEqual(ContainerEvent.objects.filter(action=ContainerEvent.Action.RETURNED,
+                                                       note__contains='Xato yuborilgan').count(), len(self.codes))
+        self.assertEqual([b.box_code for b in self.boxes()], box_codes)   # oltin qoida
+        self.assertEqual(Shipment.objects.count(), shipments)             # yuk xatisiz
+        self.assertEqual(Container.objects.filter(box__in=self.boxes()).count(), len(self.codes))   # biriktiruv qoladi
+        # Bosh skladda tayyor: yana patokka berish yoki Uychiga jo'natish mumkin
+        meto_flow.give_to_patok(self.batch, 3, self.codes, self.sklad)
+        self.assertEqual(meto_flow.get_flow(self.batch).stage, PastalFlow.Stage.AT_PATOK)
+
+    def test_only_superadmin_and_only_from_uychi_sklad(self):
+        self.client.force_login(self.uychi)
+        self.assertNotContains(self.client.get(reverse('meto_hub_flow_uychi')), 'Kosonga qaytarish')
+        for user in (self.uychi, self.sklad, self.meto):
+            self.assertEqual(self.post_json(user, self.url, {}).status_code, 403)
+        self.assertEqual(meto_flow.get_flow(self.batch).branch, 'UYCHI')
+        with self.assertRaises(FlowError):
+            meto_flow.return_uychi_to_koson(self.batch, self.uychi)
+        self.assertEqual(self.post_json(self.admin, self.url, {}).status_code, 200)
+        res = self.post_json(self.admin, self.url, {})   # endi Koson skladida — qayta bo'lmaydi
+        self.assertEqual(res.status_code, 400)
+        meto_flow.give_to_patok(self.batch, 3, self.codes, self.sklad)
+        self.assertEqual(self.post_json(self.admin, self.url, {}).status_code, 400)   # patokdagi pastal ham emas

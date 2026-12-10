@@ -1473,13 +1473,10 @@
     "managers_new:article_edit",
     "managers_new:export_fabric_order",
     "managers_new:export_order_list",
-    "managers_new:fabric_receipt_add",
-    "managers_new:fabric_receipt_delete",
     "managers_new:order_delete",
     "managers_new:order_edit",
     "managers_new:order_reassign",
-    "managers_new:order_status",
-    "tmo:order_detail"
+    "managers_new:order_status"
    ]
   },
   "templates/managers_new/order_form.html": {
@@ -1652,6 +1649,7 @@
   },
   "templates/meto_hub/flow/_sklad_js.html": {
    "url_names": [
+    "meto_hub_flow_api_return_uychi",
     "meto_hub_flow_api_shipment_cancel_verification",
     "meto_hub_flow_api_shipment_line_recall",
     "meto_hub_flow_api_shipment_recall",

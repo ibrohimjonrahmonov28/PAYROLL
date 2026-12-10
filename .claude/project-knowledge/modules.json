@@ -217,7 +217,7 @@
    "production/manager_urls.py",
    "production/manager_views.py"
   ],
-  "lines": 3085,
+  "lines": 3083,
   "depends_on": [
    "accounts.core",
    "production.gifts",
@@ -251,7 +251,7 @@
    "production/meto_urls.py",
    "production/meto_views.py"
   ],
-  "lines": 4867,
+  "lines": 4903,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -342,7 +342,7 @@
    "production/tmo_urls.py",
    "production/tmo_views.py"
   ],
-  "lines": 5716,
+  "lines": 5745,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -594,7 +594,7 @@
    "templates/tmo/receive.html",
    "templates/tmo/samples.html"
   ],
-  "lines": 65070,
+  "lines": 64985,
   "depends_on": []
  },
  "tests": {
@@ -630,7 +630,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18273,
+  "lines": 18368,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

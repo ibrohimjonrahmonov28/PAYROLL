@@ -15,6 +15,7 @@ Bosh sklad / Uychi sahifasi: jonli yangilanish va ro'yxat amallari.
         const CANCEL_URL = "{% url 'meto_hub_flow_api_shipment_cancel_verification' 0 %}";
         const RECALL_SHIP_URL = "{% url 'meto_hub_flow_api_shipment_recall' 0 %}";
         const RECALL_LINE_URL = "{% url 'meto_hub_flow_api_shipment_line_recall' 0 %}";
+        const RETURN_UYCHI_URL = "{% url 'meto_hub_flow_api_return_uychi' 0 %}";
         const state = { f: "{{ sklad_filter|escapejs }}", q: "{{ sklad_q|escapejs }}" };
         let inflight = false, queued = false, changedTimer = null, searchTimer = null;
 
@@ -236,6 +237,14 @@ Bosh sklad / Uychi sahifasi: jonli yangilanish va ro'yxat amallari.
             if (note === null) return;
             const r = await postJSON(RECALL_LINE_URL.replace('/0/', `/${lineId}/`), { note: note.trim() });
             toast(r.data.message || (r.ok ? 'Bosh skladga qaytarildi' : 'Xatolik'), r.ok);
+            if (r.ok) refresh();
+        };
+
+        window.returnToKoson = async function (batchId, pastal) {
+            const note = prompt(`«${pastal}» pastalini Uychi skladidan Koson Bosh skladiga qaytarishni tasdiqlaysizmi?\nYuk xatisiz darhol Bosh skladga tushadi. Sababi (ixtiyoriy):`, '');
+            if (note === null) return;
+            const r = await postJSON(RETURN_UYCHI_URL.replace('/0/', `/${batchId}/`), { note: note.trim() });
+            toast(r.data.message || (r.ok ? 'Kosonga qaytarildi' : 'Xatolik'), r.ok);
             if (r.ok) refresh();
         };
 

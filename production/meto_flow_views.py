@@ -1671,6 +1671,19 @@ def api_shipment_line_recall(request, line_id):
     })
 
 
+@_api('uychi')
+@require_POST
+def api_return_uychi_to_koson(request, batch_id):
+    """Superadmin: Uychi skladidagi pastalni yuk xatisiz darhol Koson Bosh skladiga qaytarish."""
+    if not request.user.is_superadmin():
+        return JsonResponse({'status': 'FORBIDDEN', 'message': "Bu amal faqat superadmin uchun."}, status=403)
+    data = _json(request)
+    batch = get_object_or_404(CuttingBatch, id=batch_id)
+    flow_logic.return_uychi_to_koson(batch, request.user, note=(data.get('note') or '').strip())
+    return JsonResponse({'status': 'OK', 'batch_id': batch.id,
+                         'message': f"{_name(batch)} Uychi skladidan Koson Bosh skladiga qaytarildi."})
+
+
 @_api('sklad')
 @require_POST
 def api_ship(request):

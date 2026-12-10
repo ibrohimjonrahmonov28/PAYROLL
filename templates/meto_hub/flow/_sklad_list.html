@@ -145,6 +145,11 @@ Uychi: U-patokka berish.{% endcomment %}
                         <button type="button" {% if c.ready %}onclick="sendOneToUychi({{ c.batch.id }}, '{{ pastal|escapejs }}')"{% else %}disabled title="{{ c.reasons|join:' ' }}"{% endif %}
                             class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-black text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                             <i class="fa-solid fa-truck-arrow-right"></i> Uychiga</button>
+                        {% elif request.user.is_superadmin %}
+                        <button type="button" onclick="returnToKoson({{ c.batch.id }}, '{{ pastal|escapejs }}')"
+                            title="Faqat superadmin: yuk xatisiz darhol Koson Bosh skladiga tushadi"
+                            class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <i class="fa-solid fa-rotate-left"></i> Kosonga qaytarish</button>
                         {% endif %}
                     </div>
                 </td>
