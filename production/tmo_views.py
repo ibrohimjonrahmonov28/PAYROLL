@@ -738,9 +738,11 @@ def tmo_receive_balance_lot(request, balance_id):
             received_date=r_date,
             note=(request.POST.get('note') or '').strip(),
             order=order,
+            require_origin=True,
         )
         total_kg = sum((ln.received_kg for ln in created_lines), ZERO)
-        messages.success(request, f"«{balance.name}» balansiga «{lot.lot_code}» qabul qilindi: {total_kg} kg.")
+        messages.success(request, f"«{balance.name}» balansiga «{lot.lot_code}» qabul qilindi: {total_kg} kg "
+                                  f"({lot.supplier_name} dan).")
     except TmoError as exc:
         messages.error(request, str(exc))
     return redirect(f"{reverse('tmo:other_balances')}?balans={balance.id}")

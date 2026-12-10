@@ -409,6 +409,18 @@ def receive_order_lot(
     )
 
 
+_AUTO_LOT_PREFIX = {'LEFTOVER': 'OST', 'SAMPLE': 'NAM'}
+
+
+def _auto_balance_lot_code(balance, r_date):
+    """Partiya raqami kiritilmasa (ostatkada muhim emas): <balans>-<YYMMDD>-<n>, masalan OST-261209-3."""
+    prefix = _AUTO_LOT_PREFIX.get(balance.code) or (balance.code or 'BAL').split('_')[0][:12] or 'BAL'
+    base = f"{prefix}-{r_date.strftime('%y%m%d')}-"
+    used = TmoLot.objects.filter(custom_balance=balance, lot_code__startswith=base).values_list('lot_code', flat=True)
+    numbers = [int(code[len(base):]) for code in used if code[len(base):].isdigit()]
+    return f"{base}{max(numbers, default=0) + 1}"
+
+
 def receive_balance_lot(
     *,
     balance,
@@ -420,10 +432,24 @@ def receive_balance_lot(
     received_date=None,
     note='',
     order=None,
+    require_origin=False,
 ):
-    """Istalgan faol 'Boshqa balans' ga kirim (Ostatka, Namuna yoki sklad masteri ochgan erkin balans)."""
+    """Istalgan faol 'Boshqa balans' ga kirim (Ostatka, Namuna yoki sklad masteri ochgan erkin balans).
+    Egasi 2026-12-09: ostatkada mato tarkibi va partiya raqami muhim emas — muhimi qayerdan kelgani va kg.
+    Shuning uchun partiya raqami bo'sh bo'lsa avtomatik beriladi, mato nomi bo'sh bo'lsa balans nomi yoziladi;
+    `require_origin` (balans sahifasidagi qabul) bo'lsa «qayerdan keldi» (supplier_name) majburiy."""
     if balance is None or not balance.is_active:
         raise TmoError("Faol balans tanlanishi shart.")
+    if require_origin and not str(supplier_name or '').strip():
+        raise TmoError("Qayerdan kelganini yozing (masalan: Kesim bo'limi, K3 patok, ombor).")
+    r_date = received_date if isinstance(received_date, datetime.date) else parse_date_or_today(received_date)
+    if not str(lot_code or '').strip():
+        lot_code = _auto_balance_lot_code(balance, r_date)
+    lines_data = [
+        {**row, 'fabric_name': balance.name}
+        if not str(row.get('fabric_name') or '').strip() and str(row.get('received_kg') or '').strip() else row
+        for row in (lines_data or [])
+    ]
     allowed_sources = (
         TmoLot.Source.INITIAL_STOCK,
         TmoLot.Source.DEPARTMENT_RETURN,
@@ -444,7 +470,7 @@ def receive_balance_lot(
         lines_data=lines_data,
         user=user,
         supplier_name=supplier_name,
-        received_date=received_date,
+        received_date=r_date,
         note=note,
         sync_order_receipts=False,
     )

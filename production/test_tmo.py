@@ -274,6 +274,7 @@ class TmoModuleTests(TestCase):
         self.client.post(reverse('tmo:receive_balance_lot', args=[brak_bal.id]), {
             'balance_id': brak_bal.id,
             'lot_code': 'BRK-01',
+            'supplier_name': 'Ombor',
             'source': TmoLot.Source.INITIAL_STOCK,
             'line_idx': ['0'],
             'line-0-fabric_type': 'MAIN',
@@ -400,3 +401,48 @@ class TmoModuleTests(TestCase):
         # Filterlangan sahifalar 200 OK
         self.assertEqual(self.client.get(f"{reverse('tmo:other_balances')}?balans={zaxira.id}").status_code, 200)
         self.assertEqual(self.client.get(f"{reverse('tmo:lots_list')}?balans=BAL:{zaxira.id}").status_code, 200)
+
+
+class TmoBalanceSimpleReceiveTest(TestCase):
+    """Egasi 2026-12-09: balans ichida qabul — ostatkada tarkib va partiya raqami muhim emas,
+    faqat qayerdan kelgani va kg shart."""
+
+    def setUp(self):
+        self.tmo = User.objects.create_user(username='tmo_simple', password='x', role=User.Role.TMO)
+        self.client.force_login(self.tmo)
+        self.client.post(reverse('tmo:create_balance'), {'name': 'Kesim ostatkasi', 'color_theme': 'teal'})
+        self.balance = TmoBalance.objects.get(name='Kesim ostatkasi')
+        self.url = reverse('tmo:receive_balance_lot', args=[self.balance.id])
+
+    def post(self, **extra):
+        data = {'balance_id': self.balance.id, 'source': TmoLot.Source.DEPARTMENT_RETURN, 'line_idx': ['0'],
+                'line-0-fabric_type': 'MAIN', 'line-0-received_kg': '12.5', 'received_date': '2026-12-09'}
+        data.update(extra)
+        return self.client.post(self.url, data)
+
+    def test_only_origin_and_kg_are_needed(self):
+        res = self.post(supplier_name='Kesim bo\'limi')
+        self.assertRedirects(res, f"{reverse('tmo:other_balances')}?balans={self.balance.id}",
+                             fetch_redirect_response=False)
+        line = TmoLotLine.objects.get(lot__custom_balance=self.balance)
+        self.assertEqual((line.received_kg, line.current_kg), (Decimal('12.50'), Decimal('12.50')))
+        self.assertEqual(line.fabric_name, 'Kesim ostatkasi')   # nom bo'sh — balans nomi
+        self.assertEqual(line.composition, '')
+        self.assertEqual(line.lot.supplier_name, "Kesim bo'limi")
+        self.assertEqual(line.lot.lot_code, 'KESIM-261209-1')   # partiya avtomatik
+        self.post(supplier_name='K3 patok')
+        self.assertEqual(sorted(TmoLot.objects.filter(custom_balance=self.balance).values_list('lot_code', flat=True)),
+                         ['KESIM-261209-1', 'KESIM-261209-2'])
+
+    def test_origin_is_required_and_typed_values_are_kept(self):
+        self.post(supplier_name='  ')
+        self.assertFalse(TmoLot.objects.filter(custom_balance=self.balance).exists())
+        self.post(supplier_name='Ombor', lot_code='P-77', **{'line-0-fabric_name': 'Ribana', 'line-0-color': 'Qora'})
+        line = TmoLotLine.objects.get(lot__custom_balance=self.balance)
+        self.assertEqual((line.lot.lot_code, line.fabric_name, line.color), ('P-77', 'Ribana', 'Qora'))
+
+    def test_balance_page_shows_the_simple_form(self):
+        page = self.client.get(reverse('tmo:other_balances'), {'balans': self.balance.id})
+        self.assertContains(page, "«Kesim ostatkasi» balansiga qabul")
+        self.assertContains(page, 'Qayerdan keldi *')
+        self.assertNotContains(page, 'line-0-composition')
