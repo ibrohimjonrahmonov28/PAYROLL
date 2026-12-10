@@ -195,11 +195,12 @@
                     class="sticky top-0 z-20 bg-[#070d18] border-b border-slate-800 text-slate-400 text-sm md:text-base uppercase tracking-wider font-extrabold shadow-lg">
                     <tr>
                         <th class="py-3 px-2 text-center w-14">№</th>
-                        <th class="py-3 px-4 w-[24%]">Tikuvchi F.I.SH</th>
-                        <th class="py-3 px-4 text-center w-[23%]">Model Bo'yicha Norma</th>
-                        <th class="py-3 px-4 text-center w-[15%]">Umumiy Norma Foizi</th>
-                        <th class="py-3 px-4 text-right w-[19%]">Bugungi Ish Haqi</th>
-                        <th class="py-3 px-4 text-right w-[19%]">Oylik Maosh</th>
+                        <th class="py-3 px-2 w-[19%]">Tikuvchi F.I.SH</th>
+                        <th class="py-3 px-1 text-center w-[6%]" title="OTK ta'mirga bergan, hali ta'mirdan qaytmagan donalar (shu oy)">Ta'mir</th>
+                        <th class="py-3 px-2 text-center w-[26%]">Model Bo'yicha Norma</th>
+                        <th class="py-3 px-2 text-center w-[13%]">Umumiy Norma Foizi</th>
+                        <th class="py-3 px-2 text-center w-[18%]">Bugungi Ish Haqi</th>
+                        <th class="py-3 px-2 text-center w-[18%]">Oylik Maosh</th>
                     </tr>
                 </thead>
                 <tbody id="workers-tbody" class="divide-y divide-slate-800/80 text-base md:text-lg">
@@ -213,6 +214,15 @@
                         </td>
                         <td class="py-2 px-3 font-bold text-white tracking-wide text-base md:text-lg truncate">
                             {{ w.full_name }}
+                        </td>
+
+                        <!-- Ta'mir: OTK bergan, hali ta'mirdan qaytmagan donalar (shu oy, egasi 2026-12-10) -->
+                        <td class="py-2 px-2 text-center">
+                            {% if w.repair_count %}
+                            <span class="inline-flex items-center justify-center min-w-[2.5rem] px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/50 text-xl md:text-2xl font-black text-amber-300 digital-font glow-amber">{{ w.repair_count }}</span>
+                            {% else %}
+                            <span class="text-lg font-bold text-slate-600 digital-font">0</span>
+                            {% endif %}
                         </td>
 
                         <!-- 3-USTUN: Model bo'yicha norma: 50/1500, agar 2 model bo'lsa 500/1000 -->
@@ -250,21 +260,21 @@
 
                         <!-- Bugungi Ish haqi -->
                         <td
-                            class="py-2 px-3 text-right font-black text-2xl md:text-3xl text-emerald-400 digital-font glow-emerald whitespace-nowrap">
+                            class="py-2 px-2 text-center font-black text-2xl md:text-3xl text-emerald-400 digital-font glow-emerald whitespace-nowrap">
                             {{ w.total_earnings_formatted }} <span
                                 class="text-xs md:text-sm font-semibold text-emerald-500 font-sans ml-1">so'm</span>
                         </td>
 
                         <!-- Oylik Maosh -->
                         <td
-                            class="py-2 px-3 text-right font-black text-2xl md:text-3xl text-cyan-300 digital-font glow-cyan whitespace-nowrap">
+                            class="py-2 px-2 text-center font-black text-2xl md:text-3xl text-cyan-300 digital-font glow-cyan whitespace-nowrap">
                             {{ w.month_earnings_formatted }} <span
                                 class="text-xs md:text-sm font-semibold text-cyan-500 font-sans ml-1">so'm</span>
                         </td>
                     </tr>
                     {% empty %}
                     <tr id="empty-row">
-                        <td colspan="6" class="py-16 text-center text-slate-500">
+                        <td colspan="7" class="py-16 text-center text-slate-500">
                             <i class="fa-solid fa-qrcode text-5xl mb-3 block text-slate-700"></i>
                             <span class="text-xl font-bold block text-slate-400">Ushbu kunda ({{ date_str }}) bu ekranga hali ishlar biriktirilmadi</span>
                             <span class="text-sm text-slate-600 mt-1 block">Master Telegram boti orqali skanerlangan biletlar ushbu ekranga yo'naltirilishi bilan natijalar avtomatik paydo bo'ladi.</span>
@@ -279,12 +289,17 @@
     <!-- FOOTER INFO -->
     <footer
         class="mt-2 pt-2 border-t border-slate-800/60 flex items-center justify-between text-xs text-slate-500 font-medium px-2 flex-shrink-0">
-        <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Tizim holati: Barcha xizmatlar normal ishlamoqda</span>
+        <div class="flex items-center gap-2 text-sm md:text-base font-bold text-slate-300">
+            <i class="fa-solid fa-screwdriver-wrench text-amber-400"></i>
+            <span>Jami ta'mir:</span>
+            <span id="footer-repair-total" class="text-lg md:text-xl font-black text-amber-300 digital-font">{{ repair_total|default:0 }}</span>
         </div>
-        <div>
-            Har 30 soniyada avtomatik yangilanadi • 64" TV Avto-tushish rejimi faol • Sdelshina Payroll
+        <div class="flex items-center gap-4 text-sm md:text-base font-bold">
+            <span id="tv-status" class="flex items-center gap-2 text-emerald-400" title="Server bilan aloqa">
+                <span id="tv-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span id="tv-status-text">Online</span>
+            </span>
+            <span id="footer-date" class="text-slate-300 digital-font">{{ date_str }}</span>
         </div>
     </footer>
 
@@ -312,15 +327,20 @@
                 if (CURRENT_DATE) {
                     apiUrl += `?date=${encodeURIComponent(CURRENT_DATE)}`;
                 }
-                const response = await fetch(apiUrl);
-                if (!response.ok) return;
+                const response = await fetch(apiUrl, { cache: 'no-store' });
+                if (!response.ok) { setTvStatus(false); return; }
                 const data = await response.json();
+                setTvStatus(true);
 
                 // Update summary badges
                 if (data.date_str) {
                     const dateElem = document.getElementById('live-date');
                     if (dateElem) dateElem.innerText = data.date_str;
+                    const footerDate = document.getElementById('footer-date');
+                    if (footerDate) footerDate.innerText = data.date_str;
                 }
+                const repairTotal = document.getElementById('footer-repair-total');
+                if (repairTotal && data.repair_total !== undefined) repairTotal.innerText = data.repair_total;
                 const statAniqlik = document.getElementById('stat-aniqlik');
                 if (statAniqlik && data.aniqlik !== undefined) statAniqlik.innerText = data.aniqlik;
 
@@ -351,7 +371,7 @@
                 if (!data.workers || data.workers.length === 0) {
                     tbody.innerHTML = `
                     <tr id="empty-row">
-                        <td colspan="6" class="py-16 text-center text-slate-500">
+                        <td colspan="7" class="py-16 text-center text-slate-500">
                             <i class="fa-solid fa-qrcode text-5xl mb-3 block text-slate-700"></i>
                             <span class="text-xl font-bold block text-slate-400">Ushbu kunda (${data.date_str || ''}) bu ekranga hali ishlar biriktirilmadi</span>
                             <span class="text-sm text-slate-600 mt-1 block">Master Telegram boti orqali skanerlangan biletlar ushbu ekranga yo'naltirilishi bilan natijalar avtomatik paydo bo'ladi.</span>
@@ -400,6 +420,11 @@
                             <td class="py-2 px-3 font-bold text-white tracking-wide text-base md:text-lg truncate">
                                 ${w.full_name}
                             </td>
+                            <td class="py-2 px-2 text-center">
+                                ${w.repair_count
+                                    ? `<span class="inline-flex items-center justify-center min-w-[2.5rem] px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/50 text-xl md:text-2xl font-black text-amber-300 digital-font glow-amber">${w.repair_count}</span>`
+                                    : `<span class="text-lg font-bold text-slate-600 digital-font">0</span>`}
+                            </td>
                             <td class="py-2 px-3 text-center">
                                 ${modelsHtml}
                             </td>
@@ -414,10 +439,10 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="py-2 px-3 text-right font-black text-2xl md:text-3xl text-emerald-400 digital-font glow-emerald whitespace-nowrap">
+                            <td class="py-2 px-2 text-center font-black text-2xl md:text-3xl text-emerald-400 digital-font glow-emerald whitespace-nowrap">
                                 ${w.total_earnings_formatted} <span class="text-xs md:text-sm font-semibold text-emerald-500 font-sans ml-1">so'm</span>
                             </td>
-                            <td class="py-2 px-3 text-right font-black text-2xl md:text-3xl text-cyan-300 digital-font glow-cyan whitespace-nowrap">
+                            <td class="py-2 px-2 text-center font-black text-2xl md:text-3xl text-cyan-300 digital-font glow-cyan whitespace-nowrap">
                                 ${w.month_earnings_formatted} <span class="text-xs md:text-sm font-semibold text-cyan-500 font-sans ml-1">so'm</span>
                             </td>
                         </tr>`;
@@ -425,9 +450,24 @@
                     tbody.innerHTML = html;
                 }
             } catch (err) {
+                setTvStatus(false);
                 console.error("Screen polling error:", err);
             }
         }
+
+        // TV holati (egasi 2026-12-10): server javob bersa — Online, javob bermasa yoki internet uzilsa — Offline
+        function setTvStatus(online) {
+            const box = document.getElementById('tv-status');
+            const dot = document.getElementById('tv-status-dot');
+            const text = document.getElementById('tv-status-text');
+            if (!box || !dot || !text) return;
+            box.className = `flex items-center gap-2 ${online ? 'text-emerald-400' : 'text-rose-400'}`;
+            dot.className = `w-2.5 h-2.5 rounded-full ${online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`;
+            text.innerText = online ? 'Online' : 'Offline';
+        }
+        window.addEventListener('offline', () => setTvStatus(false));
+        window.addEventListener('online', () => { countdown = 1; });
+        if (!navigator.onLine) setTvStatus(false);
 
         // Auto-refresh interval (har 30 soniyada ma'lumotlarni yangilash)
         setInterval(() => {

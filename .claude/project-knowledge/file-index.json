@@ -33,7 +33,7 @@
   "CLAUDE.md": {
    "module": "ops",
    "lines": 226,
-   "sha256_16": "ecf1576a1e9201ac"
+   "sha256_16": "c06ae1c0df108f98"
   },
   "Dockerfile": {
    "module": "ops",
@@ -770,6 +770,14 @@
     "Command:16"
    ]
   },
+  "production/management/commands/undo_bot_sync.py": {
+   "module": "production.commands",
+   "lines": 31,
+   "sha256_16": "061a3ec941939378",
+   "symbols": [
+    "Command:15"
+   ]
+  },
   "production/manager_new_excel.py": {
    "module": "production.managers",
    "lines": 858,
@@ -1308,38 +1316,38 @@
   },
   "production/packing_services.py": {
    "module": "production.platform",
-   "lines": 733,
-   "sha256_16": "cf5b4cd5225a3ed1",
+   "lines": 735,
+   "sha256_16": "24ee289b1230fd6f",
    "symbols": [
     "beta_group:28",
     "is_beta_box:38",
     "beta_box_q:50",
     "_details:64",
-    "create_repair_receipt:78",
-    "close_repair_receipt:85",
-    "parse_packing_code:98",
-    "find_receipt:118",
-    "portion_total:122",
-    "packed_total:130",
-    "available_for_packing:137",
-    "find_box:141",
-    "paper_label:145",
-    "take_paper:149",
-    "paper_status:187",
-    "_format_taxlov_difficulty:226",
-    "_format_taxlov_price:236",
-    "control_sticker_meta:252",
-    "normalize_second_sort_size:290",
-    "_article_image_url:295",
-    "_order_first_articles:304",
-    "_resolve_box_article:316",
-    "_second_sort_in_timestamp:331",
-    "_accepted_second_sort_logs:339",
-    "second_sort_balance_data:363",
-    "create_second_sort_dispatch:449",
-    "cancel_second_sort_dispatch:528",
-    "_month_window:548",
-    "second_sort_monthly_report:567"
+    "create_repair_receipt:80",
+    "close_repair_receipt:87",
+    "parse_packing_code:100",
+    "find_receipt:120",
+    "portion_total:124",
+    "packed_total:132",
+    "available_for_packing:139",
+    "find_box:143",
+    "paper_label:147",
+    "take_paper:151",
+    "paper_status:189",
+    "_format_taxlov_difficulty:228",
+    "_format_taxlov_price:238",
+    "control_sticker_meta:254",
+    "normalize_second_sort_size:292",
+    "_article_image_url:297",
+    "_order_first_articles:306",
+    "_resolve_box_article:318",
+    "_second_sort_in_timestamp:333",
+    "_accepted_second_sort_logs:341",
+    "second_sort_balance_data:365",
+    "create_second_sort_dispatch:451",
+    "cancel_second_sort_dispatch:530",
+    "_month_window:550",
+    "second_sort_monthly_report:569"
    ]
   },
   "production/packing_urls.py": {
@@ -2104,12 +2112,13 @@
   },
   "screens/tests.py": {
    "module": "tests",
-   "lines": 344,
-   "sha256_16": "8290e8683d391d29",
+   "lines": 405,
+   "sha256_16": "993a1dee0dbacde9",
    "symbols": [
     "ScreenMonitorDazmolAndLayoutTest:15",
     "ScreenPatokNormDazmolTest:178",
-    "ScreenAccountAuthAndAccessRestrictionTest:263"
+    "ScreenAccountAuthAndAccessRestrictionTest:263",
+    "ScreenOpenRepairsTest:346"
    ]
   },
   "screens/urls.py": {
@@ -2119,22 +2128,22 @@
   },
   "screens/views.py": {
    "module": "screens",
-   "lines": 788,
-   "sha256_16": "b7b63084949e3b44",
+   "lines": 792,
+   "sha256_16": "c116651ff276e1fb",
    "symbols": [
-    "calculate_quvvat_color_info:19",
-    "calculate_screen_aniqlik:51",
-    "get_screen_data:146",
-    "get_screen_patok_metrics:525",
-    "get_screen_gift_badge:564",
-    "parse_date_param:578",
-    "screen_view:590",
-    "screen_api_view:615",
-    "all_screens_overview:638",
-    "packer_screen_view:722",
-    "packer_screen_api:732",
-    "get_packer_overview:744",
-    "packer_screens_settings:758"
+    "calculate_quvvat_color_info:20",
+    "calculate_screen_aniqlik:52",
+    "get_screen_data:147",
+    "get_screen_patok_metrics:527",
+    "get_screen_gift_badge:566",
+    "parse_date_param:580",
+    "screen_view:592",
+    "screen_api_view:618",
+    "all_screens_overview:642",
+    "packer_screen_view:726",
+    "packer_screen_api:736",
+    "get_packer_overview:748",
+    "packer_screens_settings:762"
    ]
   },
   "templates/404.html": {
@@ -2684,8 +2693,8 @@
   },
   "templates/screens/monitor.html": {
    "module": "templates",
-   "lines": 624,
-   "sha256_16": "0f4f672aa465ece4"
+   "lines": 664,
+   "sha256_16": "a6a5e4db91f7927f"
   },
   "templates/screens/overview.html": {
    "module": "templates",

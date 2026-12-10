@@ -9,6 +9,7 @@ from django.db.models.functions import Coalesce
 from production.models import Ticket, OrderItem, Operation, OperationGroupItem, ArticleOperation, Article
 from production.services import get_patok_code, get_patok_name, parse_patok_number
 from production.daily_dazmol import compute_daily_dazmol, get_day_window, main_dazmol_operation_ids
+from production.repair_stats import attach_repair_counts
 from accounts.models import Worker, User
 from django.core.cache import cache
 
@@ -412,6 +413,7 @@ def get_screen_data(screen_number: int, target_date=None, preloaded=None):
             })
 
         workers_list.append({
+            'db_id': w_id,
             'worker_id': stat['worker__worker_id'],
             'full_name': f"{stat['worker__first_name']} {stat['worker__last_name']}".strip(),
             'total_units': units,
@@ -609,6 +611,7 @@ def screen_view(request, screen_number=None, screen_identifier=None):
     data['is_custom_date'] = bool(target_date and target_date != timezone.localdate())
     data.update(get_screen_patok_metrics(sn, effective_date))
     data.update(get_screen_gift_badge(sn))
+    attach_repair_counts(data, effective_date)   # ochiq ta'mirlar (egasi 2026-12-10)
     return render(request, 'screens/monitor.html', data)
 
 
@@ -631,6 +634,7 @@ def screen_api_view(request, screen_number=None, screen_identifier=None):
     data['target_date_iso'] = effective_date.strftime('%Y-%m-%d')
     data['is_custom_date'] = bool(target_date and target_date != timezone.localdate())
     data.update(get_screen_patok_metrics(sn, effective_date))
+    attach_repair_counts(data, effective_date)
     cache.set(cache_key, data, timeout=10)
     return JsonResponse(data)
 

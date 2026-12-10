@@ -151,9 +151,9 @@ class ScreenMonitorDazmolAndLayoutTest(TestCase):
         self.assertIn("TERRY JAR", html)
         self.assertIn("K1-PATOK", html)
 
-        # Check that Online badge and countdown timer are removed
-        self.assertNotIn(">Online<", html)
+        # Sarlavhadagi eski Online belgisi va taymer olib tashlangan; egasi 2026-12-10: footerda TV online/offline
         self.assertNotIn("timer-countdown", html)
+        self.assertIn('id="tv-status"', html)
 
         # Check that summary stats exist (DAVOMAD/FOIZ was removed per user request)
         self.assertIn("OPERATSION", html)
@@ -341,3 +341,64 @@ class ScreenAccountAuthAndAccessRestrictionTest(TestCase):
 
         res_overview = self.client.get(reverse('screens:overview'))
         self.assertEqual(res_overview.status_code, 200)
+
+
+class ScreenOpenRepairsTest(TestCase):
+    """TV ekran: har tikuvchining ochiq ta'miri (OTK bergan, hali qaytmagan, shu oy) va patok jami (egasi 2026-12-10)."""
+    setUp = ScreenMonitorDazmolAndLayoutTest.setUp
+
+    def test_open_repairs_per_worker_month_only_and_footer(self):
+        from datetime import timedelta
+        from production.models import RepairReceipt
+        cache.clear()
+        now = timezone.now()
+        t1 = Ticket.objects.create(box=self.box, article_operation=self.art_op_sewing, quantity=50,
+                                   price_per_unit=Decimal('1000'), total_amount=Decimal('50000'), worker=self.worker1,
+                                   status=Ticket.Status.SCANNED, scanned_at=now, screen_number=1)
+        t2 = Ticket.objects.create(box=self.box, article_operation=self.art_op_dazmol, quantity=50,
+                                   price_per_unit=Decimal('500'), total_amount=Decimal('25000'), worker=self.worker2,
+                                   status=Ticket.Status.SCANNED, scanned_at=now, screen_number=1)
+        # yangi chek: ticket_ids bilan; 1-dona ikkala tikuvchiniki, 2-dona faqat worker1
+        RepairReceipt.objects.create(box=self.box, cycle=1, quantity=2, details=[
+            {'number': 1, 'operations': ['1 TOMON YELKA', 'DAZMOL'], 'workers': ['Zuxra Sattorova', 'Ziyoda Qosimova'],
+             'ticket_ids': [t1.id, t2.id]},
+            {'number': 2, 'operations': ['1 TOMON YELKA'], 'workers': ['Zuxra Sattorova'], 'ticket_ids': [t1.id]},
+        ])
+        # eski chek (ticket_ids yo'q): operatsiya + ism bo'yicha bog'lanadi
+        RepairReceipt.objects.create(box=self.box, cycle=2, quantity=1, details=[
+            {'number': 1, 'operations': ['DAZMOL'], 'workers': ['Ziyoda Qosimova']}])
+        # ta'mirdan qaytgan chek — hisoblanmaydi
+        RepairReceipt.objects.create(box=self.box, cycle=3, quantity=5, returned_at=now, details=[
+            {'number': i, 'operations': ['1 TOMON YELKA'], 'workers': ['Zuxra Sattorova'], 'ticket_ids': [t1.id]}
+            for i in range(1, 6)])
+        # o'tgan oyda berilgan chek — olinmaydi
+        old = RepairReceipt.objects.create(box=self.box, cycle=4, quantity=1, details=[
+            {'number': 1, 'operations': ['1 TOMON YELKA'], 'workers': ['Zuxra Sattorova'], 'ticket_ids': [t1.id]}])
+        RepairReceipt.objects.filter(id=old.id).update(created_at=now - timedelta(days=40))
+
+        self.client.force_login(self.superadmin)
+        data = self.client.get('/screens/api/1/').json()
+        repairs = {w['full_name']: w['repair_count'] for w in data['workers']}
+        self.assertEqual(repairs, {'Zuxra Sattorova': 2, 'Ziyoda Qosimova': 2})
+        self.assertEqual(data['repair_total'], 4)
+        page = self.client.get('/screens/1/')
+        self.assertContains(page, "Ta'mir")
+        self.assertContains(page, 'id="footer-repair-total"')
+        self.assertContains(page, 'id="tv-status"')
+        self.assertContains(page, timezone.localdate().strftime('%d.%m.%Y'))
+        self.assertNotContains(page, 'Tizim holati')
+        self.assertNotContains(page, 'Sdelshina')
+
+    def test_work_from_previous_month_is_not_counted(self):
+        from datetime import timedelta
+        from production.models import RepairReceipt
+        cache.clear()
+        old_scan = timezone.now() - timedelta(days=45)
+        t_old = Ticket.objects.create(box=self.box, article_operation=self.art_op_sewing, quantity=50,
+                                      price_per_unit=Decimal('1000'), total_amount=Decimal('50000'),
+                                      worker=self.worker1, status=Ticket.Status.SCANNED, scanned_at=old_scan,
+                                      screen_number=1)
+        RepairReceipt.objects.create(box=self.box, cycle=1, quantity=1, details=[
+            {'number': 1, 'operations': ['1 TOMON YELKA'], 'workers': ['Zuxra Sattorova'], 'ticket_ids': [t_old.id]}])
+        from production.repair_stats import open_repairs_by_worker
+        self.assertEqual(open_repairs_by_worker(), {})

@@ -71,6 +71,8 @@ def _details(repair_details):
             'operations': [str(x) for x in (item.get('operation_names') or [])],
             'workers': [str(x) for x in (item.get('workers') or [])],
             'notes': str(item.get('notes') or ''),
+            # OTK tanlagan stikerlar (ticket id) — TV ekranda ta'mir tikuvchiga aniq bog'lanadi (repair_stats)
+            'ticket_ids': [int(x) for x in (item.get('operation_ids') or []) if str(x).isdigit()],
         })
     return details
 

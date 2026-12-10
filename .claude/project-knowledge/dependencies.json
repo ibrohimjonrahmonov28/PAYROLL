@@ -85,6 +85,7 @@
    "production/management/commands/send_daily_report.py",
    "production/management/commands/send_db_backup.py",
    "production/management/commands/sync_article_operations.py",
+   "production/management/commands/undo_bot_sync.py",
    "production/manager_new_fabrics.py",
    "production/manager_new_urls.py",
    "production/manager_new_views.py",
@@ -471,6 +472,12 @@
    "imports": [
     "production.models",
     "production.services"
+   ]
+  },
+  "production.management.commands.undo_bot_sync": {
+   "imports": [
+    "production",
+    "production.models"
    ]
   },
   "production.manager_new_excel": {
@@ -1080,6 +1087,8 @@
    ],
    "lazy": [
     "production.daily_image_reports",
+    "production.models",
+    "production.repair_stats",
     "screens.views"
    ]
   },
@@ -1093,6 +1102,7 @@
     "accounts.models",
     "production.daily_dazmol",
     "production.models",
+    "production.repair_stats",
     "production.services"
    ],
    "lazy": [

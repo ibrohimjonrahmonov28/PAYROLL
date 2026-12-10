@@ -149,9 +149,10 @@
    "production/management/commands/send_daily_patok_report.py",
    "production/management/commands/send_daily_report.py",
    "production/management/commands/send_db_backup.py",
-   "production/management/commands/sync_article_operations.py"
+   "production/management/commands/sync_article_operations.py",
+   "production/management/commands/undo_bot_sync.py"
   ],
-  "lines": 2029,
+  "lines": 2060,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
@@ -342,7 +343,7 @@
    "production/tmo_urls.py",
    "production/tmo_views.py"
   ],
-  "lines": 5746,
+  "lines": 5748,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -434,7 +435,7 @@
    "screens/urls.py",
    "screens/views.py"
   ],
-  "lines": 823,
+  "lines": 827,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -594,7 +595,7 @@
    "templates/tmo/receive.html",
    "templates/tmo/samples.html"
   ],
-  "lines": 65036,
+  "lines": 65076,
   "depends_on": []
  },
  "tests": {
@@ -630,7 +631,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18671,
+  "lines": 18732,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
