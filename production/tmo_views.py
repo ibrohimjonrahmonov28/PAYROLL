@@ -310,14 +310,16 @@ def _annotate_lines(lines):
 
 
 def _extract_post_lines(request, default_type=OrderItemFabric.FabricType.MAIN):
+    lot_color = (request.POST.get('lot_color') or '').strip()
     rows = []
     for idx in request.POST.getlist('line_idx'):
+        line_color = (request.POST.get(f'line-{idx}-color') or '').strip() or lot_color
         rows.append({
             'order_item_id': (request.POST.get(f'line-{idx}-order_item_id') or '').strip(),
             'batch_key': (request.POST.get(f'line-{idx}-batch_key') or '').strip(),
             'fabric_type': (request.POST.get(f'line-{idx}-fabric_type') or default_type).strip(),
             'fabric_name': (request.POST.get(f'line-{idx}-fabric_name') or '').strip(),
-            'color': (request.POST.get(f'line-{idx}-color') or '').strip(),
+            'color': line_color,
             'factory_color_code': (request.POST.get(f'line-{idx}-factory_color_code') or '').strip(),
             'composition': (request.POST.get(f'line-{idx}-composition') or '').strip(),
             'planned_width_cm': (request.POST.get(f'line-{idx}-planned_width_cm') or '').strip(),
@@ -346,34 +348,55 @@ def tmo_dashboard(request):
 
     if search:
         orders_qs = orders_qs.filter(
-            Q(order_number__icontains=search) | Q(client_name__icontains=search) | Q(items__article_code__icontains=search)
+            Q(order_number__icontains=search)
+            | Q(client_name__icontains=search)
+            | Q(items__article_code__icontains=search)
+            | Q(tmo_lots__lines__color__icontains=search)
         ).distinct()
 
     orders = list(orders_qs.order_by('-created_at', '-id')[:100])
     order_ids = [o.id for o in orders]
-    closure_map = order_fabric_closure_map(order_ids)
 
-    stock_by_order = defaultdict(lambda: {'stock_kg': ZERO, 'sample_kg': ZERO, 'resting': 0, 'ready': 0, 'lots_count': 0})
+    stock_by_order = defaultdict(
+        lambda: {
+            'balance_kg': ZERO,
+            'active_colors': [],
+            'all_colors': [],
+            'resting': 0,
+            'ready': 0,
+            'lots_count': 0,
+        }
+    )
     if order_ids:
         seen_lots = set()
-        for ln in TmoLotLine.objects.filter(lot__order_id__in=order_ids).select_related('lot'):
+        for ln in (
+            TmoLotLine.objects.filter(lot__order_id__in=order_ids)
+            .select_related('lot')
+            .order_by('-lot__received_date', '-id')
+        ):
             st = stock_by_order[ln.lot.order_id]
             if ln.lot_id not in seen_lots:
                 seen_lots.add(ln.lot_id)
                 st['lots_count'] += 1
-            if ln.lot.balance_type == TmoLot.BalanceType.SAMPLE:
-                st['sample_kg'] += ln.current_kg or ZERO
-            elif ln.lot.balance_type == TmoLot.BalanceType.MAIN_ORDER:
-                st['stock_kg'] += ln.current_kg or ZERO
-                if (ln.current_kg or ZERO) > ZERO:
+            if ln.lot.balance_type == TmoLot.BalanceType.MAIN_ORDER:
+                cur_kg = ln.current_kg or ZERO
+                st['balance_kg'] += cur_kg
+                clean_color = (ln.color or '').strip()
+                if clean_color:
+                    if clean_color.lower() not in {c.lower() for c in st['all_colors']}:
+                        st['all_colors'].append(clean_color)
+                    if cur_kg > ZERO and clean_color.lower() not in {c.lower() for c in st['active_colors']}:
+                        st['active_colors'].append(clean_color)
+                if cur_kg > ZERO:
                     if ln.is_measured:
                         st['ready'] += 1
                     else:
                         st['resting'] += 1
 
     for o in orders:
-        o.fabric_closure = closure_map.get(o.id)
-        o.tmo_stats = stock_by_order[o.id]
+        st = stock_by_order[o.id]
+        st['colors'] = st['active_colors'] or st['all_colors']
+        o.tmo_stats = st
 
     return render(request, 'tmo/dashboard.html', {
         'orders': orders,

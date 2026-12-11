@@ -596,3 +596,72 @@ class TmoArticleReceiveModalTest(TestCase):
 
         # Lots ro'yxatida artikul kodi ko'rinadi
         self.assertContains(self.client.get(reverse('tmo:lots_list')), 'M2')
+
+    def test_header_icons_superadmin_link_and_dashboard_balance_and_manual_color(self):
+        # SuperAdmin headerida Managerlar NEW yo'q, Super Admin linki bor, Tun/Chiqish faqat icon
+        self.client.force_login(self.admin)
+        sa_dash = self.client.get(reverse('tmo:dashboard'))
+        self.assertEqual(sa_dash.status_code, 200)
+        self.assertNotContains(sa_dash, 'Managerlar NEW')
+        self.assertContains(sa_dash, reverse('superadmin_dashboard'))
+        self.assertContains(sa_dash, 'id="tmo-header-receive-btn"')
+        self.assertNotContains(sa_dash, 'class="theme-text')
+
+        # Oddiy TMO xodimida Super Admin linki ko'rinmaydi
+        self.client.force_login(self.tmo)
+        tmo_dash = self.client.get(reverse('tmo:dashboard'))
+        self.assertNotContains(tmo_dash, reverse('superadmin_dashboard'))
+        self.assertNotContains(tmo_dash, 'Reja (Tayyor kg)')
+        self.assertNotContains(tmo_dash, 'Yopilish %')
+        self.assertNotContains(tmo_dash, 'Ombordagi qoldiq')
+        self.assertContains(tmo_dash, 'Balans')
+        self.assertContains(tmo_dash, 'Rangi')
+
+        # Partiya qabul qilishda qo'lda kiritilgan `lot_color` va qator `color` saqlanib dashboardda chiqadi
+        self.client.post(reverse('tmo:receive_manual'), {
+            'mode': 'order',
+            'order_id': self.order.id,
+            'lot_code': 'CLR-01',
+            'lot_color': "To'q ko'k",
+            'balance_type': TmoLot.BalanceType.MAIN_ORDER,
+            'source': TmoLot.Source.DYE_HOUSE,
+            'line_idx': ['1'],
+            'line-1-order_item_id': self.item.id,
+            'line-1-batch_key': self.main_batch['key'],
+            'line-1-fabric_type': OrderItemFabric.FabricType.MAIN,
+            'line-1-fabric_name': 'Suprem',
+            'line-1-color': '',
+            'line-1-received_kg': '120',
+            'line-1-received_rolls': '5',
+        })
+        self.client.post(reverse('tmo:receive_manual'), {
+            'mode': 'order',
+            'order_id': self.order.id,
+            'lot_code': 'CLR-02',
+            'lot_color': 'Oq',
+            'balance_type': TmoLot.BalanceType.MAIN_ORDER,
+            'source': TmoLot.Source.DYE_HOUSE,
+            'line_idx': ['1'],
+            'line-1-order_item_id': self.item.id,
+            'line-1-batch_key': self.ribana_batch['key'],
+            'line-1-fabric_type': OrderItemFabric.FabricType.ACCESSORY,
+            'line-1-fabric_name': 'Ribana',
+            'line-1-color': 'Zumrad',
+            'line-1-received_kg': '80',
+            'line-1-received_rolls': '3',
+        })
+
+        dash = self.client.get(reverse('tmo:dashboard'))
+        self.assertContains(dash, '200.0 kg')
+        self.assertContains(dash, "To&#x27;q ko&#x27;k")
+        self.assertContains(dash, 'Zumrad')
+
+        # Kesimga 50 kg chiqarilganda zakazning "Balans" ustuni 150.0 kg ga tushadi
+        ln1 = TmoLotLine.objects.get(lot__lot_code='CLR-01')
+        self.client.post(reverse('tmo:measure_line', args=[ln1.id]), {
+            'gsm_sample_1': '180', 'gsm_sample_2': '180',
+            'width_sample_1': '185', 'width_sample_2': '185', 'width_sample_3': '185',
+        })
+        self.client.post(reverse('tmo:dispatch_cutting', args=[ln1.id]), {'kg': '50', 'rolls': '2'})
+        dash_after = self.client.get(reverse('tmo:dashboard'))
+        self.assertContains(dash_after, '150.0 kg')

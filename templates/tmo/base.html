@@ -15,29 +15,29 @@
 
 <body class="bg-slate-950 text-slate-100 min-h-screen">
     <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
-        <div class="px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-4">
-                <a href="{% url 'tmo:dashboard' %}" class="flex items-center gap-2.5">
-                    <span class="w-9 h-9 rounded-xl bg-sky-500 text-slate-950 flex items-center justify-center">
+        <div class="px-4 lg:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto">
+            <div class="flex items-center gap-3 shrink-0">
+                <a href="{% url 'tmo:dashboard' %}" class="flex items-center gap-2.5 shrink-0">
+                    <span class="w-9 h-9 rounded-xl bg-sky-500 text-slate-950 flex items-center justify-center shrink-0">
                         <i class="fa-solid fa-warehouse"></i>
                     </span>
-                    <span>
-                        <span class="block font-black text-white leading-tight">Tayyor Mato Ombori</span>
+                    <span class="whitespace-nowrap">
+                        <span class="block font-black text-white leading-tight text-sm sm:text-base">Tayyor Mato Ombori</span>
                         <span class="block text-[11px] text-sky-400 font-bold">TMO · Qabul · O'lchov · Chiqim</span>
                     </span>
                 </a>
-                <nav class="flex flex-wrap items-center gap-1.5">
+                <nav class="flex items-center gap-1 shrink-0">
                     {% with uname=request.resolver_match.url_name %}
                     <a href="{% url 'tmo:dashboard' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'dashboard' or uname == 'order_detail' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-bold whitespace-nowrap {% if uname == 'dashboard' or uname == 'order_detail' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-clipboard-list mr-1"></i> Zakaz matolari
                     </a>
                     <a href="{% url 'tmo:lots_list' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'lots_list' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-bold whitespace-nowrap {% if uname == 'lots_list' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-ruler-combined mr-1"></i> Partiyalar &amp; O'lchov
                     </a>
                     <a href="{% url 'tmo:dispatches' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-bold inline-flex items-center gap-1.5 {% if uname == 'dispatches' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 {% if uname == 'dispatches' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-right-left"></i> Kesim harakatlari
                         {% if badges.pending_dispatches %}
                         <span class="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">{{ badges.pending_dispatches }}</span>
@@ -47,35 +47,41 @@
                         {% endif %}
                     </a>
                     <a href="{% url 'tmo:other_balances' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'other_balances' or uname == 'leftovers' or uname == 'samples' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-bold whitespace-nowrap {% if uname == 'other_balances' or uname == 'leftovers' or uname == 'samples' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-layer-group mr-1"></i> Boshqa balans
                     </a>
                     <a href="{% url 'tmo:source_report' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'source_report' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-bold whitespace-nowrap {% if uname == 'source_report' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-chart-pie mr-1"></i> Qayerdan qancha
                     </a>
                     {% endwith %}
                 </nav>
             </div>
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="ml-auto flex items-center gap-2 shrink-0">
+                {% if request.user.is_superadmin %}
+                <a href="{% url 'superadmin_dashboard' %}"
+                    class="px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-xs font-bold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1.5 whitespace-nowrap"
+                    title="Super Admin">
+                    <i class="fa-solid fa-crown"></i>
+                    <span>Super Admin</span>
+                </a>
+                {% endif %}
                 <button type="button" id="tmo-header-receive-btn"
                     onclick="openTmoReceiveModal()"
-                    class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-yellow-500/20 border border-yellow-300 transition-colors cursor-pointer">
+                    class="px-3.5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-yellow-500/20 border border-yellow-300 transition-colors cursor-pointer whitespace-nowrap">
                     <i class="fa-solid fa-plus-circle text-slate-950"></i>
                     <span class="text-slate-950">Partiya qabul qilish</span>
                 </button>
-                {% include 'includes/theme_toggle.html' %}
-                {% if request.user.is_superadmin %}
-                <a href="{% url 'managers_new:order_list' %}" class="text-sm font-bold text-emerald-400 hover:text-emerald-300">
-                    <i class="fa-solid fa-file-signature mr-1"></i> Managerlar NEW
-                </a>
-                <a href="{% url 'superadmin_dashboard' %}" class="text-sm font-bold text-amber-400 hover:text-amber-300">
-                    <i class="fa-solid fa-crown mr-1"></i> Super Admin
-                </a>
-                {% endif %}
-                <span class="text-sm text-slate-300"><i class="fa-solid fa-user mr-1 text-sky-400"></i>{{ request.user.get_full_name|default:request.user.username }}</span>
-                <a href="{% url 'root_logout' %}" class="text-slate-400 hover:text-rose-400" title="Chiqish">
-                    <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                <button type="button" onclick="togglePayrollTheme()" onmousedown="event.preventDefault()"
+                    class="theme-toggle-btn w-9 h-9 rounded-xl flex items-center justify-center transition border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 hover:text-white shadow-sm cursor-pointer select-none shrink-0"
+                    title="Kun / Tun rejimini almashtirish" aria-label="Kun / Tun rejimini almashtirish">
+                    <i class="fa-solid fa-moon theme-icon-moon text-amber-400 text-sm"></i>
+                    <i class="fa-solid fa-sun theme-icon-sun text-amber-500 text-sm hidden"></i>
+                </button>
+                <a href="{% url 'root_logout' %}"
+                    class="w-9 h-9 rounded-xl flex items-center justify-center transition border border-slate-700 bg-slate-800/80 hover:bg-rose-600/80 text-slate-300 hover:text-white shadow-sm shrink-0"
+                    title="Chiqish" aria-label="Chiqish">
+                    <i class="fa-solid fa-arrow-right-from-bracket text-sm"></i>
                 </a>
             </div>
         </div>

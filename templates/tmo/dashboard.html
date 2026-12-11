@@ -29,15 +29,10 @@
 </div>
 
 <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-3">
-        <h1 class="text-xl font-black text-white">Zakazlar bo'yicha mato qabuli va holati</h1>
-        <button type="button" onclick="openTmoReceiveModal()" class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-yellow-500/20 cursor-pointer">
-            <i class="fa-solid fa-plus-circle text-slate-950"></i> <span class="text-slate-950">Yangi partiya qabul qilish</span>
-        </button>
-    </div>
+    <h1 class="text-xl font-black text-white">Zakazlar bo'yicha mato qabuli va holati</h1>
     <form method="GET" class="flex flex-wrap items-center gap-2">
-        <input type="text" name="q" value="{{ search }}" placeholder="Zakaz, mijoz yoki artikul..."
-            class="w-60 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500">
+        <input type="text" name="q" value="{{ search }}" placeholder="Zakaz, mijoz, artikul yoki rangi..."
+            class="w-64 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500">
         <select name="status" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
             <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Jarayondagi zakazlar</option>
             <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Tugatilganlar</option>
@@ -53,10 +48,8 @@
             <tr>
                 <th class="px-4 py-3 text-left">Zakaz</th>
                 <th class="px-4 py-3 text-left">Mijoz</th>
-                <th class="px-4 py-3 text-right">Reja (Tayyor kg)</th>
-                <th class="px-4 py-3 text-right">Asosiy qabul</th>
-                <th class="px-4 py-3 text-left">Yopilish %</th>
-                <th class="px-4 py-3 text-right">Ombordagi qoldiq</th>
+                <th class="px-4 py-3 text-right">Balans</th>
+                <th class="px-4 py-3 text-left">Rangi</th>
                 <th class="px-4 py-3 text-left">O'lchov holati</th>
                 <th class="px-4 py-3 text-right">Kirish</th>
             </tr>
@@ -68,21 +61,19 @@
                     <a href="{% url 'tmo:order_detail' o.id %}" class="hover:text-sky-300">{{ o.order_number }}</a>
                 </td>
                 <td class="px-4 py-3 text-slate-300">{{ o.client_name }}</td>
-                <td class="px-4 py-3 text-right text-slate-300">{{ o.fabric_closure.planned_kg|floatformat:1 }} kg</td>
-                <td class="px-4 py-3 text-right font-bold text-sky-300">{{ o.fabric_closure.received_kg|floatformat:1 }} kg</td>
-                <td class="px-4 py-3 text-xs">
-                    {% if o.fabric_closure.has_receipts %}
-                        <span class="px-2 py-0.5 rounded-lg font-black {% if o.fabric_closure.status == 'over' or o.fabric_closure.status == 'exact' %}bg-emerald-500/15 text-emerald-300{% else %}bg-amber-500/15 text-amber-300{% endif %}">
-                            {{ o.fabric_closure.closure_pct|floatformat:1 }}%
-                            {% if o.fabric_closure.diff_pct > 0 %}(+{{ o.fabric_closure.diff_pct|floatformat:1 }}%){% endif %}
-                        </span>
-                    {% else %}
-                        <span class="text-slate-500">Kutilmoqda</span>
-                    {% endif %}
+                <td class="px-4 py-3 text-right font-black text-sky-300 whitespace-nowrap">
+                    {{ o.tmo_stats.balance_kg|floatformat:1 }} kg
                 </td>
-                <td class="px-4 py-3 text-right text-xs">
-                    <div class="font-bold text-white">{{ o.tmo_stats.stock_kg|floatformat:1 }} kg</div>
-                    {% if o.tmo_stats.sample_kg %}<div class="text-purple-300">Namuna: {{ o.tmo_stats.sample_kg|floatformat:1 }} kg</div>{% endif %}
+                <td class="px-4 py-3 text-xs">
+                    {% if o.tmo_stats.colors %}
+                        <div class="flex flex-wrap gap-1.5">
+                            {% for c in o.tmo_stats.colors %}
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-bold">{{ c }}</span>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <span class="text-slate-500">—</span>
+                    {% endif %}
                 </td>
                 <td class="px-4 py-3 text-xs">
                     {% if o.tmo_stats.resting %}
@@ -97,13 +88,13 @@
                 </td>
                 <td class="px-4 py-3 text-right">
                     <a href="{% url 'tmo:order_detail' o.id %}" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">
-                        Partiyalar / Qabul
+                        Partiyalar
                     </a>
                 </td>
             </tr>
             {% empty %}
             <tr>
-                <td colspan="8" class="px-4 py-10 text-center text-slate-400">Zakaz topilmadi.</td>
+                <td colspan="6" class="px-4 py-10 text-center text-slate-400">Zakaz topilmadi.</td>
             </tr>
             {% endfor %}
         </tbody>
