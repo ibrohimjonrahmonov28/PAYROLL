@@ -1801,6 +1801,39 @@ def generate_month_to_date_excel_report(target_date: datetime.date = None) -> io
 
 
 
+def monthly_patok_norms(year: int, month: int, prog_map: dict) -> dict:
+    """
+    {(patok, kun): norma} — oylik Excel filial varaqlaridagi foiz uchun, 18:00 hisobot qoidasi bilan (faqat o'qiydi):
+    norma = o'sha kungi asosiy dazmol shablon qatorlari normalarining o'rtachasi (daily_dazmol.template_lines);
+    dazmoli yo'q, lekin kunlik yozuvi bor patok uchun — o'sha kungacha patok qabul qilgan oxirgi pastal modeli normasi.
+    """
+    import calendar
+    from production.daily_dazmol import compute_daily_dazmol, get_article_norm, get_day_window
+    from production.models import CuttingBatch
+
+    today = timezone.localdate()
+    norms = {}
+    for d_num in range(1, calendar.monthrange(year, month)[1] + 1):
+        day = datetime.date(year, month, d_num)
+        if day > today:
+            break
+        start, end = get_day_window(day)
+        dazmol = compute_daily_dazmol(start, end)
+        for sn in range(1, 41):
+            line_norms = [ln['norm'] for ln in dazmol.template_lines(sn) if ln['qty'] > 0 and ln['norm']]
+            if line_norms:
+                norms[(sn, d_num)] = sum(line_norms) / len(line_norms)
+            elif (sn, d_num) in prog_map:
+                batch = (CuttingBatch.objects.filter(assigned_screen=sn, accepted_at__lte=end,
+                                                     dispatch_status=CuttingBatch.DispatchStatus.ACCEPTED)
+                         .select_related('order_item__article__model').order_by('-accepted_at', '-id').first())
+                article = batch.order_item.article if batch and batch.order_item else None
+                if article:
+                    norms[(sn, d_num)] = get_article_norm(article)
+        del dazmol
+    return norms
+
+
 def generate_monthly_patok_production_excel(year: int, month: int) -> io.BytesIO:
     """
     Oy bo'yicha (1-kundan oxirgi kungacha) har bir patokning
@@ -1810,6 +1843,7 @@ def generate_monthly_patok_production_excel(year: int, month: int) -> io.BytesIO
     1. Жами фабрика (Кунлик жамланма)
     2. Косонсой тумани (К1..К13)
     3. Уйчи тумани (У1..У21+)
+    Filial varaqlarida har kun ichida Дазмол | Фоиз (18:00 hisobot normasiga nisbatan, monthly_patok_norms).
     """
     if not HAS_OPENPYXL:
         raise ImportError("Serverda 'openpyxl' kutubxonasi o'rnatilmagan.")
@@ -2005,159 +2039,122 @@ def generate_monthly_patok_production_excel(year: int, month: int) -> io.BytesIO
         ws1.column_dimensions[get_column_letter(idx)].width = w
 
     # -------------------------------------------------------------
-    # 2-VARAQ: КОСОНСОЙ ТУМАНИ (Патоклар кесимида)
+    # 2-3 VARAQLAR: FILIALLAR (Патоклар кесимида) — har kun ichida Дазмол | Фоиз (egasi talabi 2026-12-11):
+    # dazmol — muhrlangan DailyPatokProgress, foiz — o'sha kungi 18:00 hisobot normasiga nisbatan (monthly_patok_norms)
     # -------------------------------------------------------------
-    ws2 = wb.create_sheet(title="Косонсой тумани")
-    ws2.merge_cells('A1:P1')
-    ws2['A1'] = f"КОСОНСОЙ ФИЛИАЛИ — ПАТОКЛАР ОЙЛИК ИШЛАБ ЧИҚАРИШ ({month_name_uz} {year})"
-    ws2['A1'].font = font_title
-    ws2['A1'].alignment = align_center
+    norms = monthly_patok_norms(year, month, prog_map)
+    green_fill = PatternFill(start_color='DCFCE7', end_color='DCFCE7', fill_type='solid')
+    amber_fill = PatternFill(start_color='FEF3C7', end_color='FEF3C7', fill_type='solid')
+    red_fill = PatternFill(start_color='FEE2E2', end_color='FEE2E2', fill_type='solid')
 
-    # Sarlavhalar
-    headers_branch = ["Паток №"] + [f"{d_num}-кун\nДазмол" for d_num in days] + ["Жами Дазмол", "Ўртача Давомот", "Ўртача Қувват"]
-    ws2.row_dimensions[3].height = 28
-    for col_idx, h_text in enumerate(headers_branch, start=1):
-        c = ws2.cell(row=3, column=col_idx, value=h_text)
-        c.fill = header_fill_blue if col_idx == 1 or col_idx > len(days) + 1 else sub_header_fill
-        c.font = font_header if (col_idx == 1 or col_idx > len(days) + 1) else font_sub_header
-        c.alignment = align_center
-        c.border = cell_border
+    def foiz_of(sn, d_num):
+        p_obj, norm = prog_map.get((sn, d_num)), norms.get((sn, d_num))
+        if not norm or not p_obj:
+            return None
+        return p_obj.dazmol_qty / norm   # 18:00 hisobot: Фоиз = иш сони / o'rtacha norma
 
-    b_row = 4
-    for sn in range(1, 14):
-        patok_label = f"{sn}-паток"
-        p_dazmols = []
-        p_davomats = []
-        p_quvvats = []
+    def write_branch_sheet(ws, title, screens, header_fill, branch_totals):
+        tot_dazmol, avg_davomat, avg_quvvat = branch_totals
+        end_col = 1 + len(days) * 2 + 4
+        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=min(end_col, 16))
+        ws['A1'] = title
+        ws['A1'].font = font_title
+        ws['A1'].alignment = align_center
+        ws.row_dimensions[3].height = 22
+        ws.row_dimensions[4].height = 18
 
-        row_cells = [patok_label]
-        for d_num in days:
-            p_obj = prog_map.get((sn, d_num))
-            d_val = p_obj.dazmol_qty if p_obj else 0
-            p_dazmols.append(d_val)
-            if p_obj:
-                if p_obj.davomat > 0:
-                    p_davomats.append(p_obj.davomat)
-                if p_obj.patok_kpi > 0:
-                    p_quvvats.append(float(p_obj.patok_kpi))
-            row_cells.append(d_val if d_val > 0 else 0)
+        def head(row, col, text, fill, font, merge_to=None):
+            c = ws.cell(row=row, column=col, value=text)
+            c.fill, c.font, c.alignment, c.border = fill, font, align_center, cell_border
+            if merge_to:
+                ws.merge_cells(start_row=row, start_column=col, end_row=merge_to[0], end_column=merge_to[1])
+                for rr in range(row, merge_to[0] + 1):
+                    for cc in range(col, merge_to[1] + 1):
+                        ws.cell(row=rr, column=cc).border = cell_border
 
-        tot_p_d = sum(p_dazmols)
-        avg_p_dav = round(sum(p_davomats) / len(p_davomats), 1) if p_davomats else 0.0
-        avg_p_q = round(sum(p_quvvats) / len(p_quvvats), 1) if p_quvvats else 0.0
+        head(3, 1, "Паток №", header_fill, font_header, (4, 1))
+        for i, d_num in enumerate(days):
+            col = 2 + i * 2
+            head(3, col, f"{d_num}-кун", sub_header_fill, font_sub_header, (3, col + 1))
+            head(4, col, "Дазмол", sub_header_fill, font_sub_header)
+            head(4, col + 1, "Фоиз", sub_header_fill, font_sub_header)
+        tail = 2 + len(days) * 2
+        for j, text in enumerate(("Жами Дазмол", "Ўртача Фоиз", "Ўртача Давомот", "Ўртача Қувват")):
+            head(3, tail + j, text, header_fill, font_header, (4, tail + j))
 
-        row_cells.extend([tot_p_d, avg_p_dav, f"{avg_p_q:.1f}%"])
+        def put(row, col, value, fmt=None, font=font_data, fill=None, border=cell_border, align=align_center):
+            c = ws.cell(row=row, column=col, value=value)
+            c.font, c.alignment, c.border = font, align, border
+            if fmt:
+                c.number_format = fmt
+            if fill:
+                c.fill = fill
+            return c
 
-        for col_idx, v in enumerate(row_cells, start=1):
-            c = ws2.cell(row=b_row, column=col_idx, value=v)
-            c.font = font_data
-            c.alignment = align_center if col_idx != 1 else align_left
-            c.border = cell_border
-            if col_idx > 1 and col_idx <= len(days) + 2 and isinstance(v, (int, float)):
-                c.number_format = '#,##0'
+        def foiz_fill(value):
+            if value is None:
+                return None
+            return green_fill if value >= 1 else (amber_fill if value >= 0.8 else red_fill)
 
-        b_row += 1
+        row = 5
+        all_foiz = []
+        for sn in screens:
+            put(row, 1, f"{sn if sn <= 13 else sn - 13}-паток", align=align_left)
+            p_dazmols, p_davomats, p_quvvats, p_foiz = [], [], [], []
+            for i, d_num in enumerate(days):
+                col = 2 + i * 2
+                p_obj = prog_map.get((sn, d_num))
+                d_val = p_obj.dazmol_qty if p_obj else 0
+                p_dazmols.append(d_val)
+                if p_obj:
+                    if p_obj.davomat > 0:
+                        p_davomats.append(p_obj.davomat)
+                    if p_obj.patok_kpi > 0:
+                        p_quvvats.append(float(p_obj.patok_kpi))
+                fz = foiz_of(sn, d_num)
+                if fz is not None:
+                    p_foiz.append(fz)
+                put(row, col, d_val, '#,##0')
+                put(row, col + 1, round(fz, 3) if fz is not None else None, '0.0%', fill=foiz_fill(fz))
+            all_foiz.extend(p_foiz)
+            avg_fz = sum(p_foiz) / len(p_foiz) if p_foiz else None
+            put(row, tail, sum(p_dazmols), '#,##0')
+            put(row, tail + 1, round(avg_fz, 3) if avg_fz is not None else None, '0.0%', fill=foiz_fill(avg_fz))
+            put(row, tail + 2, round(sum(p_davomats) / len(p_davomats), 1) if p_davomats else 0.0)
+            avg_q = round(sum(p_quvvats) / len(p_quvvats), 1) if p_quvvats else 0.0
+            put(row, tail + 3, f"{avg_q:.1f}%")
+            row += 1
 
-    # Branch total row
-    tot_cells = ["ЖАМИ:"]
-    for d_num in days:
-        day_sum = sum(prog_map.get((sn, d_num)).dazmol_qty for sn in range(1, 14) if (sn, d_num) in prog_map)
-        tot_cells.append(day_sum)
+        # Filial jami: dazmol yig'indisi, foiz — shu kuni ishlagan patoklar foizining o'rtachasi (18:00 hisobot)
+        tot = dict(font=font_total, fill=total_fill, border=total_border)
+        put(row, 1, "ЖАМИ:", align=align_left, **tot)
+        for i, d_num in enumerate(days):
+            col = 2 + i * 2
+            put(row, col, sum(prog_map[(sn, d_num)].dazmol_qty for sn in screens if (sn, d_num) in prog_map),
+                '#,##0', **tot)
+            day_foiz = [f for f in (foiz_of(sn, d_num) for sn in screens) if f is not None]
+            put(row, col + 1, round(sum(day_foiz) / len(day_foiz), 3) if day_foiz else None, '0.0%', **tot)
+        put(row, tail, tot_dazmol, '#,##0', **tot)
+        put(row, tail + 1, round(sum(all_foiz) / len(all_foiz), 3) if all_foiz else None, '0.0%', **tot)
+        put(row, tail + 2, avg_davomat, **tot)
+        put(row, tail + 3, f"{avg_quvvat:.1f}%", **tot)
 
-    tot_cells.extend([tot_k_dazmol, avg_k_davomat, f"{avg_k_q:.1f}%"])
-    for col_idx, v in enumerate(tot_cells, start=1):
-        c = ws2.cell(row=b_row, column=col_idx, value=v)
-        c.font = font_total
-        c.fill = total_fill
-        c.border = total_border
-        c.alignment = align_center if col_idx != 1 else align_left
-        if isinstance(v, (int, float)):
-            c.number_format = '#,##0'
+        ws.column_dimensions['A'].width = 12
+        for i in range(len(days)):
+            ws.column_dimensions[get_column_letter(2 + i * 2)].width = 8
+            ws.column_dimensions[get_column_letter(3 + i * 2)].width = 7.5
+        for j, w in enumerate((13, 12, 14, 13)):
+            ws.column_dimensions[get_column_letter(tail + j)].width = w
+        ws.freeze_panes = ws.cell(row=5, column=2)
 
-    ws2.column_dimensions['A'].width = 12
-    for d_num in days:
-        ws2.column_dimensions[get_column_letter(d_num + 1)].width = 9
-    ws2.column_dimensions[get_column_letter(len(days) + 2)].width = 14
-    ws2.column_dimensions[get_column_letter(len(days) + 3)].width = 15
-    ws2.column_dimensions[get_column_letter(len(days) + 4)].width = 14
-
-    # -------------------------------------------------------------
-    # 3-VARAQ: УЙЧИ ТУМАНИ (Патоклар кесимида)
-    # -------------------------------------------------------------
-    ws3 = wb.create_sheet(title="Уйчи тумани")
-    ws3.merge_cells('A1:P1')
-    ws3['A1'] = f"УЙЧИ ФИЛИАЛИ — ПАТОКЛАР ОЙЛИК ИШЛАБ ЧИҚАРИШ ({month_name_uz} {year})"
-    ws3['A1'].font = font_title
-    ws3['A1'].alignment = align_center
-
-    ws3.row_dimensions[3].height = 28
-    for col_idx, h_text in enumerate(headers_branch, start=1):
-        c = ws3.cell(row=3, column=col_idx, value=h_text)
-        c.fill = header_fill_purple if col_idx == 1 or col_idx > len(days) + 1 else sub_header_fill
-        c.font = font_header if (col_idx == 1 or col_idx > len(days) + 1) else font_sub_header
-        c.alignment = align_center
-        c.border = cell_border
-
-    u_row = 4
+    write_branch_sheet(wb.create_sheet(title="Косонсой тумани"),
+                       f"КОСОНСОЙ ФИЛИАЛИ — ПАТОКЛАР ОЙЛИК ИШЛАБ ЧИҚАРИШ ({month_name_uz} {year})",
+                       list(range(1, 14)), header_fill_blue, (tot_k_dazmol, avg_k_davomat, avg_k_q))
     # U1..U21 doim; undan keyingi patoklar (U27 gacha) shu oyda ma'lumoti bo'lsa qo'shiladi — JAMI qatori bilan mos
     uychi_last_sn = max([34] + [sn for (sn, _d) in prog_map if 34 < sn <= 40])
-    for sn in range(14, uychi_last_sn + 1):
-        p_num = sn - 13
-        patok_label = f"{p_num}-паток"
-        p_dazmols = []
-        p_davomats = []
-        p_quvvats = []
-
-        row_cells = [patok_label]
-        for d_num in days:
-            p_obj = prog_map.get((sn, d_num))
-            d_val = p_obj.dazmol_qty if p_obj else 0
-            p_dazmols.append(d_val)
-            if p_obj:
-                if p_obj.davomat > 0:
-                    p_davomats.append(p_obj.davomat)
-                if p_obj.patok_kpi > 0:
-                    p_quvvats.append(float(p_obj.patok_kpi))
-            row_cells.append(d_val if d_val > 0 else 0)
-
-        tot_p_d = sum(p_dazmols)
-        avg_p_dav = round(sum(p_davomats) / len(p_davomats), 1) if p_davomats else 0.0
-        avg_p_q = round(sum(p_quvvats) / len(p_quvvats), 1) if p_quvvats else 0.0
-
-        row_cells.extend([tot_p_d, avg_p_dav, f"{avg_p_q:.1f}%"])
-
-        for col_idx, v in enumerate(row_cells, start=1):
-            c = ws3.cell(row=u_row, column=col_idx, value=v)
-            c.font = font_data
-            c.alignment = align_center if col_idx != 1 else align_left
-            c.border = cell_border
-            if col_idx > 1 and col_idx <= len(days) + 2 and isinstance(v, (int, float)):
-                c.number_format = '#,##0'
-
-        u_row += 1
-
-    # Uychi total row
-    tot_cells_u = ["ЖАМИ:"]
-    for d_num in days:
-        day_sum = sum(prog_map.get((sn, d_num)).dazmol_qty for sn in range(14, 41) if (sn, d_num) in prog_map)
-        tot_cells_u.append(day_sum)
-
-    tot_cells_u.extend([tot_u_dazmol, avg_u_davomat, f"{avg_u_q:.1f}%"])
-    for col_idx, v in enumerate(tot_cells_u, start=1):
-        c = ws3.cell(row=u_row, column=col_idx, value=v)
-        c.font = font_total
-        c.fill = total_fill
-        c.border = total_border
-        c.alignment = align_center if col_idx != 1 else align_left
-        if isinstance(v, (int, float)):
-            c.number_format = '#,##0'
-
-    ws3.column_dimensions['A'].width = 12
-    for d_num in days:
-        ws3.column_dimensions[get_column_letter(d_num + 1)].width = 9
-    ws3.column_dimensions[get_column_letter(len(days) + 2)].width = 14
-    ws3.column_dimensions[get_column_letter(len(days) + 3)].width = 15
-    ws3.column_dimensions[get_column_letter(len(days) + 4)].width = 14
+    write_branch_sheet(wb.create_sheet(title="Уйчи тумани"),
+                       f"УЙЧИ ФИЛИАЛИ — ПАТОКЛАР ОЙЛИК ИШЛАБ ЧИҚАРИШ ({month_name_uz} {year})",
+                       list(range(14, uychi_last_sn + 1)), header_fill_purple, (tot_u_dazmol, avg_u_davomat, avg_u_q))
 
     buf = io.BytesIO()
     try:

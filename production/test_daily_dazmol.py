@@ -417,12 +417,40 @@ class MonthlyExcelUychiRowsTest(TestCase):
 
         content = generate_monthly_patok_production_excel(2026, 10)
         ws = openpyxl.load_workbook(io.BytesIO(content.getvalue()))['Уйчи тумани']
-        labels = [ws.cell(row=r, column=1).value for r in range(4, ws.max_row + 1)]
+        labels = [ws.cell(row=r, column=1).value for r in range(5, ws.max_row + 1)]
         self.assertIn('23-паток', labels)
         self.assertNotIn('24-паток', labels)
 
-        total_row = 4 + labels.index('ЖАМИ:')
-        day_col = 1 + day.day
-        rows_sum = sum(ws.cell(row=r, column=day_col).value or 0 for r in range(4, total_row))
+        total_row = 5 + labels.index('ЖАМИ:')
+        day_col = 2 + (day.day - 1) * 2   # har kun: Дазмол | Фоиз
+        self.assertEqual((ws.cell(row=4, column=day_col).value, ws.cell(row=4, column=day_col + 1).value),
+                         ('Дазмол', 'Фоиз'))
+        rows_sum = sum(ws.cell(row=r, column=day_col).value or 0 for r in range(5, total_row))
         self.assertEqual(rows_sum, ws.cell(row=total_row, column=day_col).value)
         self.assertEqual(rows_sum, 140)
+
+
+class MonthlyExcelBranchFoizTest(TestCase):
+    """Oylik Excel filial varaqlari: har kun Дазмол | Фоиз, foiz = 18:00 hisobot foizi (egasi talabi 2026-12-11)."""
+    setUp = DailyDazmolRulesTest.setUp
+    _pastal = DailyDazmolRulesTest._pastal
+    _scan = DailyDazmolRulesTest._scan
+    _report_rows = DailyDazmolRulesTest._report_rows
+
+    def test_branch_sheet_foiz_equals_1800_report(self):
+        import openpyxl
+        from production.excel_reports import generate_monthly_patok_production_excel
+        today = timezone.localdate()
+        rows = self._report_rows(today)   # 18:00 hisobot DailyPatokProgress ni muhrlaydi
+        content = generate_monthly_patok_production_excel(today.year, today.month)
+        wb = openpyxl.load_workbook(io.BytesIO(content.getvalue()))
+        col = 2 + (today.day - 1) * 2
+        for sheet, sn, label in (('Косонсой тумани', 1, '1-паток'), ('Уйчи тумани', 14, '1-паток')):
+            ws = wb[sheet]
+            r = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 1).value == label)
+            self.assertEqual(ws.cell(r, col).value, rows[sn]['dazmol_total'])
+            self.assertAlmostEqual(ws.cell(r, col + 1).value * 100, rows[sn]['foiz'], places=1)
+            self.assertEqual(ws.cell(r, col + 1).number_format, '0.0%')
+        ws = wb['Косонсой тумани']
+        idle = next(r for r in range(5, ws.max_row + 1) if ws.cell(r, 1).value == '7-паток')
+        self.assertIsNone(ws.cell(idle, col + 1).value)   # ishlamagan patok — foiz bo'sh

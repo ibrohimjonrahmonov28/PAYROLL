@@ -332,6 +332,7 @@
    "production/print_urls.py",
    "production/print_views.py",
    "production/receipt_printing.py",
+   "production/repair_stats.py",
    "production/shifts.py",
    "production/static/brand/favicon.ico",
    "production/static/brand/terryjar-icon.svg",
@@ -343,7 +344,7 @@
    "production/tmo_urls.py",
    "production/tmo_views.py"
   ],
-  "lines": 5748,
+  "lines": 5844,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -366,7 +367,7 @@
    "production/excel_reports.py",
    "production/telegram_reports.py"
   ],
-  "lines": 3475,
+  "lines": 3472,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -631,7 +632,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18732,
+  "lines": 18760,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

@@ -114,6 +114,7 @@
    "production/print_urls.py",
    "production/print_views.py",
    "production/receipt_printing.py",
+   "production/repair_stats.py",
    "production/services.py",
    "production/sewing_pipeline_summary.py",
    "production/sewing_statistics_views.py",
@@ -394,6 +395,7 @@
     "production.services"
    ],
    "lazy": [
+    "production.daily_dazmol",
     "production.models",
     "production.taxlov_pay"
    ]
@@ -699,6 +701,11 @@
    "imports": [
     "production.models",
     "production.services"
+   ]
+  },
+  "production.repair_stats": {
+   "imports": [
+    "production.models"
    ]
   },
   "production.services": {

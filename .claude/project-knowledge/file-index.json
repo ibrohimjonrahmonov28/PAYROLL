@@ -33,7 +33,7 @@
   "CLAUDE.md": {
    "module": "ops",
    "lines": 226,
-   "sha256_16": "c06ae1c0df108f98"
+   "sha256_16": "f6de47645790414a"
   },
   "Dockerfile": {
    "module": "ops",
@@ -630,8 +630,8 @@
   },
   "production/excel_reports.py": {
    "module": "production.reports",
-   "lines": 2169,
-   "sha256_16": "58344ebb9548000c",
+   "lines": 2166,
+   "sha256_16": "deb2d87440bda3f0",
    "symbols": [
     "get_clean_worker_uid:21",
     "compact_ticket_ids:35",
@@ -642,7 +642,8 @@
     "generate_daily_excel_report:512",
     "_build_day_sheet:1155",
     "generate_month_to_date_excel_report:1439",
-    "generate_monthly_patok_production_excel:1804"
+    "monthly_patok_norms:1804",
+    "generate_monthly_patok_production_excel:1837"
    ]
   },
   "production/gift_urls.py": {
@@ -1495,6 +1496,17 @@
     "build_test_receipt:169"
    ]
   },
+  "production/repair_stats.py": {
+   "module": "production.platform",
+   "lines": 96,
+   "sha256_16": "966d6b7d8db35eb0",
+   "symbols": [
+    "month_window:25",
+    "_piece_tickets:34",
+    "open_repairs_by_worker:46",
+    "attach_repair_counts:87"
+   ]
+  },
   "production/services.py": {
    "module": "production.services",
    "lines": 535,
@@ -1701,11 +1713,12 @@
   },
   "production/test_daily_dazmol.py": {
    "module": "tests",
-   "lines": 429,
-   "sha256_16": "00c78c6efa00329f",
+   "lines": 457,
+   "sha256_16": "78a6b1f4f55da78c",
    "symbols": [
     "DailyDazmolRulesTest:19",
-    "MonthlyExcelUychiRowsTest:407"
+    "MonthlyExcelUychiRowsTest:407",
+    "MonthlyExcelBranchFoizTest:433"
    ]
   },
   "production/test_gifts.py": {
@@ -2694,7 +2707,7 @@
   "templates/screens/monitor.html": {
    "module": "templates",
    "lines": 664,
-   "sha256_16": "a6a5e4db91f7927f"
+   "sha256_16": "4643fef5374cbb0f"
   },
   "templates/screens/overview.html": {
    "module": "templates",
