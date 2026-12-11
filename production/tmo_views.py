@@ -330,6 +330,14 @@ def _extract_post_lines(request, default_type=OrderItemFabric.FabricType.MAIN):
     return rows
 
 
+def _receivable_orders_qs():
+    """Partiya qabul qilishda faqat menejer tomonidan «Jarayonda» (IN_PROGRESS) deb belgilangan zakazlar chiqadi."""
+    return Order.objects.filter(
+        is_new_flow=True,
+        status=Order.Status.IN_PROGRESS,
+    ).order_by('-created_at', '-id')
+
+
 @tmo_required
 def tmo_dashboard(request):
     search = request.GET.get('q', '').strip()
@@ -339,11 +347,23 @@ def tmo_dashboard(request):
     if status_filter == 'completed':
         orders_qs = orders_qs.filter(status=Order.Status.COMPLETED)
     elif status_filter == 'all':
-        orders_qs = orders_qs.exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
+        orders_qs = (
+            orders_qs.exclude(status__in=[Order.Status.DRAFT, Order.Status.CANCELLED])
+            .filter(~Q(status=Order.Status.ARCHIVED) | Q(tmo_lots__isnull=False))
+            .distinct()
+        )
     else:
         status_filter = 'active'
-        orders_qs = orders_qs.filter(
-            status__in=[Order.Status.IN_PROGRESS, Order.Status.CONFIRMED, Order.Status.IN_CUTTING, Order.Status.IN_SEWING]
+        orders_qs = (
+            orders_qs.exclude(status__in=[Order.Status.DRAFT, Order.Status.CANCELLED])
+            .filter(
+                Q(status=Order.Status.IN_PROGRESS)
+                | Q(
+                    tmo_lots__balance_type=TmoLot.BalanceType.MAIN_ORDER,
+                    tmo_lots__lines__current_kg__gt=0,
+                )
+            )
+            .distinct()
         )
 
     if search:
@@ -440,6 +460,7 @@ def tmo_order_detail(request, order_id):
 
     return render(request, 'tmo/order_detail.html', {
         'order': order,
+        'can_receive_lot': order.status == Order.Status.IN_PROGRESS,
         'fabric_batches': fabric_plan['batches'],
         'fabric_summary': fabric_plan['summary'],
         'intake_articles': intake_articles,
@@ -806,9 +827,7 @@ def tmo_other_balances_view(request, default_balance_code=None):
     lines = _annotate_lines(qs[:200])
     all_stock_total = sum((b.stock_kg for b in balances), ZERO)
     stock_total = selected_balance.stock_kg if selected_balance is not None else all_stock_total
-    orders = Order.objects.filter(is_new_flow=True).exclude(
-        status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED]
-    ).order_by('-created_at')[:100]
+    orders = _receivable_orders_qs()[:300]
 
     return render(request, 'tmo/other_balances.html', {
         'balances': balances,
@@ -904,17 +923,13 @@ def tmo_receive_hub_view(request):
     if mode not in ('order', 'other'):
         mode = 'order'
 
-    orders = list(
-        Order.objects.filter(is_new_flow=True)
-        .exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
-        .order_by('-created_at', '-id')[:100]
-    )
+    orders = list(_receivable_orders_qs()[:300])
     order_param = (request.GET.get('order') or '').strip()
     selected_order = None
     intake_articles = []
     intake_rows = []
     if order_param.isdigit():
-        selected_order = Order.objects.filter(id=int(order_param), is_new_flow=True).first()
+        selected_order = _receivable_orders_qs().filter(id=int(order_param)).first()
         if selected_order is not None:
             intake_articles, intake_rows = _build_order_article_intake_groups(selected_order)
 
@@ -940,14 +955,10 @@ def tmo_receive_hub_view(request):
 
 @tmo_required
 def tmo_receive_context_api(request):
-    """Headerdagi bloklovchi 'Partiya qabul qilish' modali uchun zakazlar, artikullar (matolari bilan) va balanslar API."""
-    orders_qs = (
-        Order.objects.filter(is_new_flow=True)
-        .exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
-        .order_by('-created_at', '-id')[:100]
-    )
+    """Headerdagi bloklovchi 'Partiya qabul qilish' modali uchun faqat «Jarayonda» zakazlar, artikullar va balanslar API."""
+    orders_qs = _receivable_orders_qs()[:300]
     order_id = (request.GET.get('order_id') or '').strip()
-    selected_order = Order.objects.filter(id=int(order_id), is_new_flow=True).first() if order_id.isdigit() else None
+    selected_order = _receivable_orders_qs().filter(id=int(order_id)).first() if order_id.isdigit() else None
 
     payload = {
         'today_iso': timezone.localdate().isoformat(),

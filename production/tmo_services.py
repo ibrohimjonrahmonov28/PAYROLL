@@ -389,9 +389,11 @@ def receive_order_lot(
     received_date=None,
     note='',
 ):
-    """Zakaz bo'yicha partiya qabuli: Asosiy zakaz yoki istalgan Boshqa balansga (Namuna, Ostatka, erkin) tushadi."""
+    """Zakaz bo'yicha partiya qabuli: faqat «Jarayonda» zakazlar uchun Asosiy zakaz yoki Boshqa balansga tushadi."""
     if order is None:
         raise TmoError("Zakaz tanlanishi shart.")
+    if order.status != TmoLot._meta.get_field('order').remote_field.model.Status.IN_PROGRESS:
+        raise TmoError("Faqat menejer tomonidan «Jarayonda» deb belgilangan zakazlarga partiya qabul qilish mumkin.")
     if source not in (TmoLot.Source.DYE_HOUSE, TmoLot.Source.PURCHASE):
         raise TmoError("Manba 'Bo'yoqxona (Barkas)' yoki 'Ko'chadan sotib olingan' bo'lishi kerak.")
 
@@ -451,6 +453,8 @@ def receive_balance_lot(
     `require_origin` (balans sahifasidagi qabul) bo'lsa «qayerdan keldi» (supplier_name) majburiy."""
     if balance is None or not balance.is_active:
         raise TmoError("Faol balans tanlanishi shart.")
+    if order is not None and order.status != TmoLot._meta.get_field('order').remote_field.model.Status.IN_PROGRESS:
+        raise TmoError("Faqat menejer tomonidan «Jarayonda» deb belgilangan zakazni tanlash mumkin.")
     if require_origin and not str(supplier_name or '').strip():
         raise TmoError("Qayerdan kelganini yozing (masalan: Kesim bo'limi, K3 patok, ombor).")
     r_date = received_date if isinstance(received_date, datetime.date) else parse_date_or_today(received_date)

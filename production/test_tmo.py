@@ -520,6 +520,7 @@ class TmoSourceReportTest(TestCase):
 class TmoArticleReceiveModalTest(TestCase):
     """Artikul bo'yicha TMO qabuli va headerdagi sariq bloklovchi modal testlari."""
     setUp = TmoModuleTests.setUp
+    _receive_order = TmoModuleTests._receive_order
 
     def test_header_yellow_button_locked_modal_and_article_grouped_api(self):
         # 1-zakaz ichiga xuddi shunday matoli 2-artikul (M2) qo'shamiz
@@ -665,3 +666,67 @@ class TmoArticleReceiveModalTest(TestCase):
         self.client.post(reverse('tmo:dispatch_cutting', args=[ln1.id]), {'kg': '50', 'rolls': '2'})
         dash_after = self.client.get(reverse('tmo:dashboard'))
         self.assertContains(dash_after, '150.0 kg')
+
+    def test_receive_only_in_progress_orders_and_existing_stock_persists_when_completed(self):
+        draft_ord = Order.objects.create(
+            order_number='TMO-DRAFT-1', client_name='Draft Co', total_quantity=100,
+            is_new_flow=True, manager=self.manager, status=Order.Status.DRAFT,
+        )
+        done_empty_ord = Order.objects.create(
+            order_number='TMO-DONE-0', client_name='Done Empty', total_quantity=100,
+            is_new_flow=True, manager=self.manager, status=Order.Status.COMPLETED,
+        )
+        archived_ord = Order.objects.create(
+            order_number='TMO-ARCH-0', client_name='Arch Co', total_quantity=100,
+            is_new_flow=True, manager=self.manager, status=Order.Status.ARCHIVED,
+        )
+
+        self.client.force_login(self.tmo)
+
+        # 1. Qabul qilish API va sahifasida FAQAT menejer "Jarayonda" (IN_PROGRESS) qilgan zakaz chiqadi
+        ctx = self.client.get(reverse('tmo:receive_context_api')).json()
+        listed_numbers = [o['order_number'] for o in ctx['orders']]
+        self.assertEqual(listed_numbers, ['TMO-ORD-01'])
+
+        # Qoralama yoki Tugatilgan zakazga yangi partiya qabul qilish serverda ham rad etiladi
+        for bad_ord in (draft_ord, done_empty_ord, archived_ord):
+            self.client.post(reverse('tmo:receive_manual'), {
+                'mode': 'order',
+                'order_id': bad_ord.id,
+                'lot_code': f'BAD-{bad_ord.id}',
+                'balance_type': TmoLot.BalanceType.MAIN_ORDER,
+                'source': TmoLot.Source.DYE_HOUSE,
+                'line_idx': ['1'],
+                'line-1-fabric_type': OrderItemFabric.FabricType.MAIN,
+                'line-1-fabric_name': 'Suprem',
+                'line-1-received_kg': '50',
+                'line-1-received_rolls': '2',
+            })
+            self.assertFalse(TmoLot.objects.filter(order=bad_ord).exists())
+
+        # 2. Jarayondagi zakazga mato qabul qilinadi (140 kg)
+        self._receive_order(lot_code='STAY-01', **{'line-1-received_kg': '140', 'line-1-received_rolls': '6'})
+        self.assertTrue(TmoLotLine.objects.filter(lot__lot_code='STAY-01', current_kg=Decimal('140.00')).exists())
+
+        # Keyinchalik menejer zakazni "Tugatildi" (yoki "Arxiv") qilsa:
+        # - Yangi partiya qabul qilish ro'yxatidan chiqib ketadi;
+        # - Lekin skladda mavjud partiyalar dashboard, partiyalar ro'yxati va zakaz sahifasida TURAVERADI!
+        self.order.status = Order.Status.COMPLETED
+        self.order.save(update_fields=['status'])
+
+        ctx_after = self.client.get(reverse('tmo:receive_context_api')).json()
+        self.assertEqual(ctx_after['orders'], [])
+
+        dash = self.client.get(reverse('tmo:dashboard'))
+        self.assertContains(dash, 'TMO-ORD-01')
+        self.assertContains(dash, '140.0 kg')
+        self.assertNotContains(dash, 'TMO-DRAFT-1')
+        self.assertNotContains(dash, 'TMO-DONE-0')
+
+        detail = self.client.get(reverse('tmo:order_detail', args=[self.order.id]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'STAY-01')
+        self.assertNotContains(detail, 'action="' + reverse('tmo:receive_order_lot', args=[self.order.id]) + '"')
+
+        lots_page = self.client.get(reverse('tmo:lots_list'))
+        self.assertContains(lots_page, 'STAY-01')

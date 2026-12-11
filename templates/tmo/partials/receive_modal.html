@@ -6,7 +6,7 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
 {% endcomment %}
 <div id="tmo-receive-modal"
     data-api-url="{% url 'tmo:receive_context_api' %}"
-    data-default-order-id="{% if order and order.is_new_flow %}{{ order.id }}{% endif %}"
+    data-default-order-id="{% if order and order.is_new_flow and order.status == 'IN_PROGRESS' %}{{ order.id }}{% endif %}"
     class="hidden fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-5">
     <div class="bg-slate-900 border-2 border-yellow-400/70 rounded-2xl max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
         onclick="event.stopPropagation()">
@@ -62,17 +62,26 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
-                    <label class="block text-sm">
-                        <span class="block text-xs font-bold text-yellow-300 uppercase mb-1">1. Zakazni tanlang *</span>
-                        <select name="order_id" id="trm-order-select" onchange="onTrmOrderChange(this.value)"
-                            class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold">
-                            <option value="">Yuklanmoqda...</option>
-                        </select>
-                    </label>
-                    <label class="block text-sm">
-                        <span class="block text-xs font-bold text-yellow-300 uppercase mb-1">2. Artikulni tanlang *</span>
+                    <div class="block text-sm space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-yellow-300 uppercase">1. Zakazni tanlang (faqat Jarayonda) *</span>
+                            <span id="trm-orders-count" class="text-[11px] font-bold text-emerald-300"></span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="trm-order-search" oninput="filterTrmOrders(this.value)"
+                                onkeydown="onTrmOrderSearchKeydown(event)"
+                                placeholder="Zakaz № yoki mijozni qidirish..."
+                                class="w-48 sm:w-56 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-yellow-400 focus:outline-none">
+                            <select name="order_id" id="trm-order-select" onchange="onTrmOrderChange(this.value)"
+                                class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold">
+                                <option value="">Yuklanmoqda...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label class="block text-sm space-y-1.5">
+                        <span class="block text-xs font-bold text-yellow-300 uppercase">2. Artikulni tanlang *</span>
                         <select id="trm-article-select" onchange="selectTrmArticle(this.value)"
-                            class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" disabled>
+                            class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" disabled>
                             <option value="">Avval zakazni tanlang...</option>
                         </select>
                     </label>
@@ -287,6 +296,51 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
         });
     };
 
+    function renderOrderOptions(filterText) {
+        const orderSel = document.getElementById('trm-order-select');
+        const cntEl = document.getElementById('trm-orders-count');
+        if (!orderSel || !trmContext) return;
+        const allOrders = trmContext.orders || [];
+        const q = String(filterText || '').trim().toLowerCase();
+        const prevVal = orderSel.value;
+        const matched = q
+            ? allOrders.filter(o =>
+                String(o.order_number || '').toLowerCase().includes(q)
+                || String(o.client_name || '').toLowerCase().includes(q)
+            )
+            : allOrders;
+
+        if (cntEl) {
+            cntEl.textContent = q ? `${matched.length} / ${allOrders.length} ta` : `Jarayonda: ${allOrders.length} ta`;
+        }
+
+        let opts = matched.length
+            ? '<option value="">— Zakazni tanlang —</option>'
+            : '<option value="">Mos «Jarayonda» zakaz topilmadi</option>';
+        matched.forEach(o => {
+            opts += `<option value="${esc(o.id)}">${esc(o.order_number)} · ${esc(o.client_name)}</option>`;
+        });
+        orderSel.innerHTML = opts;
+        if (prevVal && matched.some(o => String(o.id) === String(prevVal))) {
+            orderSel.value = prevVal;
+        }
+    }
+
+    window.filterTrmOrders = function (query) {
+        renderOrderOptions(query);
+    };
+
+    window.onTrmOrderSearchKeydown = function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const sel = document.getElementById('trm-order-select');
+            if (sel && sel.options.length === 2 && sel.options[1].value) {
+                sel.value = sel.options[1].value;
+                onTrmOrderChange(sel.value);
+            }
+        }
+    };
+
     function populateBaseContext(data) {
         trmContext = data;
         const orderDate = document.getElementById('trm-order-date');
@@ -294,17 +348,10 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
         if (orderDate && !orderDate.value) orderDate.value = data.today_iso || '';
         if (otherDate && !otherDate.value) otherDate.value = data.today_iso || '';
 
-        const orderSel = document.getElementById('trm-order-select');
+        const searchEl = document.getElementById('trm-order-search');
+        renderOrderOptions(searchEl ? searchEl.value : '');
+
         const otherOrderSel = document.getElementById('trm-other-order');
-        if (orderSel) {
-            const prevVal = orderSel.value;
-            let opts = '<option value="">— Zakazni tanlang —</option>';
-            (data.orders || []).forEach(o => {
-                opts += `<option value="${esc(o.id)}">${esc(o.order_number)} · ${esc(o.client_name)} (${esc(o.status_label)})</option>`;
-            });
-            orderSel.innerHTML = opts;
-            if (prevVal) orderSel.value = prevVal;
-        }
         if (otherOrderSel) {
             let opts = '<option value="">— Zakazsiz —</option>';
             (data.orders || []).forEach(o => {
@@ -586,6 +633,10 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
         const apiUrl = modal.dataset.apiUrl;
         const targetOrderId = opts.orderId || modal.dataset.defaultOrderId || '';
         const targetArtId = opts.orderItemId || '';
+        if (targetOrderId) {
+            const searchEl = document.getElementById('trm-order-search');
+            if (searchEl) searchEl.value = '';
+        }
 
         if (!trmContext) {
             try {

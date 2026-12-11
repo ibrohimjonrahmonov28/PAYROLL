@@ -88,7 +88,8 @@
 </div>
 {% endif %}
 
-<!-- Yangi partiya qabul qilish formasi -->
+<!-- Yangi partiya qabul qilish formasi (faqat «Jarayonda» zakazlar uchun) -->
+{% if can_receive_lot %}
 <form method="POST" action="{% url 'tmo:receive_order_lot' order.id %}" class="bg-slate-900 border border-sky-700/50 rounded-2xl p-5 space-y-4">
     {% csrf_token %}
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -216,6 +217,12 @@
         </button>
     </div>
 </form>
+{% else %}
+<div class="bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3.5 text-xs text-slate-300 flex items-center gap-2.5">
+    <i class="fa-solid fa-circle-info text-amber-400"></i>
+    <span>Bu zakaz menejer tomonidan <b>«{{ order.get_status_display }}»</b> holatiga o'tkazilgan — yangi partiya qabul qilinmaydi, lekin omborda mavjud partiyalar saqlanib turadi.</span>
+</div>
+{% endif %}
 
 <!-- Qabul qilingan partiya qatorlari -->
 <div id="tmo-lots" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">

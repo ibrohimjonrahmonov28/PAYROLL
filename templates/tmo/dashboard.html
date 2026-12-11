@@ -34,9 +34,9 @@
         <input type="text" name="q" value="{{ search }}" placeholder="Zakaz, mijoz, artikul yoki rangi..."
             class="w-64 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500">
         <select name="status" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
-            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Jarayondagi zakazlar</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Jarayonda va qoldig'i borlar</option>
             <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Tugatilganlar</option>
-            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Barcha faol (Qoralama ham)</option>
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Barcha zakazlar</option>
         </select>
         <button class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white">Qidirish</button>
     </form>
@@ -59,6 +59,9 @@
             <tr class="hover:bg-slate-800/40">
                 <td class="px-4 py-3 font-black text-white">
                     <a href="{% url 'tmo:order_detail' o.id %}" class="hover:text-sky-300">{{ o.order_number }}</a>
+                    {% if o.status != 'IN_PROGRESS' %}
+                    <span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-400">{{ o.get_status_display }}</span>
+                    {% endif %}
                 </td>
                 <td class="px-4 py-3 text-slate-300">{{ o.client_name }}</td>
                 <td class="px-4 py-3 text-right font-black text-sky-300 whitespace-nowrap">
