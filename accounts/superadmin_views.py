@@ -3257,6 +3257,11 @@ def superadmin_worker_history(request, worker_id: int):
         'grand_total_income': grand_total_income,
         'daily_bonus_amount': daily_bonus_amount,
     }
+    # TV ekrandagi "Ta'mir" sonining tafsiloti (egasi 2026-12-11): bugungi holat, joriy oy — TV bilan bir xil manba
+    from production.repair_stats import open_repairs_for_worker
+    open_repairs = open_repairs_for_worker(worker.id)
+    context['open_repairs'] = open_repairs
+    context['open_repairs_total'] = sum(r['pieces'] for r in open_repairs)
     return render(request, 'superadmin/worker_history.html', context)
 
 

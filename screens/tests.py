@@ -389,6 +389,49 @@ class ScreenOpenRepairsTest(TestCase):
         self.assertNotContains(page, 'Tizim holati')
         self.assertNotContains(page, 'Sdelshina')
 
+    def test_worker_profile_lists_open_repairs_matching_tv(self):
+        """Xodim profili: TV dagi ta'mir sonining tafsiloti (egasi 2026-12-11) — jami TV bilan teng."""
+        from production.models import RepairReceipt
+        from production.repair_stats import open_repairs_by_worker, open_repairs_for_worker
+        cache.clear()
+        now = timezone.now()
+        t1 = Ticket.objects.create(box=self.box, article_operation=self.art_op_sewing, quantity=50,
+                                   price_per_unit=Decimal('1000'), total_amount=Decimal('50000'), worker=self.worker1,
+                                   status=Ticket.Status.SCANNED, scanned_at=now, screen_number=1)
+        t2 = Ticket.objects.create(box=self.box, article_operation=self.art_op_dazmol, quantity=50,
+                                   price_per_unit=Decimal('500'), total_amount=Decimal('25000'), worker=self.worker2,
+                                   status=Ticket.Status.SCANNED, scanned_at=now, screen_number=1)
+        RepairReceipt.objects.create(box=self.box, cycle=1, quantity=3, operator_name='OTK Dilnoza', details=[
+            {'number': 1, 'operations': ['1 TOMON YELKA', 'DAZMOL'], 'workers': ['Zuxra Sattorova', 'Ziyoda Qosimova'],
+             'ticket_ids': [t1.id, t2.id]},
+            {'number': 2, 'operations': ['1 TOMON YELKA'], 'workers': ['Zuxra Sattorova'], 'ticket_ids': [t1.id]},
+            {'number': 3, 'operations': ['DAZMOL'], 'workers': ['Ziyoda Qosimova'], 'ticket_ids': [t2.id]},
+        ])
+        RepairReceipt.objects.create(box=self.box, cycle=2, quantity=1, details=[
+            {'number': 1, 'operations': ['DAZMOL'], 'workers': ['Ziyoda Qosimova']}])
+
+        tv = open_repairs_by_worker()
+        for worker in (self.worker1, self.worker2):
+            rows = open_repairs_for_worker(worker.id)
+            self.assertEqual(sum(r['pieces'] for r in rows), tv.get(worker.id, 0))
+        rows1 = open_repairs_for_worker(self.worker1.id)
+        self.assertEqual(len(rows1), 1)
+        r = rows1[0]
+        self.assertEqual((r['pieces'], r['receipt_qty'], r['cycle'], r['box_code'], r['otk']),
+                         (2, 3, 1, self.box.box_code, 'OTK Dilnoza'))
+        self.assertEqual(r['operations'], [('1 TOMON YELKA', 2)])
+        rows2 = open_repairs_for_worker(self.worker2.id)
+        self.assertEqual(sum(x['pieces'] for x in rows2), 3)          # 1-chekdan 2, 2-chekdan (eski) 1
+        self.assertEqual([x['cycle'] for x in sorted(rows2, key=lambda x: x['cycle'])], [1, 2])
+
+        self.client.force_login(self.superadmin)
+        page = self.client.get(f'/superadmin/workers/{self.worker1.id}/history/')
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'id="open-repairs"')
+        self.assertContains(page, self.box.box_code)
+        self.assertContains(page, '1 TOMON YELKA')
+        self.assertEqual(page.context['open_repairs_total'], tv[self.worker1.id])
+
     def test_work_from_previous_month_is_not_counted(self):
         from datetime import timedelta
         from production.models import RepairReceipt

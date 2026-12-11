@@ -163,6 +163,75 @@
 
     </div>
 
+    <!-- OCHIQ TA'MIRLAR: TV ekrandagi "Ta'mir" sonining tafsiloti (egasi 2026-12-11) -->
+    <div id="open-repairs" class="bg-slate-900 border {% if open_repairs_total %}border-amber-500/40{% else %}border-slate-800{% endif %} rounded-2xl overflow-hidden shadow-xl">
+        <div class="p-4 bg-slate-950/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-screwdriver-wrench text-amber-400"></i>
+                <h3 class="text-sm font-bold text-white">Ochiq ta'mirlar — TV ekrandagi son</h3>
+                <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 text-sm font-black font-mono">{{ open_repairs_total }} dona</span>
+            </div>
+            <span class="text-[11px] text-slate-400">OTK ta'mirga bergan, hali qaytmagan · joriy oy · bugungi holat</span>
+        </div>
+        {% if open_repairs %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="bg-slate-950 text-slate-400 text-xs uppercase font-bold tracking-wider border-b border-slate-800">
+                        <th class="py-3 px-3">Berilgan</th>
+                        <th class="py-3 px-3">Pastal</th>
+                        <th class="py-3 px-3">Zakaz / Model</th>
+                        <th class="py-3 px-3">Quti</th>
+                        <th class="py-3 px-3 text-center">Razmer</th>
+                        <th class="py-3 px-3 text-center">Patok</th>
+                        <th class="py-3 px-3">Operatsiya (nuqson)</th>
+                        <th class="py-3 px-3 text-center">Dona</th>
+                        <th class="py-3 px-3">OTK · Chek</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800 text-slate-200">
+                    {% for r in open_repairs %}
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-2.5 px-3 whitespace-nowrap">
+                            <div class="font-bold">{{ r.created_at|date:"d.m.Y" }}</div>
+                            <div class="text-[11px] text-slate-500 font-mono">{{ r.created_at|date:"H:i" }}</div>
+                        </td>
+                        <td class="py-2.5 px-3 font-mono font-bold text-cyan-300 whitespace-nowrap">{{ r.pastal }}</td>
+                        <td class="py-2.5 px-3">
+                            <div class="font-semibold">#{{ r.order_number }}</div>
+                            <div class="text-[11px] text-slate-400">{{ r.model }}</div>
+                        </td>
+                        <td class="py-2.5 px-3 whitespace-nowrap">
+                            <div class="font-bold">№{{ r.box_number }}</div>
+                            <div class="text-[11px] text-slate-500 font-mono">{{ r.box_code }}</div>
+                        </td>
+                        <td class="py-2.5 px-3 text-center font-bold">{{ r.razmer }}</td>
+                        <td class="py-2.5 px-3 text-center font-mono font-bold">{{ r.patok }}</td>
+                        <td class="py-2.5 px-3">
+                            {% for name, qty in r.operations %}
+                            <span class="inline-flex items-center gap-1 mr-1 mb-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-semibold">{{ name }}{% if qty > 1 %} <b class="font-mono">×{{ qty }}</b>{% endif %}</span>
+                            {% endfor %}
+                        </td>
+                        <td class="py-2.5 px-3 text-center">
+                            <span class="text-lg font-black text-amber-300 font-mono">{{ r.pieces }}</span>
+                            {% if r.receipt_qty != r.pieces %}<div class="text-[10px] text-slate-500">chekda {{ r.receipt_qty }}</div>{% endif %}
+                        </td>
+                        <td class="py-2.5 px-3">
+                            <div class="text-xs">{{ r.otk }}</div>
+                            <div class="text-[11px] text-slate-500 font-mono">{{ r.cycle }}-ta'mir</div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-5 text-sm text-slate-400 flex items-center gap-2">
+            <i class="fa-solid fa-circle-check text-emerald-400"></i> Hozir ochiq ta'mir yo'q.
+        </div>
+        {% endif %}
+    </div>
+
     <!-- DAILY PERFORMANCE TABLE -->
     <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
         <div class="p-4 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between">
