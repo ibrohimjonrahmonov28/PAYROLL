@@ -154,9 +154,8 @@
                     <td colspan="6" class="px-2.5 py-2 text-xs">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <span class="px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-black mr-2">{{ art.index }}-artikul: {{ art.article_code }}</span>
-                                <span class="font-bold text-white">{{ art.article_name }}</span>
-                                <span class="text-slate-400 ml-2">Reja: <b class="text-white">{{ art.planned_kg|floatformat:1 }} kg</b> · Qabul: <b class="text-sky-300">{{ art.received_kg|floatformat:1 }} kg</b></span>
+                                <span class="px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-black mr-2">{{ art.article_code }}</span>
+                                <span class="text-slate-400">Reja: <b class="text-white">{{ art.planned_kg|floatformat:1 }} kg</b> · Qabul: <b class="text-sky-300">{{ art.received_kg|floatformat:1 }} kg</b></span>
                             </div>
                             <button type="button" onclick="openTmoReceiveModal({ orderId: {{ order.id }}, orderItemId: {{ art.order_item_id }} })"
                                 class="px-2.5 py-1 rounded-lg bg-yellow-400/15 hover:bg-yellow-400 text-yellow-300 hover:text-slate-950 border border-yellow-400/40 text-[11px] font-black cursor-pointer">

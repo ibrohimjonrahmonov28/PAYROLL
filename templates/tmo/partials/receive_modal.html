@@ -413,11 +413,8 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
 
         artSel.disabled = false;
         let selHtml = '';
-        if (trmArticles.length > 1) {
-            selHtml += '<option value="ALL">Barcha artikullar (' + trmArticles.length + ' ta)</option>';
-        }
         trmArticles.forEach(a => {
-            selHtml += `<option value="${esc(a.order_item_id)}">${esc(a.index)}-artikul: ${esc(a.article_code)} · ${esc(a.article_name)} (${esc(a.quantity)} dona)</option>`;
+            selHtml += `<option value="${esc(a.order_item_id)}">${esc(a.article_code)}</option>`;
         });
         artSel.innerHTML = selHtml;
 
@@ -430,9 +427,8 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
             hdr.className = 'bg-slate-800/40';
             hdr.innerHTML = `
                 <td colspan="6" class="px-2.5 py-2 text-xs">
-                    <span class="px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-black mr-2">${esc(art.index)}-artikul: ${esc(art.article_code)}</span>
-                    <span class="font-bold text-white">${esc(art.article_name)}</span>
-                    <span class="text-slate-400 ml-2">Reja: <b class="text-white">${fmtKg(art.planned_kg)} kg</b> · Qabul: <b class="text-sky-300">${fmtKg(art.received_kg)} kg</b></span>
+                    <span class="px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-black mr-2">${esc(art.article_code)}</span>
+                    <span class="text-slate-400">Reja: <b class="text-white">${fmtKg(art.planned_kg)} kg</b> · Qabul: <b class="text-sky-300">${fmtKg(art.received_kg)} kg</b></span>
                 </td>
             `;
             tbody.appendChild(hdr);
@@ -494,11 +490,8 @@ TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
         });
 
         let pillsHtml = '';
-        if (trmArticles.length > 1) {
-            pillsHtml += `<button type="button" data-art-pill="ALL" onclick="selectTrmArticle('ALL')" class="trm-art-pill px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">Barchasi (${trmArticles.length})</button>`;
-        }
         trmArticles.forEach(a => {
-            pillsHtml += `<button type="button" data-art-pill="${esc(a.order_item_id)}" onclick="selectTrmArticle('${esc(a.order_item_id)}')" class="trm-art-pill px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">${esc(a.index)}. ${esc(a.article_code)}</button>`;
+            pillsHtml += `<button type="button" data-art-pill="${esc(a.order_item_id)}" onclick="selectTrmArticle('${esc(a.order_item_id)}')" class="trm-art-pill px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">${esc(a.article_code)}</button>`;
         });
         pillsWrap.innerHTML = pillsHtml;
 
