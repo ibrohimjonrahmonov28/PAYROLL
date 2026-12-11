@@ -1,6 +1,6 @@
 {
  "_note": "Generated from Django's URL resolver (authoritative). Paths are full; 'name' is reverse() name incl. namespace. Access is additionally filtered by accounts/middleware.py allow-lists per role.",
- "route_count": 326,
+ "route_count": 325,
  "routes": [
   {
    "path": "/favicon.ico",
@@ -275,15 +275,6 @@
    "path": "/sewing-statistics/daily-report/export-monthly/",
    "name": "production:export_monthly_daily_report_excel",
    "view": "production.sewing_statistics_views.export_monthly_daily_report_excel",
-   "urlconf": "production.urls",
-   "decorators": [
-    "manager_or_superadmin_required"
-   ]
-  },
-  {
-   "path": "/sewing-statistics/daily-report/export-patok-norma/",
-   "name": "production:export_monthly_patok_norm_excel",
-   "view": "production.sewing_statistics_views.export_monthly_patok_norm_excel",
    "urlconf": "production.urls",
    "decorators": [
     "manager_or_superadmin_required"
