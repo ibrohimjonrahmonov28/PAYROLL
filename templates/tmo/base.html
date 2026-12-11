@@ -54,6 +54,10 @@
                         class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'other_balances' or uname == 'leftovers' or uname == 'samples' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-layer-group mr-1"></i> Boshqa balans
                     </a>
+                    <a href="{% url 'tmo:source_report' %}"
+                        class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'source_report' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                        <i class="fa-solid fa-chart-pie mr-1"></i> Qayerdan qancha
+                    </a>
                     {% endwith %}
                 </nav>
             </div>

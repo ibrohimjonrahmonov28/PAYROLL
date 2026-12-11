@@ -446,3 +446,72 @@ class TmoBalanceSimpleReceiveTest(TestCase):
         self.assertContains(page, "«Kesim ostatkasi» balansiga qabul")
         self.assertContains(page, 'Qayerdan keldi *')
         self.assertNotContains(page, 'line-0-composition')
+
+
+class TmoSourceReportTest(TestCase):
+    """Oylik "Qayerdan qancha" hisoboti (egasi C20, 2026-12-11)."""
+    setUp = TmoModuleTests.setUp
+    _receive_order = TmoModuleTests._receive_order
+
+    def _internal_lot(self, code, source, kg, date):
+        lot = TmoLot.objects.create(lot_code=code, stream=TmoLot.Stream.LEFTOVER,
+                                    balance_type=TmoLot.BalanceType.LEFTOVER, source=source, received_date=date)
+        TmoLotLine.objects.create(lot=lot, fabric_name='Suprem', received_kg=Decimal(kg), current_kg=Decimal(kg))
+
+    def test_month_report_by_source_supplier_and_order(self):
+        import datetime
+        from production.tmo_report import build_source_report
+
+        self.client.force_login(self.tmo)
+        self._receive_order()                                            # Bo'yoqxona: 420 kg (09.12)
+        self._receive_order(**{                                          # Sotib olingan: 100 + 20 kg (10.12)
+            'lot_code': 'B-102', 'source': TmoLot.Source.PURCHASE, 'supplier_name': 'Ali Tekstil',
+            'received_date': '2026-12-10', 'line-1-received_kg': '100', 'line-1-received_rolls': '4',
+            'line-2-received_kg': '20', 'line-2-received_rolls': '2',
+        })
+        self._receive_order(**{                                          # o'sha yetkazib beruvchi, boshqacha yozilgan
+            'lot_code': 'B-103', 'source': TmoLot.Source.PURCHASE, 'supplier_name': '  ali   tekstil ',
+            'received_date': '2026-12-11', 'line-1-received_kg': '30', 'line-1-received_rolls': '1',
+        })
+        self._receive_order(**{'lot_code': 'B-NOV', 'received_date': '2026-11-20', 'line-1-received_kg': '999'})
+        self._internal_lot('OST-1', TmoLot.Source.INITIAL_STOCK, '50', datetime.date(2026, 12, 5))
+
+        r = build_source_report(datetime.date(2026, 12, 1))
+        t = r['totals']
+        self.assertEqual((t['external_kg'], t['dye_kg'], t['purchase_kg'], t['internal_kg']),
+                         (Decimal('570'), Decimal('420'), Decimal('150'), Decimal('50')))
+        self.assertEqual((t['dye_pct'], t['purchase_pct']), (Decimal('73.7'), Decimal('26.3')))
+        self.assertEqual((t['external_lots'], t['external_rolls']), (3, 25))
+        self.assertEqual(t['external_acc_kg'], Decimal('20'))
+
+        rows = [(g['label'], g['total_kg'], g['lots_count']) for g in r['external_rows']]
+        self.assertEqual(rows, [('Fargona Boyoq', Decimal('420'), 1), ('Ali Tekstil', Decimal('150'), 2)])
+        self.assertEqual([g['source'] for g in r['internal_rows']], [TmoLot.Source.INITIAL_STOCK])
+
+        [o] = r['order_rows']
+        self.assertEqual((o['order'].id, o['dye_kg'], o['purchase_kg'], o['month_kg']),
+                         (self.order.id, Decimal('420'), Decimal('150'), Decimal('570')))
+        self.assertEqual(o['closure']['received_kg'], Decimal('1569'))   # butun zakaz bo'yicha (noyabr ham)
+
+        page = self.client.get(reverse('tmo:source_report'), {'oy': '2026-12'})
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'Ali Tekstil')
+        self.assertContains(page, '73.7%')
+        self.assertContains(page, 'Dekabr 2026')
+
+        xlsx = self.client.get(reverse('tmo:source_report'), {'oy': '2026-12', 'format': 'xlsx'})
+        self.assertEqual(xlsx['Content-Type'],
+                         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        from io import BytesIO
+        from openpyxl import load_workbook
+        wb = load_workbook(BytesIO(xlsx.content))
+        self.assertEqual(wb.sheetnames, ['Qayerdan qancha', 'Zakazlar'])
+        self.assertEqual(wb['Qayerdan qancha']['A5'].value, 'Fargona Boyoq')
+
+    def test_empty_month_and_bad_param_and_access(self):
+        self.client.force_login(self.tmo)
+        page = self.client.get(reverse('tmo:source_report'), {'oy': 'xato'})
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "tashqaridan mato qabul qilinmagan")
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get(reverse('tmo:source_report')).status_code, 302)

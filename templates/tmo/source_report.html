@@ -1,0 +1,189 @@
+{% extends 'tmo/base.html' %}
+{% comment %}
+TMO oylik "Qayerdan qancha" hisoboti (egasi C20; production/tmo_report.py).
+Tashqaridan kelgan (Bo'yoqxona + sotib olingan) — asosiy raqam va ulush %; ichki kirim alohida, qo'shilmaydi.
+{% endcomment %}
+
+{% block title %}Qayerdan qancha — {{ report.label }} — TMO{% endblock %}
+
+{% block content %}
+{% with t=report.totals %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="text-xl font-black text-white">Qayerdan qancha mato keldi</h1>
+        <p class="text-sm text-slate-400">{{ report.label }} · {{ report.first|date:"d.m.Y" }} – {{ report.last|date:"d.m.Y" }} · partiyaning qabul sanasi bo'yicha</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="?oy={{ prev_month }}" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-300 hover:bg-slate-800" title="Oldingi oy">
+            <i class="fa-solid fa-chevron-left"></i>
+        </a>
+        <form method="GET" class="flex items-center gap-2">
+            <input type="month" name="oy" value="{{ month_value }}" onchange="this.form.submit()"
+                class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+        </form>
+        {% if next_month %}
+        <a href="?oy={{ next_month }}" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-300 hover:bg-slate-800" title="Keyingi oy">
+            <i class="fa-solid fa-chevron-right"></i>
+        </a>
+        {% endif %}
+        <a href="?oy={{ month_value }}&format=xlsx" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white">
+            <i class="fa-solid fa-file-excel mr-1"></i> Excel
+        </a>
+    </div>
+</div>
+
+<!-- KPI -->
+<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="bg-slate-900 border border-sky-500/40 rounded-2xl p-4">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-sky-300">Tashqaridan kelgan mato</div>
+        <div class="mt-1 text-3xl font-black text-white">{{ t.external_kg|floatformat:1 }} <span class="text-base text-slate-400">kg</span></div>
+        <div class="text-xs text-slate-400 mt-1">{{ t.external_lots }} partiya · {{ t.external_rolls }} rulon</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Bo'yoqxona (Barkas)</div>
+        <div class="mt-1 text-3xl font-black text-white">{{ t.dye_kg|floatformat:1 }} <span class="text-base text-slate-400">kg</span></div>
+        <div class="mt-2 h-2 rounded-full bg-slate-950 overflow-hidden"><div class="h-full bg-indigo-400" style="width: {{ t.dye_pct|floatformat:0 }}%"></div></div>
+        <div class="text-xs text-slate-400 mt-1">{{ t.dye_pct }}% ulush</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Ko'chadan sotib olingan</div>
+        <div class="mt-1 text-3xl font-black text-white">{{ t.purchase_kg|floatformat:1 }} <span class="text-base text-slate-400">kg</span></div>
+        <div class="mt-2 h-2 rounded-full bg-slate-950 overflow-hidden"><div class="h-full bg-amber-400" style="width: {{ t.purchase_pct|floatformat:0 }}%"></div></div>
+        <div class="text-xs text-slate-400 mt-1">{{ t.purchase_pct }}% ulush</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ichki kirim</div>
+        <div class="mt-1 text-3xl font-black text-slate-300">{{ t.internal_kg|floatformat:1 }} <span class="text-base text-slate-500">kg</span></div>
+        <div class="text-xs text-slate-500 mt-1">Boshlang'ich qoldiq, bo'limdan qaytgan, o'tkazma — yuqoridagiga qo'shilmagan</div>
+    </div>
+</div>
+
+<!-- MANBALAR -->
+<div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+    <div class="p-4 border-b border-slate-800 flex items-center gap-2">
+        <i class="fa-solid fa-truck-ramp-box text-sky-400"></i>
+        <h2 class="text-sm font-bold text-white">Manba / yetkazib beruvchi bo'yicha</h2>
+    </div>
+    {% if report.external_rows %}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="bg-slate-950 text-slate-400 text-xs uppercase font-bold tracking-wider">
+                    <th class="py-3 px-4 text-left">Manba</th>
+                    <th class="py-3 px-3 text-left">Turi</th>
+                    <th class="py-3 px-3 text-right">Partiyalar</th>
+                    <th class="py-3 px-3 text-right">Rulon</th>
+                    <th class="py-3 px-3 text-right">Asosiy mato, kg</th>
+                    <th class="py-3 px-3 text-right">Aksesuar, kg</th>
+                    <th class="py-3 px-3 text-right">Jami, kg</th>
+                    <th class="py-3 px-4 text-left min-w-[160px]">Ulush</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-200">
+                {% for g in report.external_rows %}
+                <tr class="hover:bg-slate-800/40">
+                    <td class="py-2.5 px-4 font-bold text-white">{{ g.label }}</td>
+                    <td class="py-2.5 px-3 text-xs {% if g.source == 'DYE_HOUSE' %}text-indigo-300{% else %}text-amber-300{% endif %}">{{ g.source_display }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ g.lots_count }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ g.rolls }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ g.main_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono text-slate-400">{{ g.acc_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono font-black text-white">{{ g.total_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-4">
+                        <div class="flex items-center gap-2">
+                            <div class="flex-1 h-2 rounded-full bg-slate-950 overflow-hidden">
+                                <div class="h-full {% if g.source == 'DYE_HOUSE' %}bg-indigo-400{% else %}bg-amber-400{% endif %}" style="width: {{ g.share_pct|floatformat:0 }}%"></div>
+                            </div>
+                            <span class="w-12 text-right font-mono text-xs font-bold">{{ g.share_pct }}%</span>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+                <tr class="bg-slate-950/70 font-black text-white">
+                    <td class="py-2.5 px-4">JAMI</td>
+                    <td></td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ t.external_lots }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ t.external_rolls }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ t.external_main_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ t.external_acc_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ t.external_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-4 text-xs text-slate-400">100%</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="p-5 text-sm text-slate-400">Bu oyda tashqaridan mato qabul qilinmagan.</div>
+    {% endif %}
+
+    {% if report.internal_rows %}
+    <div class="border-t border-slate-800 p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Ichki kirim (tashqaridan kelganga qo'shilmagan)</div>
+        <div class="flex flex-wrap gap-2">
+            {% for g in report.internal_rows %}
+            <span class="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-300">
+                {{ g.label }}: <b class="font-mono text-white">{{ g.total_kg|floatformat:1 }} kg</b>
+                <span class="text-xs text-slate-500">· {{ g.lots_count }} partiya</span>
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ZAKAZLAR -->
+<div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+    <div class="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+            <i class="fa-solid fa-clipboard-list text-emerald-400"></i>
+            <h2 class="text-sm font-bold text-white">Zakazlar bo'yicha</h2>
+        </div>
+        <span class="text-[11px] text-slate-400">Reja va bajarilish % — zakazning butun mato buyurtmasi bo'yicha (shu oy bilan cheklanmagan)</span>
+    </div>
+    {% if report.order_rows %}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="bg-slate-950 text-slate-400 text-xs uppercase font-bold tracking-wider">
+                    <th class="py-3 px-4 text-left">Zakaz</th>
+                    <th class="py-3 px-3 text-right">Partiyalar</th>
+                    <th class="py-3 px-3 text-right">Bo'yoqxona, kg</th>
+                    <th class="py-3 px-3 text-right">Sotib olingan, kg</th>
+                    <th class="py-3 px-3 text-right">Shu oy jami, kg</th>
+                    <th class="py-3 px-3 text-right">Reja, kg</th>
+                    <th class="py-3 px-3 text-right">Jami kelgan, kg</th>
+                    <th class="py-3 px-4 text-left min-w-[170px]">Bajarilish</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-200">
+                {% for o in report.order_rows %}
+                <tr class="hover:bg-slate-800/40">
+                    <td class="py-2.5 px-4">
+                        <a href="{% url 'tmo:order_detail' o.order.id %}" class="font-bold text-sky-300 hover:underline">#{{ o.order.order_number }}</a>
+                        {% if o.order.client_name %}<div class="text-[11px] text-slate-400">{{ o.order.client_name }}</div>{% endif %}
+                    </td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ o.lots_count }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ o.dye_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ o.purchase_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono font-black text-white">{{ o.month_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono text-slate-400">{{ o.closure.planned_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">{{ o.closure.received_kg|floatformat:1 }}</td>
+                    <td class="py-2.5 px-4">
+                        <div class="flex items-center gap-2">
+                            <div class="flex-1 h-2 rounded-full bg-slate-950 overflow-hidden">
+                                <div class="h-full {% if o.closure.status == 'over' %}bg-rose-400{% elif o.closure.status == 'exact' %}bg-emerald-400{% else %}bg-sky-400{% endif %}" style="width: {{ o.closure.bar_pct|floatformat:0 }}%"></div>
+                            </div>
+                            <span class="w-14 text-right font-mono text-xs font-bold {% if o.closure.status == 'over' %}text-rose-300{% endif %}">{{ o.closure.closure_pct }}%</span>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="p-5 text-sm text-slate-400">Bu oyda zakazlar uchun mato qabul qilinmagan.</div>
+    {% endif %}
+</div>
+{% endwith %}
+{% endblock %}

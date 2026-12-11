@@ -7,6 +7,7 @@ Tayyor Mato Ombori (TMO) views:
 - /tmo/dispatches/ — Kesim bilan "Orada" turgan yuklar va qaytish tasdiqlari;
 - /tmo/balances/ — Boshqa balanslar (Ostatka, Namuna va sklad masteri ochadigan erkin balanslar; 0 bo'lsagina o'chiriladi).
 """
+import datetime
 import functools
 from collections import defaultdict
 from decimal import Decimal
@@ -927,3 +928,32 @@ def tmo_receive_sample(request):
     except TmoError as exc:
         messages.error(request, str(exc))
     return redirect('tmo:samples')
+
+
+@tmo_required
+def tmo_source_report(request):
+    """Oylik "Qayerdan qancha" hisoboti (egasi C20): manba/yetkazib beruvchi bo'yicha kg va zakazlar kesimi."""
+    from django.http import HttpResponse
+
+    from production.tmo_report import build_source_report, parse_month, source_report_xlsx
+
+    first = parse_month(request.GET.get('oy'), today=timezone.localdate())
+    report = build_source_report(first)
+    if request.GET.get('format') == 'xlsx':
+        response = HttpResponse(
+            source_report_xlsx(report),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = f'attachment; filename="TMO_qayerdan_qancha_{first:%Y-%m}.xlsx"'
+        return response
+
+    prev_month = (first - datetime.timedelta(days=1)).replace(day=1)
+    next_month = (first + datetime.timedelta(days=32)).replace(day=1)
+    this_month = timezone.localdate().replace(day=1)
+    return render(request, 'tmo/source_report.html', {
+        'report': report,
+        'month_value': f"{first:%Y-%m}",
+        'prev_month': f"{prev_month:%Y-%m}",
+        'next_month': f"{next_month:%Y-%m}" if next_month <= this_month else '',
+        'badges': _nav_badges(),
+    })

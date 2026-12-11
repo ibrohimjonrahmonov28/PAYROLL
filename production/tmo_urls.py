@@ -27,4 +27,5 @@ urlpatterns = [
     path('leftovers/receive/', views.tmo_receive_leftover, name='receive_leftover'),
     path('samples/', views.tmo_samples_view, name='samples'),
     path('samples/receive/', views.tmo_receive_sample, name='receive_sample'),
+    path('report/', views.tmo_source_report, name='source_report'),
 ]
