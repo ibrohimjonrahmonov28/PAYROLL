@@ -31,9 +31,9 @@
 <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-xl font-black text-white">Zakazlar bo'yicha mato qabuli va holati</h1>
-        <a href="{% url 'tmo:receive' %}" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-sky-500/10">
-            <i class="fa-solid fa-plus-circle"></i> Yangi partiya qabul qilish
-        </a>
+        <button type="button" onclick="openTmoReceiveModal()" class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-yellow-500/20 cursor-pointer">
+            <i class="fa-solid fa-plus-circle text-slate-950"></i> <span class="text-slate-950">Yangi partiya qabul qilish</span>
+        </button>
     </div>
     <form method="GET" class="flex flex-wrap items-center gap-2">
         <input type="text" name="q" value="{{ search }}" placeholder="Zakaz, mijoz yoki artikul..."

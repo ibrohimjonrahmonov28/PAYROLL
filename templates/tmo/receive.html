@@ -163,10 +163,19 @@
                 </tr>
             </thead>
             <tbody id="hub-order-rows" class="divide-y divide-slate-800">
-                {% for r in intake_rows %}
+                {% for art in intake_articles %}
+                <tr class="bg-slate-800/40">
+                    <td colspan="6" class="px-2.5 py-2 text-xs">
+                        <span class="px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-black mr-2">{{ art.index }}-artikul: {{ art.article_code }}</span>
+                        <span class="font-bold text-white">{{ art.article_name }}</span>
+                        <span class="text-slate-400 ml-2">Reja: <b class="text-white">{{ art.planned_kg|floatformat:1 }} kg</b> · Qabul: <b class="text-sky-300">{{ art.received_kg|floatformat:1 }} kg</b></span>
+                    </td>
+                </tr>
+                {% for r in art.rows %}
                 <tr>
                     <td class="px-2.5 py-2">
                         <input type="hidden" name="line_idx" value="{{ r.idx }}">
+                        <input type="hidden" name="line-{{ r.idx }}-order_item_id" value="{{ r.order_item_id }}">
                         <input type="hidden" name="line-{{ r.idx }}-batch_key" value="{{ r.batch_key }}">
                         <input type="hidden" name="line-{{ r.idx }}-fabric_type" value="{{ r.fabric_type }}">
                         <input type="hidden" name="line-{{ r.idx }}-fabric_name" value="{{ r.fabric_name }}">
@@ -178,6 +187,7 @@
                         <span class="px-2 py-0.5 rounded text-[11px] font-bold {% if r.fabric_type == 'ACCESSORY' %}bg-amber-500/20 text-amber-300{% else %}bg-emerald-500/15 text-emerald-300{% endif %}">
                             {{ r.fabric_type_label }}
                         </span>
+                        <div class="text-[11px] text-yellow-300/90 font-bold mt-0.5">{{ art.article_code }}</div>
                     </td>
                     <td class="px-2.5 py-2 font-bold text-white">{{ r.fabric_name }}</td>
                     <td class="px-2.5 py-2 text-xs text-slate-300">{{ r.factory_color_code }} {{ r.color }} {% if r.planned_width_cm %}· {{ r.planned_width_cm }} sm{% endif %} {% if r.planned_gsm %}· {{ r.planned_gsm }} gr{% endif %}</td>
@@ -194,6 +204,7 @@
                             class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right">
                     </td>
                 </tr>
+                {% endfor %}
                 {% endfor %}
             </tbody>
         </table>

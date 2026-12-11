@@ -9,17 +9,23 @@ Tayyor Mato Ombori (TMO) views:
 """
 import datetime
 import functools
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from decimal import Decimal
 
 from django.contrib import messages
 from django.db.models import Count, Q, Sum
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from production.manager_new_fabrics import build_order_fabric_batches, order_fabric_closure_map
+from production.manager_new_fabrics import (
+    _unique_ordered,
+    build_order_fabric_batches,
+    fabric_batch_key,
+    order_fabric_closure_map,
+)
 from production.models import Order, OrderItemFabric, TmoBalance, TmoLot, TmoLotLine, TmoMovement
 from production.tmo_services import (
     TmoError,
@@ -145,6 +151,7 @@ def _build_order_intake_rows(order, measured_by_batch=None):
         )
         intake_rows.append({
             'idx': str(b['index']),
+            'order_item_id': '',
             'batch_key': b['key'],
             'fabric_type': f_type,
             'fabric_type_label': 'Aksesuar' if f_type == OrderItemFabric.FabricType.ACCESSORY else 'Asosiy mato',
@@ -159,6 +166,119 @@ def _build_order_intake_rows(order, measured_by_batch=None):
             'remaining_kg': b['remaining_kg'],
         })
     return fabric_plan, intake_rows
+
+
+def _build_order_article_intake_groups(order):
+    """
+    Zakaz ichidagi artikullar (OrderItem) bo'yicha TMO qabul qatorlarini tayyorlaydi.
+    Bitta artikul ichida bir xil (eni + gr/m2 + rang kodi + tarkib) mato va aksesuar birlashadi,
+    lekin har bir artikul alohida guruh sifatida turadi (`order_item_id`).
+    """
+    items = list(order.items.select_related('article').prefetch_related('fabrics').order_by('id'))
+    received_by_item_batch = defaultdict(lambda: ZERO)
+    for row in (
+        TmoLotLine.objects.filter(
+            lot__order=order,
+            lot__balance_type=TmoLot.BalanceType.MAIN_ORDER,
+            order_item__isnull=False,
+        )
+        .values('order_item_id', 'batch_key')
+        .annotate(s=Sum('received_kg'))
+    ):
+        received_by_item_batch[(row['order_item_id'], row['batch_key'])] += row['s'] or ZERO
+
+    article_groups = []
+    flat_rows = []
+    row_counter = 0
+
+    for art_idx, item in enumerate(items, start=1):
+        groups = OrderedDict()
+        for fabric in item.fabrics.all():
+            key, can_merge = fabric_batch_key(fabric)
+            group = groups.get(key)
+            if group is None:
+                group = {
+                    'key': key,
+                    'can_merge': can_merge,
+                    'width_cm': fabric.width_cm,
+                    'density_gsm': fabric.density_gsm,
+                    'color': fabric.color or '',
+                    'factory_color_code': fabric.factory_color_code or '',
+                    'composition': fabric.composition or '',
+                    'names': [],
+                    'planned_finished_kg': ZERO,
+                    'has_main': False,
+                    'has_accessory': False,
+                }
+                groups[key] = group
+            else:
+                if not group['color'] and fabric.color:
+                    group['color'] = fabric.color
+                if not group['factory_color_code'] and fabric.factory_color_code:
+                    group['factory_color_code'] = fabric.factory_color_code
+                if not group['composition'] and fabric.composition:
+                    group['composition'] = fabric.composition
+
+            group['names'].append(fabric.name)
+            group['planned_finished_kg'] += fabric.finished_kg
+            if fabric.fabric_type == OrderItemFabric.FabricType.ACCESSORY:
+                group['has_accessory'] = True
+            else:
+                group['has_main'] = True
+
+        art_rows = []
+        art_planned = ZERO
+        art_received = ZERO
+        for group in groups.values():
+            row_counter += 1
+            f_type = (
+                OrderItemFabric.FabricType.ACCESSORY
+                if group['has_accessory'] and not group['has_main']
+                else OrderItemFabric.FabricType.MAIN
+            )
+            rec_kg = received_by_item_batch.get((item.id, group['key']), ZERO)
+            planned_kg = group['planned_finished_kg']
+            rem_kg = max(ZERO, planned_kg - rec_kg)
+            art_planned += planned_kg
+            art_received += rec_kg
+
+            entry = {
+                'idx': f"a{row_counter}",
+                'order_item_id': item.id,
+                'article_code': item.article_code,
+                'article_name': item.article.name if item.article_id else '',
+                'batch_key': group['key'],
+                'fabric_type': f_type,
+                'fabric_type_label': 'Aksesuar' if f_type == OrderItemFabric.FabricType.ACCESSORY else 'Asosiy mato',
+                'fabric_name': ' + '.join(_unique_ordered(group['names'])),
+                'is_merged': len(group['names']) > 1,
+                'color': group['color'],
+                'factory_color_code': group['factory_color_code'],
+                'composition': group['composition'],
+                'planned_width_cm': group['width_cm'] or '',
+                'planned_gsm': group['density_gsm'] or '',
+                'planned_finished_kg': planned_kg,
+                'received_kg': rec_kg,
+                'remaining_kg': rem_kg,
+            }
+            art_rows.append(entry)
+            flat_rows.append(entry)
+
+        article_groups.append({
+            'index': art_idx,
+            'item': item,
+            'order_item_id': item.id,
+            'article_code': item.article_code,
+            'article_name': item.article.name if item.article_id else '',
+            'quantity': item.quantity,
+            'prosjyot': item.prosjyot or item.quantity,
+            'planned_kg': art_planned,
+            'received_kg': art_received,
+            'remaining_kg': max(ZERO, art_planned - art_received),
+            'rows': art_rows,
+        })
+
+    return article_groups, flat_rows
 
 
 def _annotate_lines(lines):
@@ -193,6 +313,7 @@ def _extract_post_lines(request, default_type=OrderItemFabric.FabricType.MAIN):
     rows = []
     for idx in request.POST.getlist('line_idx'):
         rows.append({
+            'order_item_id': (request.POST.get(f'line-{idx}-order_item_id') or '').strip(),
             'batch_key': (request.POST.get(f'line-{idx}-batch_key') or '').strip(),
             'fabric_type': (request.POST.get(f'line-{idx}-fabric_type') or default_type).strip(),
             'fabric_name': (request.POST.get(f'line-{idx}-fabric_name') or '').strip(),
@@ -269,7 +390,7 @@ def tmo_order_detail(request, order_id):
 
     lines_qs = (
         TmoLotLine.objects.filter(lot__order=order)
-        .select_related('lot', 'lot__custom_balance', 'lot__created_by', 'measured_by')
+        .select_related('lot', 'lot__custom_balance', 'lot__created_by', 'order_item', 'order_item__article', 'measured_by')
         .order_by('-lot__received_date', '-lot_id', 'id')
     )
     lines = _annotate_lines(lines_qs)
@@ -283,7 +404,8 @@ def tmo_order_detail(request, order_id):
                 'min_width_cm': ln.min_width_cm,
             }
 
-    fabric_plan, intake_rows = _build_order_intake_rows(order, measured_by_batch=measured_by_batch)
+    fabric_plan, _ = _build_order_intake_rows(order, measured_by_batch=measured_by_batch)
+    intake_articles, intake_rows = _build_order_article_intake_groups(order)
 
     order_stock_kg = sum((ln.current_kg or ZERO for ln in lines if ln.lot.balance_type == TmoLot.BalanceType.MAIN_ORDER), ZERO)
     other_order_kg = sum((ln.current_kg or ZERO for ln in lines if ln.lot.balance_type != TmoLot.BalanceType.MAIN_ORDER), ZERO)
@@ -297,6 +419,7 @@ def tmo_order_detail(request, order_id):
         'order': order,
         'fabric_batches': fabric_plan['batches'],
         'fabric_summary': fabric_plan['summary'],
+        'intake_articles': intake_articles,
         'intake_rows': intake_rows,
         'lines': lines,
         'order_stock_kg': order_stock_kg,
@@ -350,7 +473,7 @@ def tmo_lots_list(request):
     state = request.GET.get('holat', '').strip()
     q = request.GET.get('q', '').strip()
 
-    qs = TmoLotLine.objects.select_related('lot', 'lot__order', 'lot__custom_balance', 'measured_by').order_by('-lot__received_date', '-id')
+    qs = TmoLotLine.objects.select_related('lot', 'lot__order', 'lot__custom_balance', 'order_item', 'order_item__article', 'measured_by').order_by('-lot__received_date', '-id')
     if balance == TmoLot.BalanceType.MAIN_ORDER:
         qs = qs.filter(lot__balance_type=TmoLot.BalanceType.MAIN_ORDER)
     elif balance.startswith('BAL:') and balance[4:].isdigit():
@@ -640,7 +763,7 @@ def tmo_other_balances_view(request, default_balance_code=None):
     qs = (
         TmoLotLine.objects.filter(lot__custom_balance__isnull=False)
         .exclude(lot__balance_type=TmoLot.BalanceType.MAIN_ORDER)
-        .select_related('lot', 'lot__order', 'lot__custom_balance', 'measured_by')
+        .select_related('lot', 'lot__order', 'lot__custom_balance', 'order_item', 'order_item__article', 'measured_by')
         .order_by('-lot__received_date', '-id')
     )
     if selected_balance is not None:
@@ -765,11 +888,12 @@ def tmo_receive_hub_view(request):
     )
     order_param = (request.GET.get('order') or '').strip()
     selected_order = None
+    intake_articles = []
     intake_rows = []
     if order_param.isdigit():
         selected_order = Order.objects.filter(id=int(order_param), is_new_flow=True).first()
         if selected_order is not None:
-            _, intake_rows = _build_order_intake_rows(selected_order)
+            intake_articles, intake_rows = _build_order_article_intake_groups(selected_order)
 
     other_balances = list(get_active_other_balances())
     bal_param = (request.GET.get('balans') or '').strip()
@@ -780,6 +904,7 @@ def tmo_receive_hub_view(request):
         'mode': mode,
         'orders': orders,
         'selected_order': selected_order,
+        'intake_articles': intake_articles,
         'intake_rows': intake_rows,
         'other_balances': other_balances,
         'selected_balance_id': selected_balance_id,
@@ -788,6 +913,81 @@ def tmo_receive_hub_view(request):
         'other_sources': OTHER_RECEIVE_SOURCES,
         'badges': _nav_badges(),
     })
+
+
+@tmo_required
+def tmo_receive_context_api(request):
+    """Headerdagi bloklovchi 'Partiya qabul qilish' modali uchun zakazlar, artikullar (matolari bilan) va balanslar API."""
+    orders_qs = (
+        Order.objects.filter(is_new_flow=True)
+        .exclude(status__in=[Order.Status.ARCHIVED, Order.Status.CANCELLED])
+        .order_by('-created_at', '-id')[:100]
+    )
+    order_id = (request.GET.get('order_id') or '').strip()
+    selected_order = Order.objects.filter(id=int(order_id), is_new_flow=True).first() if order_id.isdigit() else None
+
+    payload = {
+        'today_iso': timezone.localdate().isoformat(),
+        'orders': [
+            {
+                'id': o.id,
+                'order_number': o.order_number,
+                'client_name': o.client_name,
+                'status_label': o.get_status_display(),
+            }
+            for o in orders_qs
+        ],
+        'other_balances': [
+            {'id': b.id, 'name': b.name, 'code': b.code}
+            for b in get_active_other_balances()
+        ],
+        'other_sources': [{'value': k, 'label': v} for k, v in OTHER_RECEIVE_SOURCES],
+        'fabric_types': [{'value': k, 'label': v} for k, v in OrderItemFabric.FabricType.choices],
+        'selected_order': None,
+        'articles': [],
+    }
+    if selected_order is not None:
+        article_groups, _ = _build_order_article_intake_groups(selected_order)
+        payload['selected_order'] = {
+            'id': selected_order.id,
+            'order_number': selected_order.order_number,
+            'client_name': selected_order.client_name,
+        }
+        payload['articles'] = [
+            {
+                'index': g['index'],
+                'order_item_id': g['order_item_id'],
+                'article_code': g['article_code'],
+                'article_name': g['article_name'],
+                'quantity': g['quantity'],
+                'prosjyot': g['prosjyot'],
+                'planned_kg': float(g['planned_kg']),
+                'received_kg': float(g['received_kg']),
+                'remaining_kg': float(g['remaining_kg']),
+                'rows': [
+                    {
+                        'idx': r['idx'],
+                        'order_item_id': r['order_item_id'],
+                        'batch_key': r['batch_key'],
+                        'fabric_type': r['fabric_type'],
+                        'fabric_type_label': r['fabric_type_label'],
+                        'fabric_name': r['fabric_name'],
+                        'is_merged': r['is_merged'],
+                        'color': r['color'],
+                        'factory_color_code': r['factory_color_code'],
+                        'composition': r['composition'],
+                        'planned_width_cm': r['planned_width_cm'],
+                        'planned_gsm': r['planned_gsm'],
+                        'planned_finished_kg': float(r['planned_finished_kg']),
+                        'received_kg': float(r['received_kg']),
+                        'remaining_kg': float(r['remaining_kg']),
+                    }
+                    for r in g['rows']
+                ],
+            }
+            for g in article_groups
+        ]
+    return JsonResponse(payload)
 
 
 @tmo_required
@@ -800,6 +1000,8 @@ def tmo_receive_manual_post(request):
     note = (request.POST.get('note') or '').strip()
     lines_data = _extract_post_lines(request)
     order_id = (request.POST.get('order_id') or '').strip()
+    next_url = (request.POST.get('next') or '').strip()
+    keep_page = next_url.startswith('/tmo/') and not next_url.startswith('/tmo/receive')
 
     try:
         r_date = parse_date_or_today(request.POST.get('received_date'), label="Qabul sanasi")
@@ -825,6 +1027,8 @@ def tmo_receive_manual_post(request):
                 request,
                 f"«{balance.name}» balansiga «{lot.lot_code}» qabul qilindi: {len(created_lines)} qator, {total_kg} kg.",
             )
+            if keep_page:
+                return redirect(next_url)
             return redirect(f"{reverse('tmo:other_balances')}?balans={balance.id}")
 
         order = Order.objects.filter(id=int(order_id), is_new_flow=True).first() if order_id.isdigit() else None
@@ -849,11 +1053,15 @@ def tmo_receive_manual_post(request):
             f"Partiya «{lot.lot_code}» ({lot.balance_label}) qabul qilindi: "
             f"{len(created_lines)} ta qator, jami {total_kg} kg. Endi tindirilib en/gramaj kiritiladi.",
         )
+        if keep_page:
+            return redirect(next_url)
         if lot.balance_type == TmoLot.BalanceType.MAIN_ORDER:
             return redirect(f"{reverse('tmo:order_detail', args=[order.id])}#tmo-lots")
         return redirect(f"{reverse('tmo:other_balances')}?balans={lot.custom_balance_id}")
     except TmoError as exc:
         messages.error(request, str(exc))
+    if keep_page:
+        return redirect(next_url)
     err_url = f"{reverse('tmo:receive')}?mode={'other' if mode == 'other' else 'order'}"
     if order_id.isdigit() and mode != 'other':
         err_url += f"&order={order_id}"

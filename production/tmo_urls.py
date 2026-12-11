@@ -8,6 +8,7 @@ urlpatterns = [
     path('', views.tmo_dashboard, name='dashboard'),
     path('receive/', views.tmo_receive_hub_view, name='receive'),
     path('receive/manual/', views.tmo_receive_manual_post, name='receive_manual'),
+    path('api/receive-context/', views.tmo_receive_context_api, name='receive_context_api'),
     path('orders/<int:order_id>/', views.tmo_order_detail, name='order_detail'),
     path('orders/<int:order_id>/receive/', views.tmo_receive_order_lot, name='receive_order_lot'),
     path('lots/', views.tmo_lots_list, name='lots_list'),

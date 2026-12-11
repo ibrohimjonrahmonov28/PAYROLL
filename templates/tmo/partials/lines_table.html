@@ -36,6 +36,11 @@
                 </td>
                 <td class="px-2.5 py-2.5">
                     <div class="flex flex-wrap items-center gap-1.5">
+                        {% if ln.order_item_id %}
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-yellow-400/15 text-yellow-300 border border-yellow-400/30">
+                            {{ ln.order_item.article_code }}
+                        </span>
+                        {% endif %}
                         <span class="px-1.5 py-0.5 rounded text-[10px] font-black uppercase {% if ln.fabric_type == 'ACCESSORY' %}bg-amber-500/20 text-amber-300{% else %}bg-emerald-500/15 text-emerald-300{% endif %}">
                             {% if ln.fabric_type == 'ACCESSORY' %}Aksesuar{% else %}Asosiy{% endif %}
                         </span>

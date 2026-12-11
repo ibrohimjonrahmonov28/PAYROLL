@@ -17,6 +17,7 @@ from django.utils.text import slugify
 from production.models import (
     OrderChangeLog,
     OrderFabricReceipt,
+    OrderItem,
     OrderItemFabric,
     TmoBalance,
     TmoLot,
@@ -254,7 +255,9 @@ def _validate_and_normalize_lines(lines_data):
 
         width_cm = raw.get('planned_width_cm')
         gsm = raw.get('planned_gsm')
+        oi_raw = str(raw.get('order_item_id') or '').strip()
         normalized.append({
+            'order_item_id': int(oi_raw) if oi_raw.isdigit() else None,
             'batch_key': str(raw.get('batch_key') or '').strip()[:320],
             'fabric_type': fabric_type,
             'fabric_name': fabric_name,
@@ -316,6 +319,13 @@ def _create_lot_and_lines(
             note=clean_note,
             created_by=user,
         )
+        order_items_by_id = {}
+        if order is not None:
+            oi_ids = [e['order_item_id'] for e in cleaned_lines if e.get('order_item_id')]
+            if oi_ids:
+                order_items_by_id = {
+                    oi.id: oi for oi in OrderItem.objects.filter(order=order, id__in=oi_ids)
+                }
         created_lines = []
         total_kg = ZERO
         for entry in cleaned_lines:
@@ -339,6 +349,7 @@ def _create_lot_and_lines(
 
             line = TmoLotLine.objects.create(
                 lot=lot,
+                order_item=order_items_by_id.get(entry.get('order_item_id')),
                 batch_key=entry['batch_key'],
                 fabric_type=entry['fabric_type'],
                 fabric_name=entry['fabric_name'],
@@ -755,6 +766,7 @@ def transfer_to_leftover(line, *, kg, rolls=0, user, note='', target_balance=Non
         )
         new_line = TmoLotLine.objects.create(
             lot=leftover_lot,
+            order_item=locked.order_item,
             batch_key=locked.batch_key,
             fabric_type=locked.fabric_type,
             fabric_name=locked.fabric_name,

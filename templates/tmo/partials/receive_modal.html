@@ -1,0 +1,659 @@
+{% comment %}
+TMO: Headerdagi sariq "Partiya qabul qilish" tugmasi ochadigan bloklovchi modal.
+- Orqa oynani butunlay yopadi (scroll bloklanadi).
+- Tashqi fonga bosish yoki Escape tugmasi bilan yopilmaydi — faqat "Saqlash" yoki "Bekor qilish" bosilganda yopiladi.
+- Zakazlardagi artikullar (OrderItem) bo'yicha mato va aksesuarlarni qabul qiladi.
+{% endcomment %}
+<div id="tmo-receive-modal"
+    data-api-url="{% url 'tmo:receive_context_api' %}"
+    data-default-order-id="{% if order and order.is_new_flow %}{{ order.id }}{% endif %}"
+    class="hidden fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-5">
+    <div class="bg-slate-900 border-2 border-yellow-400/70 rounded-2xl max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+        onclick="event.stopPropagation()">
+
+        <!-- Modal sarlavhasi -->
+        <div class="shrink-0 bg-slate-950/90 border-b border-slate-800 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="w-9 h-9 rounded-xl bg-yellow-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-truck-ramp-box text-slate-950"></i>
+                </span>
+                <div>
+                    <h2 class="text-lg font-black text-white leading-tight">Yangi partiya qabul qilish</h2>
+                    <p class="text-[11px] text-slate-400">Zakazdagi artikul bo'yicha Asosiy mato va Aksesuar qabuli</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-trm-tab="order" onclick="switchTrmTab('order')"
+                    class="trm-tab-btn px-3 py-1.5 rounded-xl text-xs font-black bg-yellow-400 text-slate-950 cursor-pointer">
+                    <i class="fa-solid fa-shirt mr-1"></i> Zakaz (Artikul bo'yicha)
+                </button>
+                <button type="button" data-trm-tab="other" onclick="switchTrmTab('other')"
+                    class="trm-tab-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">
+                    <i class="fa-solid fa-layer-group mr-1"></i> Boshqa balans (Zakazsiz)
+                </button>
+                <button type="button" data-trm-tab="dyehouse" onclick="switchTrmTab('dyehouse')"
+                    class="trm-tab-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-industry"></i> Bo'yoqxona
+                    <span class="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-black">Hali ishlanmoqda</span>
+                </button>
+                <button type="button" onclick="cancelTmoReceiveModal()"
+                    class="ml-2 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold cursor-pointer">
+                    <i class="fa-solid fa-xmark mr-1"></i> Bekor qilish
+                </button>
+            </div>
+        </div>
+
+        <!-- Ichki xatolik xabari -->
+        <div id="trm-error-box" class="hidden mx-5 mt-3 px-4 py-2.5 rounded-xl bg-rose-950/90 border border-rose-600 text-rose-200 text-xs font-bold flex items-center justify-between gap-2">
+            <span id="trm-error-text"></span>
+            <button type="button" onclick="document.getElementById('trm-error-box').classList.add('hidden')" class="text-rose-300 hover:text-white">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Modal asosiy qismi (scroll) -->
+        <div class="flex-1 overflow-y-auto p-5 space-y-4">
+
+            <!-- 1. ZAKAZ VA ARTIKUL BO'YICHA QABUL -->
+            <form method="POST" action="{% url 'tmo:receive_manual' %}" id="trm-form-order" class="space-y-4">
+                {% csrf_token %}
+                <input type="hidden" name="mode" value="order">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                    <label class="block text-sm">
+                        <span class="block text-xs font-bold text-yellow-300 uppercase mb-1">1. Zakazni tanlang *</span>
+                        <select name="order_id" id="trm-order-select" onchange="onTrmOrderChange(this.value)"
+                            class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold">
+                            <option value="">Yuklanmoqda...</option>
+                        </select>
+                    </label>
+                    <label class="block text-sm">
+                        <span class="block text-xs font-bold text-yellow-300 uppercase mb-1">2. Artikulni tanlang *</span>
+                        <select id="trm-article-select" onchange="selectTrmArticle(this.value)"
+                            class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" disabled>
+                            <option value="">Avval zakazni tanlang...</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-sm">
+                    <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya / Barkas № *</span>
+                        <input name="lot_code" id="trm-order-lot" required maxlength="100" placeholder="B-204"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+                    <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tushish balansi *</span>
+                        <select name="balance_type" id="trm-order-balance"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                            <option value="MAIN_ORDER">Asosiy zakaz (ishlab chiqarish)</option>
+                        </select>
+                    </label>
+                    <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+                        <select name="source" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold">
+                            <option value="DYE_HOUSE">Bo'yoqxona (Barkas)</option>
+                            <option value="PURCHASE">Ko'chadan sotib olingan</option>
+                        </select>
+                    </label>
+                    <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+                        <input type="date" name="received_date" id="trm-order-date"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+                    <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Bo'yoqxona / Yetkazuvchi</span>
+                        <input name="supplier_name" maxlength="150" placeholder="Ixtiyoriy"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+                    <label class="block"><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Izoh</span>
+                        <input name="note" maxlength="300" placeholder="Ixtiyoriy"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+                </div>
+
+                <!-- Artikul tanlash pilllari + Qo'shimcha qator -->
+                <div id="trm-article-bar" class="hidden flex flex-wrap items-center justify-between gap-2">
+                    <div id="trm-article-pills" class="flex flex-wrap items-center gap-1.5"></div>
+                    <button type="button" onclick="addTrmCustomOrderRow()"
+                        class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white cursor-pointer">
+                        <i class="fa-solid fa-plus mr-1"></i> Qo'shimcha qator (Aksesuar/Mato)
+                    </button>
+                </div>
+
+                <!-- Artikul matolari jadvali -->
+                <div id="trm-order-loading" class="hidden py-8 text-center text-sm text-slate-400">
+                    <i class="fa-solid fa-spinner fa-spin text-yellow-400 mr-2"></i>Zakaz artikullari yuklanmoqda...
+                </div>
+
+                <div id="trm-order-empty" class="py-8 px-4 rounded-xl border border-dashed border-slate-700 text-center text-sm text-slate-400">
+                    Yuqoridan zakazni tanlang — uning artikullari bo'yicha Asosiy mato va Aksesuar qatorlari ochiladi.
+                </div>
+
+                <div id="trm-order-table-wrap" class="hidden overflow-x-auto">
+                    <table class="w-full text-sm border border-slate-800" id="trm-order-table">
+                        <thead class="bg-slate-800/70 text-slate-300 text-xs uppercase">
+                            <tr>
+                                <th class="px-2.5 py-2 text-left">Artikul / Turi</th>
+                                <th class="px-2.5 py-2 text-left">Mato / Aksesuar</th>
+                                <th class="px-2.5 py-2 text-left">Rang / Kod / O'lcham</th>
+                                <th class="px-2.5 py-2 text-right">Reja / Qolgan</th>
+                                <th class="px-2.5 py-2 text-left w-36">Kelgan kg</th>
+                                <th class="px-2.5 py-2 text-left w-28">Rulon soni</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
+            </form>
+
+            <!-- 2. BOSHQA BALANSGA QABUL (ZAKAZSIZ) -->
+            <form method="POST" action="{% url 'tmo:receive_manual' %}" id="trm-form-other" class="hidden space-y-4">
+                {% csrf_token %}
+                <input type="hidden" name="mode" value="other">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs text-slate-400">Ostatka, Namuna yoki o'zingiz yaratgan erkin balansga zakazsiz mato kiriting.</p>
+                    <button type="button" onclick="addTrmOtherRow()"
+                        class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white cursor-pointer">
+                        <i class="fa-solid fa-plus mr-1"></i> Qator qo'shish
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-sm">
+                    <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Tushish balansi *</span>
+                        <select name="balance_id" id="trm-other-balance"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"></select>
+                    </label>
+                    <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Partiya kodi</span>
+                        <input name="lot_code" maxlength="100" placeholder="Bo'sh bo'lsa avto"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-black"></label>
+                    <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Manba *</span>
+                        <select name="source" id="trm-other-source"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"></select>
+                    </label>
+                    <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Zakaz (ixtiyoriy)</span>
+                        <select name="order_id" id="trm-other-order"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                            <option value="">— Zakazsiz —</option>
+                        </select>
+                    </label>
+                    <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Sana</span>
+                        <input type="date" name="received_date" id="trm-other-date"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+                    <label><span class="block text-xs font-bold text-slate-400 uppercase mb-1">Bo'lim / Yetkazuvchi</span>
+                        <input name="supplier_name" maxlength="150" placeholder="Kesim / Ombor"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></label>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm border border-slate-800">
+                        <thead class="bg-slate-800/70 text-slate-300 text-xs uppercase">
+                            <tr>
+                                <th class="px-2.5 py-2 text-left">Turi</th>
+                                <th class="px-2.5 py-2 text-left">Mato / Aksesuar nomi *</th>
+                                <th class="px-2.5 py-2 text-left">Rang / Kod</th>
+                                <th class="px-2.5 py-2 text-left">Tarkibi</th>
+                                <th class="px-2.5 py-2 text-left w-32">Kg *</th>
+                                <th class="px-2.5 py-2 text-left w-24">Rulon</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trm-other-rows" class="divide-y divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </form>
+
+            <!-- 3. BO'YOQXONA AVTOMATIK (HALI ISHLANMOQDA) -->
+            <div id="trm-pane-dyehouse" class="hidden bg-slate-950/60 border border-amber-500/40 rounded-2xl p-6 space-y-4">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-black">
+                    <i class="fa-solid fa-helmet-safety"></i> Hali ishlanmoqda
+                </div>
+                <h3 class="text-lg font-black text-white">Bo'yoqxonadan avtomatik partiya qabuli</h3>
+                <p class="text-sm text-slate-300">
+                    Bo'yoqxona bo'limi tizimga ulangach, barkaslar avtomatik shu yerda chiqadi. Hozircha partiyalarni qo'lda kiritib qabul qiling.
+                </p>
+                <button type="button" onclick="switchTrmTab('order')"
+                    class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-xs cursor-pointer">
+                    <i class="fa-solid fa-keyboard mr-1"></i> Qo'lda qabul qilishga o'tish
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal pastki tugmalari (faqat Saqlash / Bekor qilish yopadi) -->
+        <div class="shrink-0 bg-slate-950/95 border-t border-slate-800 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs text-slate-400">
+                <i class="fa-solid fa-lock text-yellow-400 mr-1"></i>
+                Oyna faqat <b>Saqlash</b> yoki <b>Bekor qilish</b> bosilganda yopiladi.
+            </p>
+            <div class="flex items-center gap-2.5">
+                <button type="button" onclick="cancelTmoReceiveModal()"
+                    class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-slate-200 hover:text-white border border-slate-700 text-sm font-black cursor-pointer">
+                    Bekor qilish
+                </button>
+                <button type="button" id="trm-save-btn" onclick="submitTmoReceiveModal()"
+                    class="px-6 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-yellow-500/20 cursor-pointer">
+                    <i class="fa-solid fa-check text-slate-950"></i>
+                    <span class="text-slate-950">Saqlash</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    let trmContext = null;
+    let trmTab = 'order';
+    let trmArticles = [];
+    let trmSelectedArtId = 'ALL';
+    let trmCustomRowCounter = 0;
+    let trmOtherRowCounter = 0;
+
+    function esc(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function fmtKg(val) {
+        const num = Number(val || 0);
+        return Number.isFinite(num) ? num.toFixed(1) : '0.0';
+    }
+
+    function showTrmError(msg) {
+        const box = document.getElementById('trm-error-box');
+        const txt = document.getElementById('trm-error-text');
+        if (!box || !txt) return;
+        txt.textContent = msg;
+        box.classList.remove('hidden');
+    }
+
+    function hideTrmError() {
+        document.getElementById('trm-error-box')?.classList.add('hidden');
+    }
+
+    window.switchTrmTab = function (tab) {
+        trmTab = tab;
+        hideTrmError();
+        document.getElementById('trm-form-order')?.classList.toggle('hidden', tab !== 'order');
+        document.getElementById('trm-form-other')?.classList.toggle('hidden', tab !== 'other');
+        document.getElementById('trm-pane-dyehouse')?.classList.toggle('hidden', tab !== 'dyehouse');
+        document.getElementById('trm-save-btn')?.classList.toggle('hidden', tab === 'dyehouse');
+
+        document.querySelectorAll('.trm-tab-btn').forEach(btn => {
+            const active = btn.dataset.trmTab === tab;
+            btn.className = active
+                ? 'trm-tab-btn px-3 py-1.5 rounded-xl text-xs font-black bg-yellow-400 text-slate-950 inline-flex items-center gap-1.5 cursor-pointer'
+                : 'trm-tab-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 inline-flex items-center gap-1.5 cursor-pointer';
+        });
+    };
+
+    function populateBaseContext(data) {
+        trmContext = data;
+        const orderDate = document.getElementById('trm-order-date');
+        const otherDate = document.getElementById('trm-other-date');
+        if (orderDate && !orderDate.value) orderDate.value = data.today_iso || '';
+        if (otherDate && !otherDate.value) otherDate.value = data.today_iso || '';
+
+        const orderSel = document.getElementById('trm-order-select');
+        const otherOrderSel = document.getElementById('trm-other-order');
+        if (orderSel) {
+            const prevVal = orderSel.value;
+            let opts = '<option value="">— Zakazni tanlang —</option>';
+            (data.orders || []).forEach(o => {
+                opts += `<option value="${esc(o.id)}">${esc(o.order_number)} · ${esc(o.client_name)} (${esc(o.status_label)})</option>`;
+            });
+            orderSel.innerHTML = opts;
+            if (prevVal) orderSel.value = prevVal;
+        }
+        if (otherOrderSel) {
+            let opts = '<option value="">— Zakazsiz —</option>';
+            (data.orders || []).forEach(o => {
+                opts += `<option value="${esc(o.id)}">${esc(o.order_number)} · ${esc(o.client_name)}</option>`;
+            });
+            otherOrderSel.innerHTML = opts;
+        }
+
+        const orderBalSel = document.getElementById('trm-order-balance');
+        if (orderBalSel) {
+            let html = '<option value="MAIN_ORDER">Asosiy zakaz (ishlab chiqarish)</option><optgroup label="Boshqa balanslar">';
+            (data.other_balances || []).forEach(b => {
+                html += `<option value="BAL:${esc(b.id)}">${esc(b.name)}</option>`;
+            });
+            html += '</optgroup>';
+            orderBalSel.innerHTML = html;
+        }
+
+        const otherBalSel = document.getElementById('trm-other-balance');
+        if (otherBalSel) {
+            otherBalSel.innerHTML = (data.other_balances || [])
+                .map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`)
+                .join('');
+        }
+
+        const otherSrcSel = document.getElementById('trm-other-source');
+        if (otherSrcSel) {
+            otherSrcSel.innerHTML = (data.other_sources || [])
+                .map(s => `<option value="${esc(s.value)}">${esc(s.label)}</option>`)
+                .join('');
+        }
+
+        const otherRows = document.getElementById('trm-other-rows');
+        if (otherRows && otherRows.children.length === 0) {
+            addTrmOtherRow();
+        }
+    }
+
+    function renderOrderArticles(articles, preselectedArticleId) {
+        trmArticles = articles || [];
+        const artSel = document.getElementById('trm-article-select');
+        const pillsWrap = document.getElementById('trm-article-pills');
+        const bar = document.getElementById('trm-article-bar');
+        const table = document.getElementById('trm-order-table');
+        const tableWrap = document.getElementById('trm-order-table-wrap');
+        const emptyBox = document.getElementById('trm-order-empty');
+
+        table.querySelectorAll('tbody').forEach(tb => tb.remove());
+
+        if (!trmArticles.length) {
+            artSel.innerHTML = '<option value="">Bu zakazda artikul topilmadi</option>';
+            artSel.disabled = true;
+            bar.classList.add('hidden');
+            tableWrap.classList.add('hidden');
+            emptyBox.textContent = "Bu zakazda hali artikul yoki mato rejasi kiritilmagan.";
+            emptyBox.classList.remove('hidden');
+            return;
+        }
+
+        artSel.disabled = false;
+        let selHtml = '';
+        if (trmArticles.length > 1) {
+            selHtml += '<option value="ALL">Barcha artikullar (' + trmArticles.length + ' ta)</option>';
+        }
+        trmArticles.forEach(a => {
+            selHtml += `<option value="${esc(a.order_item_id)}">${esc(a.index)}-artikul: ${esc(a.article_code)} · ${esc(a.article_name)} (${esc(a.quantity)} dona)</option>`;
+        });
+        artSel.innerHTML = selHtml;
+
+        trmArticles.forEach(art => {
+            const tbody = document.createElement('tbody');
+            tbody.className = 'trm-art-tbody divide-y divide-slate-800';
+            tbody.dataset.orderItemId = String(art.order_item_id);
+
+            const hdr = document.createElement('tr');
+            hdr.className = 'bg-slate-800/40';
+            hdr.innerHTML = `
+                <td colspan="6" class="px-2.5 py-2 text-xs">
+                    <span class="px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-black mr-2">${esc(art.index)}-artikul: ${esc(art.article_code)}</span>
+                    <span class="font-bold text-white">${esc(art.article_name)}</span>
+                    <span class="text-slate-400 ml-2">Reja: <b class="text-white">${fmtKg(art.planned_kg)} kg</b> · Qabul: <b class="text-sky-300">${fmtKg(art.received_kg)} kg</b></span>
+                </td>
+            `;
+            tbody.appendChild(hdr);
+
+            if (!art.rows || !art.rows.length) {
+                const emptyTr = document.createElement('tr');
+                emptyTr.className = 'trm-no-rows-hint';
+                emptyTr.innerHTML = `<td colspan="6" class="px-3 py-4 text-center text-xs text-slate-400">Bu artikul uchun mato rejasi yo'q — «Qo'shimcha qator» orqali kiriting.</td>`;
+                tbody.appendChild(emptyTr);
+            } else {
+                art.rows.forEach(r => {
+                    const tr = document.createElement('tr');
+                    const badgeCls = r.fabric_type === 'ACCESSORY'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-emerald-500/15 text-emerald-300';
+                    const metaParts = [r.factory_color_code, r.color].filter(Boolean).join(' ');
+                    const specParts = [];
+                    if (metaParts) specParts.push(esc(metaParts));
+                    if (r.planned_width_cm) specParts.push(esc(r.planned_width_cm) + ' sm');
+                    if (r.planned_gsm) specParts.push(esc(r.planned_gsm) + ' gr');
+
+                    tr.innerHTML = `
+                        <td class="px-2.5 py-2">
+                            <input type="hidden" name="line_idx" value="${esc(r.idx)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-order_item_id" value="${esc(r.order_item_id)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-batch_key" value="${esc(r.batch_key)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-fabric_type" value="${esc(r.fabric_type)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-fabric_name" value="${esc(r.fabric_name)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-color" value="${esc(r.color)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-factory_color_code" value="${esc(r.factory_color_code)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-composition" value="${esc(r.composition)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-planned_width_cm" value="${esc(r.planned_width_cm)}">
+                            <input type="hidden" name="line-${esc(r.idx)}-planned_gsm" value="${esc(r.planned_gsm)}">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold ${badgeCls}">${esc(r.fabric_type_label)}</span>
+                            <div class="text-[11px] text-yellow-300/90 font-bold mt-0.5">${esc(art.article_code)}</div>
+                        </td>
+                        <td class="px-2.5 py-2 font-bold text-white">${esc(r.fabric_name)}</td>
+                        <td class="px-2.5 py-2 text-xs text-slate-300">${specParts.join(' · ') || '—'}</td>
+                        <td class="px-2.5 py-2 text-right text-xs text-slate-300">
+                            Reja: <b class="text-white">${fmtKg(r.planned_finished_kg)}</b> kg
+                            <div class="text-slate-400">Qolgan: ${fmtKg(r.remaining_kg)} kg</div>
+                        </td>
+                        <td class="px-2.5 py-2">
+                            <input name="line-${esc(r.idx)}-received_kg" inputmode="decimal" placeholder="0"
+                                class="trm-kg-input w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right focus:border-yellow-400 focus:outline-none">
+                        </td>
+                        <td class="px-2.5 py-2">
+                            <input name="line-${esc(r.idx)}-received_rolls" inputmode="numeric" placeholder="0"
+                                class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right focus:border-yellow-400 focus:outline-none">
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+            table.appendChild(tbody);
+        });
+
+        let pillsHtml = '';
+        if (trmArticles.length > 1) {
+            pillsHtml += `<button type="button" data-art-pill="ALL" onclick="selectTrmArticle('ALL')" class="trm-art-pill px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">Barchasi (${trmArticles.length})</button>`;
+        }
+        trmArticles.forEach(a => {
+            pillsHtml += `<button type="button" data-art-pill="${esc(a.order_item_id)}" onclick="selectTrmArticle('${esc(a.order_item_id)}')" class="trm-art-pill px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">${esc(a.index)}. ${esc(a.article_code)}</button>`;
+        });
+        pillsWrap.innerHTML = pillsHtml;
+
+        bar.classList.remove('hidden');
+        tableWrap.classList.remove('hidden');
+        emptyBox.classList.add('hidden');
+
+        const initialArt = preselectedArticleId && trmArticles.some(a => String(a.order_item_id) === String(preselectedArticleId))
+            ? String(preselectedArticleId)
+            : String(trmArticles[0].order_item_id);
+        selectTrmArticle(initialArt);
+    }
+
+    window.selectTrmArticle = function (artId) {
+        trmSelectedArtId = String(artId || 'ALL');
+        const artSel = document.getElementById('trm-article-select');
+        if (artSel && artSel.value !== trmSelectedArtId) {
+            artSel.value = trmSelectedArtId;
+        }
+        document.querySelectorAll('#trm-order-table tbody.trm-art-tbody').forEach(tb => {
+            const match = trmSelectedArtId === 'ALL' || tb.dataset.orderItemId === trmSelectedArtId;
+            tb.classList.toggle('hidden', !match);
+        });
+        document.querySelectorAll('.trm-art-pill').forEach(pill => {
+            const active = pill.dataset.artPill === trmSelectedArtId;
+            pill.className = active
+                ? 'trm-art-pill px-2.5 py-1 rounded-lg text-xs font-black bg-yellow-400 text-slate-950 cursor-pointer'
+                : 'trm-art-pill px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
+        });
+    };
+
+    window.onTrmOrderChange = async function (orderId, preselectedArticleId) {
+        hideTrmError();
+        const modal = document.getElementById('tmo-receive-modal');
+        const apiUrl = modal?.dataset.apiUrl;
+        const tableWrap = document.getElementById('trm-order-table-wrap');
+        const emptyBox = document.getElementById('trm-order-empty');
+        const loading = document.getElementById('trm-order-loading');
+        const bar = document.getElementById('trm-article-bar');
+        const artSel = document.getElementById('trm-article-select');
+
+        if (!orderId) {
+            trmArticles = [];
+            artSel.innerHTML = '<option value="">Avval zakazni tanlang...</option>';
+            artSel.disabled = true;
+            bar.classList.add('hidden');
+            tableWrap.classList.add('hidden');
+            emptyBox.textContent = "Yuqoridan zakazni tanlang — uning artikullari bo'yicha Asosiy mato va Aksesuar qatorlari ochiladi.";
+            emptyBox.classList.remove('hidden');
+            return;
+        }
+
+        loading.classList.remove('hidden');
+        tableWrap.classList.add('hidden');
+        emptyBox.classList.add('hidden');
+        try {
+            const resp = await fetch(`${apiUrl}?order_id=${encodeURIComponent(orderId)}`, { credentials: 'same-origin' });
+            const data = await resp.json();
+            populateBaseContext(data);
+            document.getElementById('trm-order-select').value = String(orderId);
+            renderOrderArticles(data.articles || [], preselectedArticleId);
+        } catch (err) {
+            showTrmError("Zakaz ma'lumotlarini yuklashda xatolik yuz berdi.");
+        } finally {
+            loading.classList.add('hidden');
+        }
+    };
+
+    window.addTrmCustomOrderRow = function () {
+        if (!trmArticles.length) return;
+        const targetArtId = trmSelectedArtId === 'ALL'
+            ? String(trmArticles[0].order_item_id)
+            : trmSelectedArtId;
+        const tbody = document.querySelector(`#trm-order-table tbody.trm-art-tbody[data-order-item-id="${targetArtId}"]`);
+        if (!tbody) return;
+        tbody.querySelector('.trm-no-rows-hint')?.remove();
+        const art = trmArticles.find(a => String(a.order_item_id) === targetArtId);
+        const key = 'mc' + (++trmCustomRowCounter);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="px-2.5 py-2">
+                <input type="hidden" name="line_idx" value="${key}">
+                <input type="hidden" name="line-${key}-order_item_id" value="${esc(targetArtId)}">
+                <input type="hidden" name="line-${key}-batch_key" value="">
+                <select name="line-${key}-fabric_type" class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-amber-300">
+                    <option value="ACCESSORY" selected>Aksesuar</option>
+                    <option value="MAIN">Asosiy mato</option>
+                </select>
+                <div class="text-[11px] text-yellow-300/90 font-bold mt-0.5">${esc(art ? art.article_code : '')}</div>
+            </td>
+            <td class="px-2.5 py-2"><input name="line-${key}-fabric_name" placeholder="Ribana / Beka..." class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-color" placeholder="Rang" class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"></td>
+            <td class="px-2.5 py-2 text-right text-xs text-slate-500">Qo'shimcha</td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_kg" inputmode="decimal" placeholder="0" class="trm-kg-input w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_rolls" inputmode="numeric" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+        `;
+        tbody.appendChild(tr);
+    };
+
+    window.addTrmOtherRow = function () {
+        const tbody = document.getElementById('trm-other-rows');
+        if (!tbody) return;
+        const key = String(trmOtherRowCounter++);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="px-2.5 py-2">
+                <input type="hidden" name="line_idx" value="${key}">
+                <select name="line-${key}-fabric_type" class="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-bold">
+                    <option value="MAIN" selected>Asosiy mato</option>
+                    <option value="ACCESSORY">Aksesuar</option>
+                </select>
+            </td>
+            <td class="px-2.5 py-2"><input name="line-${key}-fabric_name" maxlength="160" placeholder="Suprem 180gr" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-color" maxlength="120" placeholder="Qora" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-composition" maxlength="150" placeholder="100% paxta" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_kg" inputmode="decimal" placeholder="0" class="trm-other-kg-input w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-black text-right"></td>
+            <td class="px-2.5 py-2"><input name="line-${key}-received_rolls" inputmode="numeric" value="0" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-right"></td>
+        `;
+        tbody.appendChild(tr);
+    };
+
+    window.openTmoReceiveModal = async function (opts) {
+        opts = opts || {};
+        const modal = document.getElementById('tmo-receive-modal');
+        if (!modal) return;
+        hideTrmError();
+        switchTrmTab(opts.tab || 'order');
+
+        modal.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+
+        const apiUrl = modal.dataset.apiUrl;
+        const targetOrderId = opts.orderId || modal.dataset.defaultOrderId || '';
+        const targetArtId = opts.orderItemId || '';
+
+        if (!trmContext) {
+            try {
+                const url = targetOrderId
+                    ? `${apiUrl}?order_id=${encodeURIComponent(targetOrderId)}`
+                    : apiUrl;
+                const resp = await fetch(url, { credentials: 'same-origin' });
+                const data = await resp.json();
+                populateBaseContext(data);
+                if (targetOrderId) {
+                    document.getElementById('trm-order-select').value = String(targetOrderId);
+                    renderOrderArticles(data.articles || [], targetArtId);
+                }
+            } catch (err) {
+                showTrmError("Ma'lumotlarni yuklab bo'lmadi.");
+            }
+        } else if (targetOrderId) {
+            onTrmOrderChange(targetOrderId, targetArtId);
+        }
+    };
+
+    window.cancelTmoReceiveModal = function () {
+        const modal = document.getElementById('tmo-receive-modal');
+        if (!modal) return;
+        hideTrmError();
+        modal.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
+    };
+
+    window.submitTmoReceiveModal = function () {
+        hideTrmError();
+        if (trmTab === 'other') {
+            const form = document.getElementById('trm-form-other');
+            if (!document.getElementById('trm-other-balance')?.value) {
+                showTrmError("Tushish balansini tanlang.");
+                return;
+            }
+            const hasKg = Array.from(form.querySelectorAll('.trm-other-kg-input'))
+                .some(inp => Number(String(inp.value || '').replace(',', '.')) > 0);
+            if (!hasKg) {
+                showTrmError("Kamida bitta qatorga 0 dan katta kg kiriting.");
+                return;
+            }
+            form.submit();
+            return;
+        }
+
+        const form = document.getElementById('trm-form-order');
+        if (!document.getElementById('trm-order-select')?.value) {
+            showTrmError("Zakazni tanlang.");
+            return;
+        }
+        const lotInput = document.getElementById('trm-order-lot');
+        if (!String(lotInput?.value || '').trim()) {
+            showTrmError("Partiya / Barkas raqamini kiriting.");
+            lotInput?.focus();
+            return;
+        }
+        const hasKg = Array.from(form.querySelectorAll('.trm-kg-input'))
+            .some(inp => Number(String(inp.value || '').replace(',', '.')) > 0);
+        if (!hasKg) {
+            showTrmError("Kamida bitta mato yoki aksesuar qatoriga kg kiriting.");
+            return;
+        }
+        form.submit();
+    };
+
+    /* Oyna ochiq paytida Escape tugmasi va orqa fon bosilishi yopmasligi shart */
+    document.addEventListener('keydown', function (e) {
+        const modal = document.getElementById('tmo-receive-modal');
+        if (modal && !modal.classList.contains('hidden') && e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+})();
+</script>

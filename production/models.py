@@ -1075,6 +1075,14 @@ class TmoLotLine(models.Model):
     2 ta gramaj va 3 ta en o'lchovi kiritilmaguncha Kesimga berib bo'lmaydi.
     """
     lot = models.ForeignKey(TmoLot, on_delete=models.CASCADE, related_name='lines', verbose_name="TMO partiyasi")
+    order_item = models.ForeignKey(
+        OrderItem,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tmo_lines',
+        verbose_name="Zakaz artikuli",
+    )
     batch_key = models.CharField(max_length=320, blank=True, db_index=True, verbose_name="Zakaz partiya kaliti")
     fabric_type = models.CharField(
         max_length=12,

@@ -32,10 +32,6 @@
                         class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'dashboard' or uname == 'order_detail' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-clipboard-list mr-1"></i> Zakaz matolari
                     </a>
-                    <a href="{% url 'tmo:receive' %}"
-                        class="px-3 py-1.5 rounded-lg text-sm font-black {% if uname == 'receive' %}bg-sky-500 text-slate-950{% else %}bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25{% endif %}">
-                        <i class="fa-solid fa-plus-circle mr-1"></i> Partiya qabul qilish
-                    </a>
                     <a href="{% url 'tmo:lots_list' %}"
                         class="px-3 py-1.5 rounded-lg text-sm font-bold {% if uname == 'lots_list' %}bg-slate-800 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
                         <i class="fa-solid fa-ruler-combined mr-1"></i> Partiyalar &amp; O'lchov
@@ -61,7 +57,13 @@
                     {% endwith %}
                 </nav>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="button" id="tmo-header-receive-btn"
+                    onclick="openTmoReceiveModal()"
+                    class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-sm font-black inline-flex items-center gap-1.5 shadow-lg shadow-yellow-500/20 border border-yellow-300 transition-colors cursor-pointer">
+                    <i class="fa-solid fa-plus-circle text-slate-950"></i>
+                    <span class="text-slate-950">Partiya qabul qilish</span>
+                </button>
                 {% include 'includes/theme_toggle.html' %}
                 {% if request.user.is_superadmin %}
                 <a href="{% url 'managers_new:order_list' %}" class="text-sm font-bold text-emerald-400 hover:text-emerald-300">
@@ -97,6 +99,7 @@
         {% block content %}{% endblock %}
     </main>
 
+    {% include 'tmo/partials/receive_modal.html' %}
     {% block scripts %}{% endblock %}
 </body>
 </html>

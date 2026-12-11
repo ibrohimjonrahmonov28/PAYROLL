@@ -515,3 +515,84 @@ class TmoSourceReportTest(TestCase):
         self.assertContains(page, "tashqaridan mato qabul qilinmagan")
         self.client.force_login(self.manager)
         self.assertEqual(self.client.get(reverse('tmo:source_report')).status_code, 302)
+
+
+class TmoArticleReceiveModalTest(TestCase):
+    """Artikul bo'yicha TMO qabuli va headerdagi sariq bloklovchi modal testlari."""
+    setUp = TmoModuleTests.setUp
+
+    def test_header_yellow_button_locked_modal_and_article_grouped_api(self):
+        # 1-zakaz ichiga xuddi shunday matoli 2-artikul (M2) qo'shamiz
+        art2 = Article.objects.create(code='M2 · TMO-ORD-01', name='Shortik')
+        item2 = OrderItem.objects.create(
+            order=self.order, article=art2, article_code='M2', quantity=500, prosjyot=500,
+        )
+        OrderItemFabric.objects.create(
+            order_item=item2, fabric_type=OrderItemFabric.FabricType.MAIN,
+            name='Suprem', composition='100% paxta', width_cm=185, density_gsm=180,
+            color='Qora', factory_color_code='C-01', kg_per_piece=Decimal('0.3000'),
+            prosjyot_percent=Decimal('85.00'), raw_percent=Decimal('10'),
+        )
+
+        self.client.force_login(self.tmo)
+
+        # Barcha TMO sahifalarida o'ng headerda sariq tugma va bloklovchi modal mavjud
+        for url in (
+            reverse('tmo:dashboard'),
+            reverse('tmo:lots_list'),
+            reverse('tmo:other_balances'),
+            reverse('tmo:order_detail', args=[self.order.id]),
+        ):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 200, url)
+            self.assertContains(res, 'id="tmo-header-receive-btn"')
+            self.assertContains(res, 'bg-yellow-400')
+            self.assertContains(res, 'id="tmo-receive-modal"')
+            self.assertContains(res, 'Bekor qilish')
+            self.assertContains(res, 'Saqlash')
+
+        # API M1 va M2 artikullarini alohida-alohida guruhlab qaytaradi (zakaz ichida qo'shib yubormaydi)
+        api_res = self.client.get(reverse('tmo:receive_context_api'), {'order_id': self.order.id})
+        self.assertEqual(api_res.status_code, 200)
+        data = api_res.json()
+        self.assertEqual(len(data['articles']), 2)
+        a1, a2 = data['articles']
+        self.assertEqual((a1['order_item_id'], a1['article_code']), (self.item.id, 'M1'))
+        self.assertEqual((a2['order_item_id'], a2['article_code']), (item2.id, 'M2'))
+        # M1 ichida Suprem + Beka birlashgan (415 kg) va Ribana alohida (30 kg)
+        self.assertEqual(len(a1['rows']), 2)
+        # M2 ichida o'zining Suprem qatori (150 kg)
+        self.assertEqual(len(a2['rows']), 1)
+        self.assertEqual(a2['rows'][0]['planned_finished_kg'], 150.0)
+
+        # Faqat M2 artikuli bo'yicha 120 kg qabul qilish (modaldan `next=/tmo/` bilan)
+        m2_row = a2['rows'][0]
+        res_post = self.client.post(reverse('tmo:receive_manual'), {
+            'mode': 'order',
+            'next': reverse('tmo:dashboard'),
+            'order_id': self.order.id,
+            'lot_code': 'ART-M2-01',
+            'balance_type': TmoLot.BalanceType.MAIN_ORDER,
+            'source': TmoLot.Source.DYE_HOUSE,
+            'line_idx': ['1'],
+            'line-1-order_item_id': item2.id,
+            'line-1-batch_key': m2_row['batch_key'],
+            'line-1-fabric_type': OrderItemFabric.FabricType.MAIN,
+            'line-1-fabric_name': m2_row['fabric_name'],
+            'line-1-received_kg': '120',
+            'line-1-received_rolls': '5',
+        })
+        self.assertRedirects(res_post, reverse('tmo:dashboard'), fetch_redirect_response=False)
+
+        line = TmoLotLine.objects.get(lot__lot_code='ART-M2-01')
+        self.assertEqual(line.order_item_id, item2.id)
+        self.assertEqual(OrderFabricReceipt.objects.filter(order=self.order).count(), 1)
+
+        # API endi faqat M2 uchun 120 kg qabul bo'lganini, M1 esa 0 ekanini ko'rsatadi
+        api_after = self.client.get(reverse('tmo:receive_context_api'), {'order_id': self.order.id}).json()
+        self.assertEqual(api_after['articles'][0]['received_kg'], 0.0)
+        self.assertEqual(api_after['articles'][1]['received_kg'], 120.0)
+        self.assertEqual(api_after['articles'][1]['rows'][0]['remaining_kg'], 30.0)
+
+        # Lots ro'yxatida artikul kodi ko'rinadi
+        self.assertContains(self.client.get(reverse('tmo:lots_list')), 'M2')
