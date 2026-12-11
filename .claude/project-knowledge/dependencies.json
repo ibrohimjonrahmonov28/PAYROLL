@@ -114,6 +114,7 @@
    "production/print_urls.py",
    "production/print_views.py",
    "production/receipt_printing.py",
+   "production/repair_stats.py",
    "production/services.py",
    "production/sewing_pipeline_summary.py",
    "production/sewing_statistics_views.py",
@@ -701,6 +702,11 @@
     "production.services"
    ]
   },
+  "production.repair_stats": {
+   "imports": [
+    "production.models"
+   ]
+  },
   "production.services": {
    "imports": [
     "production.models"
@@ -722,6 +728,7 @@
    "lazy": [
     "production.daily_image_reports",
     "production.excel_reports",
+    "production.patok_norm_report",
     "production.services",
     "production.sewing_pipeline_summary"
    ]
@@ -800,6 +807,7 @@
    "lazy": [
     "production.daily_image_reports",
     "production.excel_reports",
+    "production.patok_norm_report",
     "production.sewing_statistics_views"
    ]
   },
@@ -2092,6 +2100,7 @@
    "url_names": [
     "production:api_send_branch_daily_report",
     "production:export_monthly_daily_report_excel",
+    "production:export_monthly_patok_norm_excel",
     "production:sewing_statistics_daily",
     "production:sewing_statistics_daily_report_image_preview",
     "production:sewing_statistics_orders",

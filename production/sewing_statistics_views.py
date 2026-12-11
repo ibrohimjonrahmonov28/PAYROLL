@@ -3836,6 +3836,31 @@ def sewing_statistics_daily_report_image_preview(request):
 
 
 @manager_or_superadmin_required
+def export_monthly_patok_norm_excel(request):
+    """Tanlangan oy: har patok x har kun — Norma | Dazmol | Foiz (18:00 hisobot qoidasi, egasi talabi 2026-12-11)."""
+    from django.contrib import messages
+    from django.http import HttpResponse
+    from django.shortcuts import redirect
+    from production.patok_norm_report import build_workbook, month_days
+
+    today = timezone.localdate()
+    try:
+        year = int(request.GET.get('year', today.year))
+        month = int(request.GET.get('month', today.month))
+        if not (1 <= month <= 12 and 2024 <= year <= 2035):
+            raise ValueError
+    except (ValueError, TypeError):
+        year, month = today.year, today.month
+    if not month_days(year, month):
+        messages.error(request, "Bu oy hali boshlanmagan — hisobot uchun kun yo'q.")
+        return redirect('production:sewing_statistics_daily_report')
+    resp = HttpResponse(build_workbook(year, month),
+                        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resp['Content-Disposition'] = f'attachment; filename="TerryJar_Patoklar_Normasi_{year}_{month:02d}.xlsx"'
+    return resp
+
+
+@manager_or_superadmin_required
 def export_monthly_daily_report_excel(request):
     """
     Tanlangan oy bo'yicha barcha kunlik ishlab chiqarish ko'rsatkichlarini Excel (.xlsx) qilib berish.

@@ -426,3 +426,42 @@ class MonthlyExcelUychiRowsTest(TestCase):
         rows_sum = sum(ws.cell(row=r, column=day_col).value or 0 for r in range(4, total_row))
         self.assertEqual(rows_sum, ws.cell(row=total_row, column=day_col).value)
         self.assertEqual(rows_sum, 140)
+
+
+class MonthlyPatokNormExcelTest(TestCase):
+    """Oylik "Patoklar normasi (kunlik)" Excel: har patok x kun — Norma | Dazmol | Foiz, 18:00 hisobot bilan bir xil
+    (egasi talabi 2026-12-11)."""
+    setUp = DailyDazmolRulesTest.setUp
+    _pastal = DailyDazmolRulesTest._pastal
+    _scan = DailyDazmolRulesTest._scan
+    _report_rows = DailyDazmolRulesTest._report_rows
+
+    def test_values_equal_1800_report_and_excel_downloads(self):
+        import openpyxl
+        from production.patok_norm_report import _day_values
+        today = timezone.localdate()
+        values = _day_values(today)
+        rows = self._report_rows(today)
+        for sn in (1, 14):
+            self.assertEqual(values[sn]['qty'], rows[sn]['dazmol_total'])
+            self.assertEqual(values[sn]['foiz'], rows[sn]['foiz'])
+            self.assertEqual(round(values[sn]['norm']), rows[sn]['patok_norm'])
+        res = self.client.get(reverse('production:export_monthly_patok_norm_excel'),
+                              {'year': today.year, 'month': today.month})
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('TerryJar_Patoklar_Normasi', res['Content-Disposition'])
+        ws = openpyxl.load_workbook(io.BytesIO(res.content)).active
+        col = 2 + (today.day - 1) * 3
+        k1 = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == 'K1')
+        self.assertEqual(ws.cell(5, col).value, 'Norma')
+        self.assertEqual(ws.cell(k1, col + 1).value, rows[1]['dazmol_total'])
+        self.assertTrue(str(ws.cell(k1, col + 2).value).startswith('=IF('))
+        self.assertIn('U1', [ws.cell(r, 1).value for r in range(1, ws.max_row + 1)])
+        self.assertContains(self.client.get(reverse('production:sewing_statistics_daily_report')),
+                            'Patoklar normasi (kunlik)')
+
+    def test_future_month_redirects(self):
+        nxt = timezone.localdate().replace(day=28) + timedelta(days=10)
+        res = self.client.get(reverse('production:export_monthly_patok_norm_excel'),
+                              {'year': nxt.year, 'month': nxt.month})
+        self.assertEqual(res.status_code, 302)

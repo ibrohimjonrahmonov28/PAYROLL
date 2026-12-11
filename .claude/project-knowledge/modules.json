@@ -291,7 +291,7 @@
    "production/urls.py",
    "production/views.py"
   ],
-  "lines": 1364,
+  "lines": 1365,
   "depends_on": [
    "accounts.core",
    "production.control",
@@ -332,6 +332,7 @@
    "production/print_urls.py",
    "production/print_views.py",
    "production/receipt_printing.py",
+   "production/repair_stats.py",
    "production/shifts.py",
    "production/static/brand/favicon.ico",
    "production/static/brand/terryjar-icon.svg",
@@ -343,7 +344,7 @@
    "production/tmo_urls.py",
    "production/tmo_views.py"
   ],
-  "lines": 5748,
+  "lines": 5844,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -391,7 +392,7 @@
    "production/sewing_pipeline_summary.py",
    "production/sewing_statistics_views.py"
   ],
-  "lines": 4110,
+  "lines": 4135,
   "depends_on": [
    "accounts.core",
    "production.models",
@@ -595,7 +596,7 @@
    "templates/tmo/receive.html",
    "templates/tmo/samples.html"
   ],
-  "lines": 65076,
+  "lines": 65082,
   "depends_on": []
  },
  "tests": {
@@ -631,7 +632,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18732,
+  "lines": 18771,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

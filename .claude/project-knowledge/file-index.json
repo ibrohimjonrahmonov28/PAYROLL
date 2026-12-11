@@ -33,7 +33,7 @@
   "CLAUDE.md": {
    "module": "ops",
    "lines": 226,
-   "sha256_16": "c06ae1c0df108f98"
+   "sha256_16": "1b6d7128849d42cc"
   },
   "Dockerfile": {
    "module": "ops",
@@ -1495,6 +1495,17 @@
     "build_test_receipt:169"
    ]
   },
+  "production/repair_stats.py": {
+   "module": "production.platform",
+   "lines": 96,
+   "sha256_16": "966d6b7d8db35eb0",
+   "symbols": [
+    "month_window:25",
+    "_piece_tickets:34",
+    "open_repairs_by_worker:46",
+    "attach_repair_counts:87"
+   ]
+  },
   "production/services.py": {
    "module": "production.services",
    "lines": 535,
@@ -1531,8 +1542,8 @@
   },
   "production/sewing_statistics_views.py": {
    "module": "production.sewing_statistics",
-   "lines": 3869,
-   "sha256_16": "9760de9fb4e1d97a",
+   "lines": 3894,
+   "sha256_16": "5aa12eb4d868a73e",
    "symbols": [
     "manager_or_superadmin_required:28",
     "get_dazmol_operation_ids_for_article:46",
@@ -1557,7 +1568,8 @@
     "sewing_statistics_daily_report_view:3686",
     "api_send_branch_daily_report:3758",
     "sewing_statistics_daily_report_image_preview:3801",
-    "export_monthly_daily_report_excel:3839"
+    "export_monthly_patok_norm_excel:3839",
+    "export_monthly_daily_report_excel:3864"
    ]
   },
   "production/shifts.py": {
@@ -1701,11 +1713,12 @@
   },
   "production/test_daily_dazmol.py": {
    "module": "tests",
-   "lines": 429,
-   "sha256_16": "00c78c6efa00329f",
+   "lines": 468,
+   "sha256_16": "5b7a37e3bbf27362",
    "symbols": [
     "DailyDazmolRulesTest:19",
-    "MonthlyExcelUychiRowsTest:407"
+    "MonthlyExcelUychiRowsTest:407",
+    "MonthlyPatokNormExcelTest:431"
    ]
   },
   "production/test_gifts.py": {
@@ -2038,8 +2051,8 @@
   },
   "production/urls.py": {
    "module": "production.orders",
-   "lines": 79,
-   "sha256_16": "7549f583fb34264f"
+   "lines": 80,
+   "sha256_16": "1e375366f7d34c4b"
   },
   "production/views.py": {
    "module": "production.orders",
@@ -2658,8 +2671,8 @@
   },
   "templates/production/sewing_statistics_daily_report.html": {
    "module": "templates",
-   "lines": 554,
-   "sha256_16": "6d021e5fc5a2d7b7"
+   "lines": 560,
+   "sha256_16": "8cd4b7f5fd48baf6"
   },
   "templates/production/sewing_statistics_model_detail.html": {
    "module": "templates",
@@ -2694,7 +2707,7 @@
   "templates/screens/monitor.html": {
    "module": "templates",
    "lines": 664,
-   "sha256_16": "a6a5e4db91f7927f"
+   "sha256_16": "4643fef5374cbb0f"
   },
   "templates/screens/overview.html": {
    "module": "templates",
