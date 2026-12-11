@@ -24,7 +24,7 @@ def fake_ollama(*replies):
     return _post, calls
 
 
-@override_settings(AI_OLLAMA_URL='http://ai.test:11434', AI_MODEL='qwen3:14b')
+@override_settings(AI_OLLAMA_URL='http://ai.test:11434', AI_MODEL='qwen3:14b', FREEZE_IN_BACKGROUND=False)
 class AiAssistantTest(TestCase):
     def setUp(self):
         self.admin = User.objects.create_superuser(username='ai_admin', password='x', role=User.Role.SUPER_ADMIN)
@@ -118,3 +118,38 @@ class AiAssistantTest(TestCase):
         self.client.force_login(self.admin)
         data = self.client.get(reverse('ai_job_api', args=[job.id])).json()['job']
         self.assertEqual(data['status'], 'ERROR')
+
+
+@override_settings(AI_OLLAMA_URL='http://ai.test:11434', FREEZE_IN_BACKGROUND=True)
+class AiWorkerQueueTest(TestCase):
+    """Savol navbatga tushadi, javobni alohida ishchi (run_ai_worker) tayyorlaydi — sayt jarayoni qayta yonsa ham."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username='ai_w_admin', password='x', role=User.Role.SUPER_ADMIN)
+
+    def test_view_only_enqueues_and_worker_answers(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self.client.force_login(self.admin)
+        job = self.client.post(reverse('ai_ask_api'), json.dumps({'question': 'Salom'}),
+                               content_type='application/json').json()['job']
+        self.assertEqual(job['status'], 'PENDING')
+        post, _calls = fake_ollama({'message': {'role': 'assistant', 'content': 'Assalomu alaykum!'}})
+        with mock.patch.object(ai_assistant, '_post', post):
+            call_command('run_ai_worker', '--once', stdout=StringIO())
+        data = self.client.get(reverse('ai_job_api', args=[job['id']])).json()['job']
+        self.assertEqual((data['status'], data['answer']), ('DONE', 'Assalomu alaykum!'))
+
+    def test_worker_restart_closes_interrupted_jobs(self):
+        from io import StringIO
+        from django.core.management import call_command
+        job = AiChatJob.objects.create(user=self.admin, question='?', status=AiChatJob.Status.RUNNING)
+        call_command('run_ai_worker', '--once', stdout=StringIO())
+        job.refresh_from_db()
+        self.assertEqual(job.status, AiChatJob.Status.ERROR)
+        self.assertIn('qayta yuboring', job.answer)
+
+    def test_branch_parameter_and_k1_k13_text(self):
+        self.assertEqual(ai_tools.patok_kunlik(filial='Koson')['patoklar'], [])
+        self.assertEqual(ai_tools.run_tool('patok_kunlik', {'patok': 'K1-K13'}, self.admin)['patoklar'], [])
+        self.assertIn('xato', ai_tools.run_tool('patok_kunlik', {'filial': 'Toshkent'}, self.admin))

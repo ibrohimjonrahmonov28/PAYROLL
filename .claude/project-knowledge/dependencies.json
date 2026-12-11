@@ -64,6 +64,10 @@
    "generate_stickers_100x60.py",
    "manage.py",
    "production/admin.py",
+   "production/ai_assistant.py",
+   "production/ai_tools.py",
+   "production/ai_urls.py",
+   "production/ai_views.py",
    "production/apps.py",
    "production/container_services.py",
    "production/control_urls.py",
@@ -126,6 +130,7 @@
    "production/tayyorlov_urls.py",
    "production/telegram_reports.py",
    "production/terminal_views.py",
+   "production/test_ai_assistant.py",
    "production/test_counter_packing.py",
    "production/test_daily_dazmol.py",
    "production/test_gifts.py",
@@ -324,6 +329,37 @@
   },
   "production.admin": {
    "imports": [
+    "production.models"
+   ]
+  },
+  "production.ai_assistant": {
+   "imports": [
+    "production",
+    "production.models"
+   ]
+  },
+  "production.ai_tools": {
+   "imports": [
+    "accounts.models",
+    "production.daily_dazmol",
+    "production.daily_image_reports",
+    "production.models",
+    "production.services"
+   ],
+   "lazy": [
+    "production.pastal_info",
+    "production.repair_stats",
+    "production.taxlov_pay"
+   ]
+  },
+  "production.ai_urls": {
+   "imports": [
+    "production.ai_views"
+   ]
+  },
+  "production.ai_views": {
+   "imports": [
+    "production",
     "production.models"
    ]
   },
@@ -790,6 +826,13 @@
     "accounts.models"
    ]
   },
+  "production.test_ai_assistant": {
+   "imports": [
+    "accounts.models",
+    "production",
+    "production.models"
+   ]
+  },
   "production.test_counter_packing": {
    "imports": [
     "accounts.models",
@@ -1142,6 +1185,9 @@
    "accounts/worker_badges_print.html",
    "accounts/worker_list.html"
   ],
+  "production/ai_views.py": [
+   "ai/chat.html"
+  ],
   "production/control_v2_views.py": [
    "control_v2/control_home.html"
   ],
@@ -1291,6 +1337,18 @@
    ],
    "url_names": [
     "accounts:print_worker_badges"
+   ]
+  },
+  "templates/ai/chat.html": {
+   "includes": [
+    "includes/theme_head.html",
+    "includes/theme_toggle.html"
+   ],
+   "url_names": [
+    "ai_ask_api",
+    "ai_clear_api",
+    "ai_job_api",
+    "ai_status_api"
    ]
   },
   "templates/base.html": {

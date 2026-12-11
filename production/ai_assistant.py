@@ -8,12 +8,11 @@ Javob fonda tayyorlanadi (sayt so'rovi band bo'lib qolmasin, server 4 GB); kompy
 import json
 import logging
 import re
-import threading
 import urllib.error
 import urllib.request
 
 from django.conf import settings
-from django.db import connection
+from django.db import transaction
 from django.utils import timezone
 
 from production import ai_tools
@@ -30,6 +29,8 @@ qisqa va aniq javob ber. Bugun: {today} (Toshkent vaqti).
 Qoidalar:
 - Raqamlarni hech qachon o'ylab topma: fabrika haqidagi har qanday raqam uchun berilgan funksiyalardan foydalan.
 - Funksiya natijasida bo'lmagan narsani aytma; ma'lumot bo'lmasa "ma'lumot yo'q" de.
+- Funksiya "xato" qaytarsa, parametrni tuzatib qayta chaqir (xatoni foydalanuvchiga aytishdan oldin).
+- Butun filial so'ralsa, patok_kunlik'ni filial="Koson" yoki filial="Uychi" bilan chaqir, patoklarni sanab o'tirma.
 - Patoklar: K1–K13 — Koson filiali, U1–U27 — Uychi filiali. Foiz = asosiy dazmol / norma.
 - Javobda kerak bo'lsa kichik jadval yoki ro'yxat ishlat, sanalarni DD.MM.YYYY ko'rinishida yoz."""
 
@@ -111,19 +112,31 @@ def ask(job):
     return job
 
 
-def ask_in_background(job):
-    """Fonda (alohida oqimda) javob tayyorlash; testlarda (FREEZE_IN_BACKGROUND=False) darhol."""
+def enqueue(job):
+    """Savolni navbatga qo'yadi: javobni alohida doimiy jarayon (run_ai_worker, ai_worker konteyneri) tayyorlaydi —
+    sayt jarayonlari qayta ishga tushsa ham uzilmaydi. Testlarda (FREEZE_IN_BACKGROUND=False) darhol."""
     if not getattr(settings, 'FREEZE_IN_BACKGROUND', True):
         return ask(job)
-
-    def runner():
-        try:
-            ask(AiChatJob.objects.get(id=job.id))
-        finally:
-            connection.close()
-
-    threading.Thread(target=runner, daemon=True).start()
     return job
+
+
+def claim_next_job():
+    """Navbatdagi eng eski PENDING savolni oladi va RUNNING qiladi (bir nechta ishchi bo'lsa ham bittasi oladi)."""
+    with transaction.atomic():
+        job = (AiChatJob.objects.select_for_update(skip_locked=True)
+               .filter(status=AiChatJob.Status.PENDING).order_by('id').first())
+        if job is None:
+            return None
+        job.status = AiChatJob.Status.RUNNING
+        job.save(update_fields=['status'])
+    return job
+
+
+def reset_interrupted_jobs():
+    """Ishchi qayta ishga tushganda — oldin RUNNING bo'lib qolganlar (javobi uzilgan) xato bilan yopiladi."""
+    return AiChatJob.objects.filter(status=AiChatJob.Status.RUNNING).update(
+        status=AiChatJob.Status.ERROR, answer="Javob tayyorlash uzilib qoldi, savolni qayta yuboring.",
+        error='interrupted', finished_at=timezone.now())
 
 
 def status():

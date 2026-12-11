@@ -14,7 +14,7 @@
     {% include 'includes/theme_head.html' %}
 </head>
 
-{% comment %}AI yordamchi (egasi 2026-12-11): savol -> fonda javob (ai_assistant.ask) -> sahifa har 1,5 soniyada so'raydi.
+{% comment %}AI yordamchi (egasi 2026-12-11): savol -> navbat (AiChatJob) -> ai_worker konteyneri javob tayyorlaydi -> sahifa har 1,5 soniyada so'raydi.
 Raqamlar faqat production/ai_tools.py funksiyalaridan (bazadan, faqat o'qish).{% endcomment %}
 <body class="bg-slate-950 text-slate-100 h-screen flex flex-col">
     <header class="bg-slate-900 border-b border-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -113,7 +113,9 @@ Raqamlar faqat production/ai_tools.py funksiyalaridan (bazadan, faqat o'qish).{%
                         chat.scrollTop = chat.scrollHeight;
                         return;
                     }
-                    box.textContent = `Bazadan ma'lumot olinmoqda va javob yozilmoqda… ${secs} s`;
+                    box.textContent = job.status === 'PENDING'
+                        ? (secs > 20 ? `Navbatda… ${secs} s (AI xizmati ishlamayotgan bo'lishi mumkin)` : `Navbatda… ${secs} s`)
+                        : `Bazadan ma'lumot olinmoqda va javob yozilmoqda… ${secs} s`;
                 } catch (e) {
                     box.textContent = `Server bilan aloqa uzildi, qayta urinilmoqda… ${secs} s`;
                 }

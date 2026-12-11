@@ -45,6 +45,23 @@ def _parse_day(value):
     raise ToolError(f"Sana tushunilmadi: {value}. Format: YYYY-MM-DD.")
 
 
+BRANCH_WORDS = {'koson': 'Koson', 'kosonsoy': 'Koson', 'hq': 'Koson', 'k': 'Koson', 'uychi': 'Uychi', 'u': 'Uychi'}
+
+
+def _parse_branch(value):
+    """'Koson' / 'Uychi' / 'K1-K13' / 'U' -> 'Koson' | 'Uychi' | None (hammasi)."""
+    text = str(value or '').strip().lower()
+    if not text or text in ('hammasi', 'barchasi', 'all', 'fabrika'):
+        return None
+    if text in BRANCH_WORDS:
+        return BRANCH_WORDS[text]
+    if text.startswith('k1-') or text.startswith('k1–'):
+        return 'Koson'
+    if text.startswith('u1-') or text.startswith('u1–'):
+        return 'Uychi'
+    raise ToolError(f"Filial tushunilmadi: {value}. Koson yoki Uychi.")
+
+
 def _parse_patok(value):
     if value in (None, ''):
         return None
@@ -77,16 +94,22 @@ def _find_workers(name):
 
 # ------------------------------------------------------------------ funksiyalar
 
-def patok_kunlik(sana=None, patok=None):
+def patok_kunlik(sana=None, patok=None, filial=None):
     """Bir kun: har patokning normasi, asosiy dazmoli va foizi (18:00 hisobot qoidasi)."""
     day = _parse_day(sana)
-    only = _parse_patok(patok)
+    try:
+        only = _parse_patok(patok)
+    except ToolError:
+        only, filial = None, filial or patok   # "K1-K13", "Koson" kabi — butun filial
+    branch = _parse_branch(filial)
     start, end = get_day_window(day)
     dazmol = compute_daily_dazmol(start, end)
     active = set(Ticket.objects.filter(status=Ticket.Status.SCANNED, scanned_at__range=(start, end),
                                        screen_number__isnull=False).values_list('screen_number', flat=True).distinct())
     rows = []
-    for sn in ([only] if only else range(1, MAX_SCREEN + 1)):
+    screens = [only] if only else [sn for sn in range(1, MAX_SCREEN + 1)
+                                   if branch is None or (branch == 'Koson') == (sn <= 13)]
+    for sn in screens:
         lines = [ln for ln in dazmol.template_lines(sn) if ln['qty'] > 0]
         if lines:
             norms = [ln['norm'] for ln in lines if ln['norm']]
@@ -240,8 +263,11 @@ _S = {'type': 'string'}
 _I = {'type': 'integer'}
 TOOLS = {
     'patok_kunlik': (patok_kunlik, False, _schema(
-        'patok_kunlik', "Bir kunlik patoklar normasi, asosiy dazmoli va foizi (18:00 hisobot). Patok berilmasa — hammasi.",
-        {'sana': dict(_S, description="YYYY-MM-DD; bo'sh — bugun"), 'patok': dict(_S, description="K1..K13 yoki U1..U27")})),
+        'patok_kunlik', "Bir kunlik patoklar normasi, asosiy dazmoli va foizi (18:00 hisobot). Bitta patok — patok='K5'; "
+                        "butun filial — filial='Koson' yoki 'Uychi'; ikkalasi ham bo'lmasa — barcha patoklar.",
+        {'sana': dict(_S, description="YYYY-MM-DD; bo'sh — bugun"),
+         'patok': dict(_S, description="Bitta patok: K1..K13 yoki U1..U27"),
+         'filial': dict(_S, description="Koson yoki Uychi")})),
     'patok_oylik': (patok_oylik, False, _schema(
         'patok_oylik', "Oy bo'yicha patoklarning jami asosiy dazmoli va dazmolli kunlari, eng yaxshisidan boshlab.",
         {'yil': _I, 'oy': _I, 'patok': _S})),

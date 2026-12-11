@@ -156,6 +156,44 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # AI yordamchi: navbatdagi savollarga javob (lokal Ollama, AI_OLLAMA_URL) — sayt jarayonlaridan alohida
+  ai_worker:
+    image: payroll-web
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-django-insecure-ip7pd902uilruyv}
+      DEBUG: "False"
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: ${DB_NAME:-payroll_db}
+      DB_USER: ${DB_USER:-payroll_user}
+      DB_PASSWORD: ${DB_PASSWORD:-payroll_secure_pass}
+      DB_HOST: db
+      DB_PORT: 5432
+      MALLOC_ARENA_MAX: "2"
+      PYTHONUNBUFFERED: "1"
+      AI_OLLAMA_URL: ${AI_OLLAMA_URL:-}
+      AI_MODEL: ${AI_MODEL:-qwen3:14b}
+    volumes:
+      - ./config:/app/config
+      - ./accounts:/app/accounts
+      - ./production:/app/production
+      - ./screens:/app/screens
+      - ./templates:/app/templates
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+    command: >
+      sh -c "sleep 8 && exec python manage.py run_ai_worker"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   nginx:
     image: nginx:alpine
     restart: unless-stopped

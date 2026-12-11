@@ -2884,31 +2884,48 @@
    "path": "/ai/",
    "name": "ai_chat",
    "view": "production.ai_views.ai_chat_view",
-   "urlconf": "production.ai_urls"
+   "urlconf": "production.ai_urls",
+   "decorators": [
+    "superadmin_required"
+   ]
   },
   {
    "path": "/ai/api/ask/",
    "name": "ai_ask_api",
    "view": "production.ai_views.ai_ask_api",
-   "urlconf": "production.ai_urls"
+   "urlconf": "production.ai_urls",
+   "decorators": [
+    "superadmin_required",
+    "require_POST"
+   ]
   },
   {
    "path": "/ai/api/job/<int:job_id>/",
    "name": "ai_job_api",
    "view": "production.ai_views.ai_job_api",
-   "urlconf": "production.ai_urls"
+   "urlconf": "production.ai_urls",
+   "decorators": [
+    "superadmin_required"
+   ]
   },
   {
    "path": "/ai/api/status/",
    "name": "ai_status_api",
    "view": "production.ai_views.ai_status_api",
-   "urlconf": "production.ai_urls"
+   "urlconf": "production.ai_urls",
+   "decorators": [
+    "superadmin_required"
+   ]
   },
   {
    "path": "/ai/api/clear/",
    "name": "ai_clear_api",
    "view": "production.ai_views.ai_clear_api",
-   "urlconf": "production.ai_urls"
+   "urlconf": "production.ai_urls",
+   "decorators": [
+    "superadmin_required",
+    "require_POST"
+   ]
   },
   {
    "path": "/^media/(?P<path>.*)$",

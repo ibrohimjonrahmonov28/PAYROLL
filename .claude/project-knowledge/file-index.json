@@ -32,8 +32,8 @@
   },
   "CLAUDE.md": {
    "module": "ops",
-   "lines": 230,
-   "sha256_16": "4a5e15ba26c1b3f0"
+   "lines": 231,
+   "sha256_16": "d951c816435c9e17"
   },
   "Dockerfile": {
    "module": "ops",
@@ -421,8 +421,8 @@
   },
   "docker-compose.yml": {
    "module": "ops",
-   "lines": 184,
-   "sha256_16": "7572b00bafee7352"
+   "lines": 224,
+   "sha256_16": "e3cef4fae4c3516b"
   },
   "generate_stickers_100x60.py": {
    "module": "ops",
@@ -506,6 +506,64 @@
     "SecondSortDispatchTypeAdmin:166",
     "SecondSortDispatchItemInline:173",
     "SecondSortDispatchAdmin:180"
+   ]
+  },
+  "production/ai_assistant.py": {
+   "module": "production.platform",
+   "lines": 153,
+   "sha256_16": "03e611c49947bbda",
+   "symbols": [
+    "AiUnavailable:38",
+    "_post:42",
+    "_clean:55",
+    "_history:60",
+    "ask:69",
+    "enqueue:115",
+    "claim_next_job:123",
+    "reset_interrupted_jobs:135",
+    "status:142"
+   ]
+  },
+  "production/ai_tools.py": {
+   "module": "production.platform",
+   "lines": 311,
+   "sha256_16": "c4e1fd1a8cc2351c",
+   "symbols": [
+    "ToolError:26",
+    "_parse_day:30",
+    "_parse_branch:51",
+    "_parse_patok:65",
+    "_month:74",
+    "_find_workers:82",
+    "patok_kunlik:97",
+    "patok_oylik:143",
+    "tikuvchi_tamirlari:163",
+    "pastal_malumoti:177",
+    "zakaz_holati:194",
+    "konteynerlar_holati:221",
+    "ishchi_maoshi:233",
+    "_schema:256",
+    "tool_schemas:289",
+    "run_tool:295"
+   ]
+  },
+  "production/ai_urls.py": {
+   "module": "production.platform",
+   "lines": 13,
+   "sha256_16": "c817588cc3793078"
+  },
+  "production/ai_views.py": {
+   "module": "production.platform",
+   "lines": 86,
+   "sha256_16": "8e0e2ab2fc13de9a",
+   "symbols": [
+    "superadmin_required:18",
+    "_job_json:31",
+    "ai_chat_view:43",
+    "ai_ask_api:50",
+    "ai_job_api:70",
+    "ai_status_api:76",
+    "ai_clear_api:82"
    ]
   },
   "production/apps.py": {
@@ -1703,6 +1761,16 @@
     "terminal_ticket_info_api:965"
    ]
   },
+  "production/test_ai_assistant.py": {
+   "module": "tests",
+   "lines": 156,
+   "sha256_16": "0acdd19f70b2a0ac",
+   "symbols": [
+    "fake_ollama:17",
+    "AiAssistantTest:28",
+    "AiWorkerQueueTest:124"
+   ]
+  },
   "production/test_counter_packing.py": {
    "module": "tests",
    "lines": 228,
@@ -2184,6 +2252,11 @@
    "module": "templates",
    "lines": 158,
    "sha256_16": "625e7cd216bc0f3c"
+  },
+  "templates/ai/chat.html": {
+   "module": "templates",
+   "lines": 179,
+   "sha256_16": "8e167940f88163c8"
   },
   "templates/base.html": {
    "module": "templates",

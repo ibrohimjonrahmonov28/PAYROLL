@@ -133,7 +133,7 @@
    "restore_data.sh",
    "scratch_badges_pdf.py"
   ],
-  "lines": 4009,
+  "lines": 4050,
   "depends_on": [
    "accounts.core"
   ]
@@ -322,6 +322,10 @@
   "files": [
    "production/__init__.py",
    "production/admin.py",
+   "production/ai_assistant.py",
+   "production/ai_tools.py",
+   "production/ai_urls.py",
+   "production/ai_views.py",
    "production/apps.py",
    "production/container_services.py",
    "production/packer_screens.py",
@@ -344,7 +348,7 @@
    "production/tmo_urls.py",
    "production/tmo_views.py"
   ],
-  "lines": 5844,
+  "lines": 6407,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -453,6 +457,7 @@
    "templates/accounts/login.html",
    "templates/accounts/worker_badges_print.html",
    "templates/accounts/worker_list.html",
+   "templates/ai/chat.html",
    "templates/base.html",
    "templates/control_v2/control_home.html",
    "templates/cutting/base_cutting.html",
@@ -596,13 +601,14 @@
    "templates/tmo/receive.html",
    "templates/tmo/samples.html"
   ],
-  "lines": 65082,
+  "lines": 65261,
   "depends_on": []
  },
  "tests": {
   "description": "Django TestCase suites.",
   "files": [
    "accounts/tests.py",
+   "production/test_ai_assistant.py",
    "production/test_counter_packing.py",
    "production/test_daily_dazmol.py",
    "production/test_gifts.py",
@@ -632,7 +638,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18760,
+  "lines": 18916,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

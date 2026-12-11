@@ -61,7 +61,7 @@ def ai_ask_api(request):
                                                                 AiChatJob.Status.RUNNING]).exists():
         return JsonResponse({'status': 'ERROR', 'message': "Oldingi savolga javob tayyorlanmoqda, kuting."}, status=400)
     job = AiChatJob.objects.create(user=request.user, question=question)
-    ai_assistant.ask_in_background(job)
+    ai_assistant.enqueue(job)
     job.refresh_from_db()
     return JsonResponse({'status': 'OK', 'job': _job_json(job)})
 
