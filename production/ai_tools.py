@@ -8,6 +8,7 @@ uchun AI aytgan raqam sahifalardagi bilan bir xil.
 """
 import calendar
 import datetime
+import re
 from collections import Counter
 
 from django.db.models import Count, Q, Sum
@@ -251,6 +252,113 @@ def ishchi_maoshi(ism, yil=None, oy=None):
             'izoh': "Hisoblangan ish haqi (so'm), to'lovlar va ushlanmalarsiz."}
 
 
+# ------------------------------------------------------------------ replikadan SQL (AI kompyuterdagi nusxa)
+
+SQL_MAX_ROWS = 200
+SQL_TIMEOUT_MS = 30000
+# AI'ga ko'rsatiladigan asosiy jadvallar (tuzilishi modellardan avtomatik olinadi)
+SQL_MODELS = [
+    ('production.Ticket', "stiker = bitta operatsiya ishi; status SCANNED — tikuvchi urgan, total_amount — ish haqi, "
+                          "screen_number — patok, scanned_at — vaqt"),
+    ('production.Box', "quti; status CANCELLED — hisobga olinmaydi; controlled_* — OTK natijalari"),
+    ('production.CuttingBatch', "pastal (pastal_code, masalan P12-36); dispatch_status, assigned_screen — patok"),
+    ('production.CuttingBatchItem', "pastal razmeri: quantity — kesilgan, real_quantity — meto soni"),
+    ('production.Order', "zakaz (order_number)"),
+    ('production.OrderItem', "zakazdagi artikul"),
+    ('production.OrderItemSize', "zakaz razmeri, planned_quantity — reja"),
+    ('production.Article', "artikul; daily_norm — kunlik norma"),
+    ('production.ArticleOperation', "artikul operatsiyasi va narxi (price_per_unit)"),
+    ('production.Operation', "operatsiyalar katalogi (name); yakuniy dazmol — faqat name = 'DAZMOL'"),
+    ('production.OperationGroup', "narx shabloni"),
+    ('production.ProductModel', "model (daily_norm)"),
+    ('production.Customer', "mijoz"),
+    ('accounts.Worker', "ishchi (tikuvchi/taxlovchi): worker_id — W-123, first_name, last_name"),
+    ('production.BoxQualityInspectionLog', "OTK tekshiruvlari: INITIAL / REPAIR_RETURN, sortlar va ta'mir soni"),
+    ('production.RepairReceipt', "ta'mir cheki: returned_at bo'sh — hali ta'mirda; details — dona/operatsiya/tikuvchi"),
+    ('production.PastalFlow', "yangi Tayyorlov oqimidagi pastal bosqichi (stage) va filiali"),
+    ('production.Container', "konteyner (number -> KONT-000123), status, branch HQ=Koson / UYCHI"),
+    ('production.DailyPatokProgress', "kunlik muhrlangan patok natijasi: dazmol_qty (asosiy dazmol), davomat"),
+    ('production.PackingScan', "taxlovchi ishi (qadoqlash): quantity, total_amount, credited_at"),
+]
+
+
+def sql_schema_text():
+    """AI uchun asosiy jadvallar tuzilishi: jadval(ustun, ...) — izoh."""
+    from django.apps import apps
+    lines = []
+    for label, note in SQL_MODELS:
+        try:
+            model = apps.get_model(label)
+        except LookupError:
+            continue
+        cols = ', '.join(f.column for f in model._meta.concrete_fields)
+        lines.append(f"- {model._meta.db_table}({cols}) — {note}")
+    return "\n".join(lines)
+
+
+SQL_RULES = """SQL qoidalari (PostgreSQL 16, faqat o'qish):
+- Vaqtlar UTC saqlangan: kun bo'yicha (scanned_at AT TIME ZONE 'Asia/Tashkent')::date bilan ajrat.
+- Patok kodi: screen_number 1..13 -> 'K'||screen_number (Koson), 14..40 -> 'U'||(screen_number-13) (Uychi).
+- Ish soni/pul: production_ticket WHERE status = 'SCANNED'; bekor qilingan qutilar (production_box.status = 'CANCELLED') kirmaydi.
+- Ishchi ismi: accounts_worker.first_name || ' ' || last_name.
+- Aniq kunlik patok foizi, asosiy dazmol, maosh va ochiq ta'mir uchun avval tayyor funksiyalarni ishlat — SQL faqat qolgan savollar uchun.
+- Natija ko'pi bilan 200 qator: GROUP BY / ORDER BY / LIMIT bilan qisqa qilib so'ra."""
+
+
+def _replica_connect():
+    from django.conf import settings
+    import psycopg2
+    host = getattr(settings, 'AI_DB_HOST', '')
+    if not host:
+        raise ToolError("Replika baza sozlanmagan (AI_DB_HOST bo'sh).")
+    try:
+        return psycopg2.connect(host=host, port=getattr(settings, 'AI_DB_PORT', 5432),
+                                dbname=getattr(settings, 'AI_DB_NAME', 'payroll_db'),
+                                user=getattr(settings, 'AI_DB_USER', 'ai_reader'),
+                                password=getattr(settings, 'AI_DB_PASSWORD', ''), connect_timeout=5,
+                                options=f"-c statement_timeout={SQL_TIMEOUT_MS} -c default_transaction_read_only=on")
+    except psycopg2.Error as exc:
+        raise ToolError(f"Replika bazaga ulanib bo'lmadi: {str(exc).strip()[:200]}")
+
+
+_SQL_START = re.compile(r'^\s*(select|with)\b', re.IGNORECASE)
+
+
+def sql_sorov(sql):
+    """AI yozgan SELECT so'rovini AI kompyuterdagi replikada (ai_reader, faqat o'qish) bajaradi."""
+    import psycopg2
+    text = str(sql or '').strip().rstrip(';').strip()
+    if not _SQL_START.match(text) or ';' in text:
+        raise ToolError("Faqat bitta SELECT (yoki WITH ... SELECT) so'rovi mumkin.")
+    conn = _replica_connect()
+    try:
+        conn.set_session(readonly=True, autocommit=True)
+        with conn.cursor() as cur:
+            cur.execute(text)
+            columns = [d[0] for d in cur.description or []]
+            rows = cur.fetchmany(SQL_MAX_ROWS + 1)
+    except psycopg2.Error as exc:
+        raise ToolError(f"SQL xatosi: {str(exc).strip()[:400]}")
+    finally:
+        conn.close()
+    return {'ustunlar': columns, 'qatorlar': [list(r) for r in rows[:SQL_MAX_ROWS]],
+            'qatorlar_soni': min(len(rows), SQL_MAX_ROWS), 'kesildi': len(rows) > SQL_MAX_ROWS}
+
+
+def jadval_ustunlari(jadval):
+    """Jadval ustunlari va turlari (replikadan)."""
+    name = str(jadval or '').strip().lower()
+    if not re.fullmatch(r'[a-z0-9_]+', name):
+        raise ToolError("Jadval nomi noto'g'ri.")
+    result = sql_sorov(f"SELECT column_name, data_type FROM information_schema.columns "
+                       f"WHERE table_schema = 'public' AND table_name = '{name}' ORDER BY ordinal_position")
+    if not result['qatorlar']:
+        tables = sql_sorov("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' "
+                           "AND (table_name LIKE 'production_%' OR table_name LIKE 'accounts_%') ORDER BY 1")
+        return {'xato': f"{name} jadvali yo'q", 'jadvallar': [r[0] for r in tables['qatorlar']]}
+    return {'jadval': name, 'ustunlar': [f"{c} ({t})" for c, t in result['qatorlar']]}
+
+
 # ------------------------------------------------------------------ ro'yxat (Ollama tools formati)
 
 def _schema(name, description, properties=None, required=None):
@@ -280,16 +388,31 @@ TOOLS = {
         'zakaz_holati', "Zakaz bo'yicha reja, kesilgan, dazmoldan o'tgan va OTK natijalari.", {'zakaz': _S}, ['zakaz'])),
     'konteynerlar_holati': (konteynerlar_holati, False, _schema(
         'konteynerlar_holati', "Konteynerlar soni holat (bo'sh, skladda, yo'lda, patokda, ta'mirda) va filial bo'yicha.")),
+    'sql_sorov': (sql_sorov, True, _schema(
+        'sql_sorov', "Tayyor funksiyalar javob bermaydigan savol uchun: bitta PostgreSQL SELECT so'rovini bazaning "
+                     "nusxasida bajaradi (faqat o'qish, ko'pi bilan 200 qator). Jadvallar tizim xabarida.",
+        {'sql': dict(_S, description="Bitta SELECT yoki WITH ... SELECT so'rovi")}, ['sql'])),
+    'jadval_ustunlari': (jadval_ustunlari, True, _schema(
+        'jadval_ustunlari', "Jadval ustunlari va turlari (SQL yozishdan oldin aniqlash uchun).",
+        {'jadval': dict(_S, description="masalan production_ticket")}, ['jadval'])),
     'ishchi_maoshi': (ishchi_maoshi, True, _schema(
         'ishchi_maoshi', "Ishchining oy bo'yicha hisoblangan ish haqi (tikuv + taxlov).",
         {'ism': _S, 'yil': _I, 'oy': _I}, ['ism'])),
 }
 
 
+SQL_TOOLS = ('sql_sorov', 'jadval_ustunlari')
+
+
+def sql_enabled():
+    from django.conf import settings
+    return bool(getattr(settings, 'AI_DB_HOST', ''))
+
+
 def tool_schemas(user):
-    """Foydalanuvchi ishlata oladigan funksiyalar (maosh — faqat superadmin)."""
-    return [schema for _fn, superadmin_only, schema in TOOLS.values()
-            if not superadmin_only or (user and user.is_superadmin())]
+    """Foydalanuvchi ishlata oladigan funksiyalar (maosh va SQL — faqat superadmin; SQL — replika sozlangan bo'lsa)."""
+    return [schema for name, (_fn, superadmin_only, schema) in TOOLS.items()
+            if (not superadmin_only or (user and user.is_superadmin())) and (name not in SQL_TOOLS or sql_enabled())]
 
 
 def run_tool(name, arguments, user):

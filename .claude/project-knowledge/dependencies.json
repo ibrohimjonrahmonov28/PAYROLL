@@ -82,6 +82,7 @@
    "production/gift_views.py",
    "production/management/commands/cleanup_old_ticket_images.py",
    "production/management/commands/restore_stickers_from_backup.py",
+   "production/management/commands/run_ai_worker.py",
    "production/management/commands/run_passport_bot.py",
    "production/management/commands/run_scheduler.py",
    "production/management/commands/seed_demo_data.py",
@@ -193,6 +194,9 @@
    "production/test_taxlov_pay.py",
    "production/test_telegram_reports.py",
    "production/tests.py"
+  ],
+  "psycopg2": [
+   "production/ai_tools.py"
   ],
   "qrcode": [
    "accounts/models.py",
@@ -457,6 +461,11 @@
   "production.management.commands.restore_stickers_from_backup": {
    "imports": [
     "production.models"
+   ]
+  },
+  "production.management.commands.run_ai_worker": {
+   "imports": [
+    "production"
    ]
   },
   "production.management.commands.run_passport_bot": {

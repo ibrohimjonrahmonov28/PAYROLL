@@ -180,6 +180,8 @@ services:
       PYTHONUNBUFFERED: "1"
       AI_OLLAMA_URL: ${AI_OLLAMA_URL:-}
       AI_MODEL: ${AI_MODEL:-qwen3:14b}
+      AI_DB_HOST: ${AI_DB_HOST:-}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:-}
     volumes:
       - ./config:/app/config
       - ./accounts:/app/accounts

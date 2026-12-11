@@ -93,7 +93,7 @@
    "config/urls.py",
    "config/wsgi.py"
   ],
-  "lines": 370,
+  "lines": 376,
   "depends_on": [
    "accounts.core",
    "production.control",
@@ -133,7 +133,7 @@
    "restore_data.sh",
    "scratch_badges_pdf.py"
   ],
-  "lines": 4050,
+  "lines": 4058,
   "depends_on": [
    "accounts.core"
   ]
@@ -143,6 +143,7 @@
   "files": [
    "production/management/commands/cleanup_old_ticket_images.py",
    "production/management/commands/restore_stickers_from_backup.py",
+   "production/management/commands/run_ai_worker.py",
    "production/management/commands/run_passport_bot.py",
    "production/management/commands/run_scheduler.py",
    "production/management/commands/seed_demo_data.py",
@@ -152,7 +153,7 @@
    "production/management/commands/sync_article_operations.py",
    "production/management/commands/undo_bot_sync.py"
   ],
-  "lines": 2060,
+  "lines": 2095,
   "depends_on": [
    "accounts.commands",
    "accounts.core",
@@ -348,7 +349,7 @@
    "production/tmo_urls.py",
    "production/tmo_views.py"
   ],
-  "lines": 6407,
+  "lines": 6533,
   "depends_on": [
    "accounts.core",
    "accounts.superadmin",
@@ -638,7 +639,7 @@
    "screens/test_packer_screens.py",
    "screens/tests.py"
   ],
-  "lines": 18916,
+  "lines": 18953,
   "depends_on": [
    "accounts.commands",
    "accounts.core",

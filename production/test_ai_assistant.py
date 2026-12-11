@@ -153,3 +153,40 @@ class AiWorkerQueueTest(TestCase):
         self.assertEqual(ai_tools.patok_kunlik(filial='Koson')['patoklar'], [])
         self.assertEqual(ai_tools.run_tool('patok_kunlik', {'patok': 'K1-K13'}, self.admin)['patoklar'], [])
         self.assertIn('xato', ai_tools.run_tool('patok_kunlik', {'filial': 'Toshkent'}, self.admin))
+
+
+class AiSqlToolTest(TestCase):
+    """AI o'zi yozgan SQL — faqat replikada, faqat bitta SELECT, superadmin; replika sozlanmagan bo'lsa ko'rinmaydi."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username='ai_sql_admin', password='x', role=User.Role.SUPER_ADMIN)
+        self.manager = User.objects.create_user(username='ai_sql_mgr', password='x', role=User.Role.MANAGER)
+
+    def names(self, user):
+        return {s['function']['name'] for s in ai_tools.tool_schemas(user)}
+
+    @override_settings(AI_DB_HOST='')
+    def test_hidden_without_replica(self):
+        self.assertNotIn('sql_sorov', self.names(self.admin))
+        self.assertIn('xato', ai_tools.run_tool('sql_sorov', {'sql': 'select 1'}, self.admin))
+
+    @override_settings(AI_DB_HOST='replica.test')
+    def test_only_superadmin_and_only_select(self):
+        self.assertIn('sql_sorov', self.names(self.admin))
+        self.assertNotIn('sql_sorov', self.names(self.manager))
+        for bad in ("delete from production_ticket", "select 1; drop table x", "update accounts_worker set x=1"):
+            self.assertIn('Faqat bitta SELECT', ai_tools.run_tool('sql_sorov', {'sql': bad}, self.admin)['xato'])
+        self.assertIn('production_ticket(', ai_tools.sql_schema_text())
+
+    def test_runs_on_postgres(self):
+        from django.db import connection
+        if connection.vendor != 'postgresql':
+            self.skipTest("PostgreSQL kerak")
+        db = connection.settings_dict
+        with override_settings(AI_DB_HOST=db['HOST'] or 'localhost', AI_DB_PORT=int(db['PORT'] or 5432),
+                               AI_DB_NAME=db['NAME'], AI_DB_USER=db['USER'], AI_DB_PASSWORD=db['PASSWORD']):
+            result = ai_tools.run_tool('sql_sorov', {'sql': "select 2 + 2 as javob;"}, self.admin)
+            self.assertEqual((result['ustunlar'], result['qatorlar']), (['javob'], [[4]]))
+            cols = ai_tools.run_tool('jadval_ustunlari', {'jadval': 'production_ticket'}, self.admin)
+            self.assertTrue(any(c.startswith('scanned_at') for c in cols['ustunlar']))
+            self.assertIn('SQL xatosi', ai_tools.run_tool('sql_sorov', {'sql': 'select * from yoq_jadval'}, self.admin)['xato'])

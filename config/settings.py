@@ -159,6 +159,12 @@ FREEZE_IN_BACKGROUND = os.getenv('USE_SQLITE') != '1'
 AI_OLLAMA_URL = os.getenv('AI_OLLAMA_URL', '').rstrip('/')
 AI_MODEL = os.getenv('AI_MODEL', 'qwen3:14b')
 AI_TIMEOUT = int(os.getenv('AI_TIMEOUT', '120'))
+# AI kompyuterdagi bazaning replikasi (faqat o'qish, ai_reader) — AI o'zi SQL yozadigan savollar uchun
+AI_DB_HOST = os.getenv('AI_DB_HOST', '')
+AI_DB_PORT = int(os.getenv('AI_DB_PORT', '5432'))
+AI_DB_NAME = os.getenv('AI_DB_NAME', 'payroll_db')
+AI_DB_USER = os.getenv('AI_DB_USER', 'ai_reader')
+AI_DB_PASSWORD = os.getenv('AI_DB_PASSWORD', '')
 
 
 # Password validation

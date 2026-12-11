@@ -32,8 +32,8 @@
   },
   "CLAUDE.md": {
    "module": "ops",
-   "lines": 231,
-   "sha256_16": "d951c816435c9e17"
+   "lines": 232,
+   "sha256_16": "83957bba268afcb9"
   },
   "Dockerfile": {
    "module": "ops",
@@ -403,10 +403,10 @@
   },
   "config/settings.py": {
    "module": "config",
-   "lines": 272,
-   "sha256_16": "56752673a057c4d2",
+   "lines": 278,
+   "sha256_16": "d0c33acb85a12ba4",
    "symbols": [
-    "_clean_tg_chat_id:228"
+    "_clean_tg_chat_id:234"
    ]
   },
   "config/urls.py": {
@@ -421,8 +421,8 @@
   },
   "docker-compose.yml": {
    "module": "ops",
-   "lines": 224,
-   "sha256_16": "e3cef4fae4c3516b"
+   "lines": 231,
+   "sha256_16": "346a1523e93eecb1"
   },
   "generate_stickers_100x60.py": {
    "module": "ops",
@@ -510,41 +510,46 @@
   },
   "production/ai_assistant.py": {
    "module": "production.platform",
-   "lines": 153,
-   "sha256_16": "03e611c49947bbda",
+   "lines": 156,
+   "sha256_16": "7d60c914d654b4b9",
    "symbols": [
     "AiUnavailable:38",
     "_post:42",
     "_clean:55",
     "_history:60",
     "ask:69",
-    "enqueue:115",
-    "claim_next_job:123",
-    "reset_interrupted_jobs:135",
-    "status:142"
+    "enqueue:118",
+    "claim_next_job:126",
+    "reset_interrupted_jobs:138",
+    "status:145"
    ]
   },
   "production/ai_tools.py": {
    "module": "production.platform",
-   "lines": 311,
-   "sha256_16": "c4e1fd1a8cc2351c",
+   "lines": 434,
+   "sha256_16": "a72e78a7a7bb616c",
    "symbols": [
-    "ToolError:26",
-    "_parse_day:30",
-    "_parse_branch:51",
-    "_parse_patok:65",
-    "_month:74",
-    "_find_workers:82",
-    "patok_kunlik:97",
-    "patok_oylik:143",
-    "tikuvchi_tamirlari:163",
-    "pastal_malumoti:177",
-    "zakaz_holati:194",
-    "konteynerlar_holati:221",
-    "ishchi_maoshi:233",
-    "_schema:256",
-    "tool_schemas:289",
-    "run_tool:295"
+    "ToolError:27",
+    "_parse_day:31",
+    "_parse_branch:52",
+    "_parse_patok:66",
+    "_month:75",
+    "_find_workers:83",
+    "patok_kunlik:98",
+    "patok_oylik:144",
+    "tikuvchi_tamirlari:164",
+    "pastal_malumoti:178",
+    "zakaz_holati:195",
+    "konteynerlar_holati:222",
+    "ishchi_maoshi:234",
+    "sql_schema_text:285",
+    "_replica_connect:308",
+    "sql_sorov:327",
+    "jadval_ustunlari:348",
+    "_schema:364",
+    "sql_enabled:407",
+    "tool_schemas:412",
+    "run_tool:418"
    ]
   },
   "production/ai_urls.py": {
@@ -742,6 +747,14 @@
    "sha256_16": "4103bf6b6112ab3a",
    "symbols": [
     "Command:9"
+   ]
+  },
+  "production/management/commands/run_ai_worker.py": {
+   "module": "production.commands",
+   "lines": 35,
+   "sha256_16": "ba7ba5f31a381ae1",
+   "symbols": [
+    "Command:15"
    ]
   },
   "production/management/commands/run_passport_bot.py": {
@@ -1763,12 +1776,13 @@
   },
   "production/test_ai_assistant.py": {
    "module": "tests",
-   "lines": 156,
-   "sha256_16": "0acdd19f70b2a0ac",
+   "lines": 193,
+   "sha256_16": "fe5587d6e4961e00",
    "symbols": [
     "fake_ollama:17",
     "AiAssistantTest:28",
-    "AiWorkerQueueTest:124"
+    "AiWorkerQueueTest:124",
+    "AiSqlToolTest:158"
    ]
   },
   "production/test_counter_packing.py": {

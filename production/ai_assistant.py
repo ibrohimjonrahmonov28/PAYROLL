@@ -72,7 +72,10 @@ def ask(job):
     timeout = getattr(settings, 'AI_TIMEOUT', 120)
     job.status, job.model_name = AiChatJob.Status.RUNNING, model
     job.save(update_fields=['status', 'model_name'])
-    messages = [{'role': 'system', 'content': SYSTEM_PROMPT.format(today=timezone.localdate().strftime('%d.%m.%Y'))}]
+    system = SYSTEM_PROMPT.format(today=timezone.localdate().strftime('%d.%m.%Y'))
+    if ai_tools.sql_enabled() and job.user.is_superadmin():
+        system += "\n\n" + ai_tools.SQL_RULES + "\nAsosiy jadvallar:\n" + ai_tools.sql_schema_text()
+    messages = [{'role': 'system', 'content': system}]
     messages += _history(job)
     messages.append({'role': 'user', 'content': job.question})
     tools = ai_tools.tool_schemas(job.user)
