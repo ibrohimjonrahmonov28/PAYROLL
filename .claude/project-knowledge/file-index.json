@@ -32,8 +32,8 @@
   },
   "CLAUDE.md": {
    "module": "ops",
-   "lines": 226,
-   "sha256_16": "f6de47645790414a"
+   "lines": 230,
+   "sha256_16": "4a5e15ba26c1b3f0"
   },
   "Dockerfile": {
    "module": "ops",
@@ -403,16 +403,16 @@
   },
   "config/settings.py": {
    "module": "config",
-   "lines": 267,
-   "sha256_16": "365d7b5ac133d201",
+   "lines": 272,
+   "sha256_16": "56752673a057c4d2",
    "symbols": [
-    "_clean_tg_chat_id:223"
+    "_clean_tg_chat_id:228"
    ]
   },
   "config/urls.py": {
    "module": "config",
-   "lines": 62,
-   "sha256_16": "016c55bb8cc0d59d"
+   "lines": 63,
+   "sha256_16": "726d061fedf6a98d"
   },
   "config/wsgi.py": {
    "module": "config",
@@ -1201,8 +1201,8 @@
   },
   "production/models.py": {
    "module": "production.models",
-   "lines": 2938,
-   "sha256_16": "632e313b78e66ad5",
+   "lines": 2966,
+   "sha256_16": "ceb12cb3b60fc331",
    "symbols": [
     "_generate_qr_data_uri:19",
     "Customer:39",
@@ -1259,7 +1259,8 @@
     "PastalFlow:2829",
     "PastalFlowSize:2878",
     "Shipment:2890",
-    "ShipmentPastal:2918"
+    "ShipmentPastal:2918",
+    "AiChatJob:2940"
    ]
   },
   "production/norma_services.py": {
@@ -2756,8 +2757,8 @@
   },
   "templates/superadmin/base_superadmin.html": {
    "module": "templates",
-   "lines": 396,
-   "sha256_16": "8f3f46eb7cadba2f"
+   "lines": 402,
+   "sha256_16": "371ea899636de474"
   },
   "templates/superadmin/dashboard.html": {
    "module": "templates",

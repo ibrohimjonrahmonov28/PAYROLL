@@ -6,8 +6,8 @@
    "latest": "0027_packing_role_taxlovchi"
   },
   "production": {
-   "count": 68,
-   "latest": "0068_pastalflow_bot_sync_prev"
+   "count": 69,
+   "latest": "0069_ai_chat_job"
   },
   "screens": {
    "count": 0,
@@ -1828,6 +1828,30 @@
      "shipment",
      "batch"
     ]
+   ]
+  },
+  "production.AiChatJob": {
+   "table": "production_aichatjob",
+   "file": "production/models.py:2940",
+   "fields": {
+    "id": "BigAutoField",
+    "question": "TextField",
+    "answer": "TextField",
+    "status": "CharField[idx,choices]",
+    "tool_calls": "JSONField",
+    "error": "TextField",
+    "model_name": "CharField",
+    "created_at": "DateTimeField[idx]",
+    "finished_at": "DateTimeField"
+   },
+   "relations": [
+    {
+     "field": "user",
+     "type": "ForeignKey",
+     "to": "accounts.User",
+     "on_delete": "CASCADE",
+     "related_name": "ai_chat_jobs"
+    }
    ]
   }
  }

@@ -2935,3 +2935,31 @@ class ShipmentPastal(models.Model):
         verbose_name_plural = "Yuk xatidagi pastallar"
         unique_together = ('shipment', 'batch')
         ordering = ['id']
+
+
+class AiChatJob(models.Model):
+    """AI yordamchiga bitta savol va uning javobi (egasi 2026-12-11). Javob fonda tayyorlanadi; sahifa holatni
+    so'rab turadi — gunicorn'ning qaysi jarayoniga tushsa ham bazadan topiladi. Oldingi savollar suhbat konteksti."""
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Kutilmoqda'
+        RUNNING = 'RUNNING', 'Javob tayyorlanmoqda'
+        DONE = 'DONE', 'Tayyor'
+        ERROR = 'ERROR', 'Xato'
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='ai_chat_jobs', verbose_name="Foydalanuvchi")
+    question = models.TextField(verbose_name="Savol")
+    answer = models.TextField(blank=True, verbose_name="Javob")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    tool_calls = models.JSONField(default=list, blank=True, verbose_name="Chaqirilgan funksiyalar")
+    error = models.TextField(blank=True)
+    model_name = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "AI savoli"
+        verbose_name_plural = "AI savollari"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user} · {self.question[:40]}"

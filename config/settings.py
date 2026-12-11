@@ -155,6 +155,11 @@ else:
 # Oyni muzlatish tugmasi stikerlarni fonda (alohida oqimda) muzlatadi; testlarda (USE_SQLITE=1) darhol, shu oqimda
 FREEZE_IN_BACKGROUND = os.getenv('USE_SQLITE') != '1'
 
+# AI yordamchi (egasi 2026-12-11): lokal kompyuterdagi Ollama (Tailscale orqali), masalan http://100.64.0.5:11434
+AI_OLLAMA_URL = os.getenv('AI_OLLAMA_URL', '').rstrip('/')
+AI_MODEL = os.getenv('AI_MODEL', 'qwen3:14b')
+AI_TIMEOUT = int(os.getenv('AI_TIMEOUT', '120'))
+
 
 # Password validation
 # https://docs.djangoproject.com/en/5.1/ref/settings/#auth-password-validators

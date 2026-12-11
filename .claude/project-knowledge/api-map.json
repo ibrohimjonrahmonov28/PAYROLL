@@ -1,6 +1,6 @@
 {
  "_note": "Generated from Django's URL resolver (authoritative). Paths are full; 'name' is reverse() name incl. namespace. Access is additionally filtered by accounts/middleware.py allow-lists per role.",
- "route_count": 325,
+ "route_count": 330,
  "routes": [
   {
    "path": "/favicon.ico",
@@ -2879,6 +2879,36 @@
     "_role_required",
     "require_POST"
    ]
+  },
+  {
+   "path": "/ai/",
+   "name": "ai_chat",
+   "view": "production.ai_views.ai_chat_view",
+   "urlconf": "production.ai_urls"
+  },
+  {
+   "path": "/ai/api/ask/",
+   "name": "ai_ask_api",
+   "view": "production.ai_views.ai_ask_api",
+   "urlconf": "production.ai_urls"
+  },
+  {
+   "path": "/ai/api/job/<int:job_id>/",
+   "name": "ai_job_api",
+   "view": "production.ai_views.ai_job_api",
+   "urlconf": "production.ai_urls"
+  },
+  {
+   "path": "/ai/api/status/",
+   "name": "ai_status_api",
+   "view": "production.ai_views.ai_status_api",
+   "urlconf": "production.ai_urls"
+  },
+  {
+   "path": "/ai/api/clear/",
+   "name": "ai_clear_api",
+   "view": "production.ai_views.ai_clear_api",
+   "urlconf": "production.ai_urls"
   },
   {
    "path": "/^media/(?P<path>.*)$",

@@ -55,6 +55,7 @@ urlpatterns = [
     path('gifts/', include('production.gift_urls')),
     path('printers/', include('production.print_urls')),
     path('beta/', include('production.packing_urls')),
+    path('ai/', include('production.ai_urls')),
 ]
 
 if settings.DEBUG:

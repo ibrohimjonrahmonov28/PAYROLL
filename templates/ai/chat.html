@@ -1,0 +1,176 @@
+{% load static %}<!DOCTYPE html>
+<html lang="uz">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI yordamchi — TERRY JAR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { font-family: 'Times New Roman', Times, serif; }
+        .answer { white-space: pre-wrap; word-break: break-word; }
+    </style>
+    {% include 'includes/theme_head.html' %}
+</head>
+
+{% comment %}AI yordamchi (egasi 2026-12-11): savol -> fonda javob (ai_assistant.ask) -> sahifa har 1,5 soniyada so'raydi.
+Raqamlar faqat production/ai_tools.py funksiyalaridan (bazadan, faqat o'qish).{% endcomment %}
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col">
+    <header class="bg-slate-900 border-b border-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <a href="/superadmin/" class="w-9 h-9 rounded-xl bg-violet-500 text-white flex items-center justify-center" title="Superadmin">
+                <i class="fa-solid fa-robot"></i>
+            </a>
+            <div>
+                <p class="font-black text-white leading-tight">AI yordamchi</p>
+                <p class="text-[11px] text-slate-400">Bazadan hozirgi ma'lumot bilan javob beradi · model: {{ model }}</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <span id="ai-status" class="flex items-center gap-2 text-xs font-bold text-slate-400">
+                <span id="ai-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                <span id="ai-status-text">Tekshirilmoqda…</span>
+            </span>
+            <button type="button" onclick="clearChat()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">
+                <i class="fa-solid fa-broom mr-1"></i> Tozalash</button>
+            {% include 'includes/theme_toggle.html' with compact=True %}
+        </div>
+    </header>
+
+    <main id="chat" class="flex-1 overflow-y-auto px-4 py-5">
+        <div id="messages" class="max-w-4xl mx-auto space-y-4">
+            {% for job in jobs %}
+            <div class="flex justify-end"><div class="max-w-[80%] px-4 py-2.5 rounded-2xl bg-violet-600 text-white answer">{{ job.question }}</div></div>
+            <div class="flex justify-start"><div class="max-w-[85%] px-4 py-3 rounded-2xl bg-slate-900 border border-slate-800 text-slate-100 answer" data-job="{{ job.id }}">{% if job.status == 'DONE' or job.status == 'ERROR' %}{{ job.answer }}{% else %}…{% endif %}</div></div>
+            {% empty %}
+            <div id="empty" class="text-center py-16 space-y-4">
+                <i class="fa-solid fa-robot text-5xl text-slate-700"></i>
+                <p class="text-slate-400 font-bold">Savol yozing — AI bazadan hozirgi raqamlarni olib javob beradi.</p>
+                <div class="flex flex-wrap justify-center gap-2 max-w-2xl mx-auto">
+                    <button type="button" class="example px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-300 hover:border-violet-500">Bugun Koson patoklari foizi qancha?</button>
+                    <button type="button" class="example px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-300 hover:border-violet-500">Kecha Uychida eng past foiz qaysi patokda?</button>
+                    <button type="button" class="example px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-300 hover:border-violet-500">Noyabrda eng ko'p dazmol qilgan patok?</button>
+                    <button type="button" class="example px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-300 hover:border-violet-500">P12-36 pastal qayerda?</button>
+                    <button type="button" class="example px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-300 hover:border-violet-500">Bo'sh konteynerlar nechta?</button>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+
+    <form id="ask-form" class="border-t border-slate-800 bg-slate-900 px-4 py-3">
+        <div class="max-w-4xl mx-auto flex items-end gap-2">
+            <textarea id="question" rows="2" maxlength="2000" placeholder="Savolingizni yozing… (Enter — yuborish, Shift+Enter — yangi qator)"
+                class="flex-1 resize-none px-4 py-3 rounded-2xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-violet-500"></textarea>
+            <button id="send-btn" class="px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-black">
+                <i class="fa-solid fa-paper-plane"></i></button>
+        </div>
+    </form>
+
+    <script>
+        const CSRF = '{{ csrf_token }}';
+        const ASK_URL = "{% url 'ai_ask_api' %}";
+        const JOB_URL = "{% url 'ai_job_api' 0 %}";
+        const STATUS_URL = "{% url 'ai_status_api' %}";
+        const CLEAR_URL = "{% url 'ai_clear_api' %}";
+        const chat = document.getElementById('chat');
+        const messages = document.getElementById('messages');
+        const input = document.getElementById('question');
+        const sendBtn = document.getElementById('send-btn');
+
+        function bubble(text, mine) {
+            const row = document.createElement('div');
+            row.className = `flex ${mine ? 'justify-end' : 'justify-start'}`;
+            const box = document.createElement('div');
+            box.className = mine ? 'max-w-[80%] px-4 py-2.5 rounded-2xl bg-violet-600 text-white answer'
+                : 'max-w-[85%] px-4 py-3 rounded-2xl bg-slate-900 border border-slate-800 text-slate-100 answer';
+            box.textContent = text;
+            row.append(box);
+            messages.append(row);
+            chat.scrollTop = chat.scrollHeight;
+            return box;
+        }
+
+        async function poll(jobId, box) {
+            const started = Date.now();
+            while (true) {
+                await new Promise(r => setTimeout(r, 1500));
+                const secs = Math.round((Date.now() - started) / 1000);
+                try {
+                    const res = await fetch(JOB_URL.replace('/0/', `/${jobId}/`));
+                    const data = await res.json();
+                    const job = data.job || {};
+                    if (job.status === 'DONE' || job.status === 'ERROR') {
+                        box.textContent = job.answer;
+                        if (job.tools && job.tools.length) {
+                            const meta = document.createElement('div');
+                            meta.className = 'mt-2 text-[10px] text-slate-500';
+                            meta.textContent = 'Bazadan: ' + job.tools.join(', ');
+                            box.append(meta);
+                        }
+                        if (job.status === 'ERROR') box.classList.add('border-rose-700');
+                        chat.scrollTop = chat.scrollHeight;
+                        return;
+                    }
+                    box.textContent = `Bazadan ma'lumot olinmoqda va javob yozilmoqda… ${secs} s`;
+                } catch (e) {
+                    box.textContent = `Server bilan aloqa uzildi, qayta urinilmoqda… ${secs} s`;
+                }
+            }
+        }
+
+        async function send(question) {
+            question = question.trim();
+            if (!question) return;
+            document.getElementById('empty')?.remove();
+            bubble(question, true);
+            const box = bubble('…', false);
+            input.value = '';
+            sendBtn.disabled = true;
+            try {
+                const res = await fetch(ASK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+                                                    body: JSON.stringify({ question }) });
+                const data = await res.json();
+                if (data.status !== 'OK') { box.textContent = data.message || 'Xatolik'; return; }
+                await poll(data.job.id, box);
+            } finally {
+                sendBtn.disabled = false;
+                input.focus();
+            }
+        }
+
+        document.getElementById('ask-form').addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input.value); }
+        });
+        document.querySelectorAll('.example').forEach(b => b.addEventListener('click', () => send(b.textContent)));
+        document.querySelectorAll('[data-job]').forEach(box => {
+            if (box.textContent.trim() === '…') poll(box.dataset.job, box);
+        });
+
+        async function clearChat() {
+            if (!confirm("Suhbat tarixini tozalaysizmi?")) return;
+            await fetch(CLEAR_URL, { method: 'POST', headers: { 'X-CSRFToken': CSRF } });
+            window.location.reload();
+        }
+
+        async function checkStatus() {
+            const dot = document.getElementById('ai-status-dot');
+            const text = document.getElementById('ai-status-text');
+            try {
+                const data = await (await fetch(STATUS_URL)).json();
+                dot.className = `w-2.5 h-2.5 rounded-full ${data.online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`;
+                text.textContent = data.online ? 'AI ulangan' : 'AI ulanmagan';
+                text.parentElement.title = data.online ? (data.models || []).join(', ') : (data.reason || '');
+                text.parentElement.className = `flex items-center gap-2 text-xs font-bold ${data.online ? 'text-emerald-400' : 'text-rose-400'}`;
+            } catch (e) { /* keyingi safar */ }
+        }
+        checkStatus();
+        setInterval(checkStatus, 30000);
+        chat.scrollTop = chat.scrollHeight;
+        input.focus();
+    </script>
+</body>
+
+</html>

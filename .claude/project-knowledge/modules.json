@@ -93,7 +93,7 @@
    "config/urls.py",
    "config/wsgi.py"
   ],
-  "lines": 364,
+  "lines": 370,
   "depends_on": [
    "accounts.core",
    "production.control",
@@ -133,7 +133,7 @@
    "restore_data.sh",
    "scratch_badges_pdf.py"
   ],
-  "lines": 4005,
+  "lines": 4009,
   "depends_on": [
    "accounts.core"
   ]
@@ -266,7 +266,7 @@
   "files": [
    "production/models.py"
   ],
-  "lines": 2938,
+  "lines": 2966,
   "depends_on": [
    "accounts.core",
    "production.services"
@@ -596,7 +596,7 @@
    "templates/tmo/receive.html",
    "templates/tmo/samples.html"
   ],
-  "lines": 65076,
+  "lines": 65082,
   "depends_on": []
  },
  "tests": {

@@ -2270,6 +2270,7 @@
    ],
    "url_names": [
     "accounts:logout",
+    "ai_chat",
     "control:home",
     "cutting_dashboard",
     "gifts:manage",
