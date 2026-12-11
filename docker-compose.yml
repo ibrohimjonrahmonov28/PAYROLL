@@ -9,6 +9,11 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-payroll_secure_pass}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # AI kompyuterdagi replika (egasi 2026-12-11): faqat shu serverning o'zida ochiq (127.0.0.1) — Tailscale tarmog'iga
+    # `tailscale serve --tcp 5432` uzatadi, internetga ochilmaydi. Replika uzoq o'chiq qolsa ham WAL 4 GB dan oshmaydi.
+    command: postgres -c max_slot_wal_keep_size=4GB
+    ports:
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${DB_USER:-payroll_user} -d ${DB_NAME:-payroll_db}" ]
       interval: 5s
