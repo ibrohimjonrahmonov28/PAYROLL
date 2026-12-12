@@ -435,3 +435,110 @@ class DualOtkAndNormTests(TestCase):
         res_cfg = s_client.get(reverse('superadmin_defect_reasons'))
         self.assertEqual(res_cfg.status_code, 200)
         self.assertContains(res_cfg, 'OTK nazoratchisi kunlik normasi')
+
+    def test_all_time_second_sort_reasons_percentages(self):
+        from production.models import DefectReason
+
+        DefectReason.objects.create(
+            code='BRK-001',
+            name="Chok qiyshiq yoki to'lqinsimon",
+            category=DefectReason.Category.SEWING,
+            defect_type=DefectReason.DefectType.REPAIRABLE,
+        )
+        DefectReason.objects.create(
+            code='BRK-006',
+            name="Mato ignadan yoki pichoqdan teshilgan",
+            category=DefectReason.Category.FABRIC,
+            defect_type=DefectReason.DefectType.NON_REPAIRABLE,
+        )
+
+        patok_uychi = User.objects.create_user(
+            username='patoku2',
+            password='pw',
+            role=User.Role.CONTROL,
+            branch=User.Branch.UYCHI,
+        )
+
+        b_old = self._make_box(41, 100)
+        b_today = self._make_box(42, 100)
+        b_uychi = Box.objects.create(
+            order=self.order,
+            article=self.article,
+            box_number=43,
+            quantity=50,
+            razmer='L',
+            assigned_screen=15,
+        )
+
+        # 30 kun oldingi log: 2 ta "Chok qiyshiq..." + 1 ta "Mato ignadan..." = 3 ta
+        old_log = BoxQualityInspectionLog.objects.create(
+            box=b_old,
+            inspector=self.patok_user,
+            action_type=BoxQualityInspectionLog.ActionType.INITIAL,
+            inspected_qty=100,
+            first_sort_qty=97,
+            second_sort_qty=3,
+            notes=(
+                "--- 2-SORT SABABLARI ---\n"
+                "• #1 dona: Sabab: [Chok qiyshiq yoki to'lqinsimon] | Operatsiya: [Yoqa tikish (Tikuvchi: Malika)]\n"
+                "• #2 dona: Sabab: [Chok qiyshiq yoki to'lqinsimon] | Operatsiya: [Yoqa tikish]\n"
+                "• #3 dona: Sabab: [Mato ignadan yoki pichoqdan teshilgan] | Operatsiya: [Tikishga aloqador emas]\n"
+                "[Terminal: patokk1]"
+            ),
+        )
+        BoxQualityInspectionLog.objects.filter(pk=old_log.pk).update(
+            created_at=timezone.now() - timedelta(days=30)
+        )
+
+        # Bugungi ta'mirdan 2-sortga o'tgan log (izohsiz — "Sabab ko'rsatilmagan" bo'ladi): 1 ta
+        BoxQualityInspectionLog.objects.create(
+            box=b_today,
+            inspector=self.patok_user,
+            action_type=BoxQualityInspectionLog.ActionType.REPAIR_RETURN,
+            inspected_qty=5,
+            first_sort_qty=4,
+            second_sort_qty=0,
+            defect_qty=1,
+            notes='[Terminal: patokk1]',
+        )
+
+        # Uychi filiali (U2): 1 ta "Chok qiyshiq..."
+        BoxQualityInspectionLog.objects.create(
+            box=b_uychi,
+            inspector=patok_uychi,
+            action_type=BoxQualityInspectionLog.ActionType.INITIAL,
+            inspected_qty=50,
+            first_sort_qty=49,
+            second_sort_qty=1,
+            notes=(
+                "--- 2-SORT SABABLARI ---\n"
+                "• #1 dona: Sabab: [Chok qiyshiq yoki to'lqinsimon] | Operatsiya: [Yon chok]\n"
+                "[Terminal: patoku2]"
+            ),
+        )
+
+        client = Client()
+        client.force_login(self.superadmin)
+
+        # 1. Barcha filiallar — butun davr (jami 5 dona: 3 ta Chok = 60.0%, 1 ta Mato = 20.0%, 1 ta Ko'rsatilmagan = 20.0%)
+        res_all = client.get('/sewing-statistics/otk/?tab=reasons')
+        self.assertEqual(res_all.status_code, 200)
+        summary = res_all.context['reasons_summary']
+        self.assertEqual(summary['total_qty'], 5)
+        self.assertEqual(summary['initial_total'], 4)
+        self.assertEqual(summary['repair_return_total'], 1)
+        self.assertEqual(
+            [(r['name'], r['qty'], r['pct']) for r in summary['reasons_list']],
+            [
+                ("Chok qiyshiq yoki to'lqinsimon", 3, 60.0),
+                ("Mato ignadan yoki pichoqdan teshilgan", 1, 20.0),
+                ("Sabab ko'rsatilmagan", 1, 20.0),
+            ],
+        )
+
+        # 2. Faqat Uychi filiali — 1 ta (100.0%)
+        res_uychi = client.get('/sewing-statistics/otk/?tab=reasons&branch=UYCHI')
+        self.assertEqual(res_uychi.status_code, 200)
+        u_summary = res_uychi.context['reasons_summary']
+        self.assertEqual(u_summary['total_qty'], 1)
+        self.assertEqual(u_summary['reasons_list'][0]['pct'], 100.0)

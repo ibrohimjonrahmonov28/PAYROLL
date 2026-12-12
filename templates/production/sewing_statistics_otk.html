@@ -262,6 +262,11 @@
                         {{ patoks_list|length }}
                     </span>
                 </a>
+                <a href="?date={{ selected_date_str }}&branch={{ branch_filter }}&tab=reasons{% if search_q %}&q={{ search_q }}{% endif %}"
+                    class="px-4 py-2 rounded-lg text-xs font-black transition flex items-center gap-2 {% if view_tab == 'reasons' %}bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-md{% else %}text-slate-400 hover:text-white hover:bg-slate-900{% endif %}">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>2-Sort Sabablari (Butun davr)</span>
+                </a>
             </div>
 
             <div class="flex items-center gap-3 flex-wrap">
@@ -292,6 +297,8 @@
                 <div class="text-xs text-slate-400 font-mono">
                     {% if view_tab == 'inspectors' %}
                     Faol Nazoratchilar: <strong class="text-white">{{ inspectors_list|length }}</strong> nafar
+                    {% elif view_tab == 'reasons' and reasons_summary %}
+                    Butun davr 2-sort: <strong class="text-amber-400">{{ reasons_summary.total_qty }}</strong> dona
                     {% else %}
                     Faol Patoklar: <strong class="text-white">{{ patoks_list|length }}</strong> ta liniya
                     {% endif %}
@@ -837,6 +844,192 @@
             </p>
         </div>
         {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- ================================================================= -->
+    <!-- TAB 3: 2-SORT SABABLARI (BUTUN DAVR UCHUN FOIZLARDA)              -->
+    <!-- ================================================================= -->
+    {% if view_tab == 'reasons' and reasons_summary %}
+    <div class="space-y-4">
+        <!-- Executive Summary Bar -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-slate-900 border border-amber-800/50 rounded-2xl p-4 shadow-lg">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Jami 2-Sort (Butun davr)</span>
+                <div class="mt-2 flex items-baseline gap-1.5">
+                    <span class="text-2xl font-black text-white digital-font">{{ reasons_summary.total_qty }}</span>
+                    <span class="text-xs text-slate-400 font-semibold">dona</span>
+                </div>
+                <span class="text-[10px] text-slate-400 font-mono mt-1 block">
+                    Birlamchi: {{ reasons_summary.initial_total }} · Ta'mirdan: {{ reasons_summary.repair_return_total }}
+                </span>
+            </div>
+
+            <div class="bg-slate-900 border border-rose-800/50 rounded-2xl p-4 shadow-lg">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-rose-400">Eng ko'p uchragan sabab</span>
+                {% if reasons_summary.top_reason %}
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span class="text-2xl font-black text-rose-300 digital-font">{{ reasons_summary.top_reason.pct }}%</span>
+                    <span class="text-xs font-mono text-slate-400">({{ reasons_summary.top_reason.qty }} dona)</span>
+                </div>
+                <span class="text-[11px] text-white font-bold mt-1 block truncate" title="{{ reasons_summary.top_reason.name }}">
+                    {{ reasons_summary.top_reason.name }}
+                </span>
+                {% else %}
+                <div class="mt-2 text-lg font-black text-slate-500">—</div>
+                {% endif %}
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Sabablar &amp; Tekshiruvlar</span>
+                <div class="mt-2 flex items-baseline gap-1.5">
+                    <span class="text-2xl font-black text-indigo-300 digital-font">{{ reasons_summary.unique_reasons_count }}</span>
+                    <span class="text-xs text-slate-400 font-semibold">xil sabab</span>
+                </div>
+                <span class="text-[10px] text-slate-400 font-mono mt-1 block">{{ reasons_summary.logs_count }} ta OTK jurnalida</span>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Qamrov davri</span>
+                <div class="mt-2 text-sm font-black text-white font-mono">
+                    {% if reasons_summary.first_date %}
+                    {{ reasons_summary.first_date }} — {{ reasons_summary.last_date }}
+                    {% else %}
+                    —
+                    {% endif %}
+                </div>
+                <span class="text-[10px] text-slate-400 mt-1 block">Sana filtridan qat'i nazar butun davr</span>
+            </div>
+        </div>
+
+        <!-- Category Breakdown Cards -->
+        {% if reasons_summary.categories_list %}
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-black text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-amber-400"></i>
+                    <span>Kategoriyalar bo'yicha ulush (100%)</span>
+                </h3>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {% for cat in reasons_summary.categories_list %}
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[11px] font-bold text-slate-300 truncate" title="{{ cat.label }}">{{ cat.label }}</span>
+                    </div>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span class="text-lg font-black text-amber-400 font-mono">{{ cat.pct }}%</span>
+                        <span class="text-[11px] text-slate-400 font-mono">{{ cat.qty }} dona</span>
+                    </div>
+                    <div class="mt-1.5 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-amber-500 to-rose-500 rounded-full" style="width: {{ cat.pct }}%"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Reasons Percentage Table -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-slate-800 flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-sm font-black">
+                        <i class="fa-solid fa-chart-pie"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-black text-white uppercase tracking-wider">
+                            2-Sort Sabablari Reytingi (Foizlarda)
+                        </h3>
+                        <p class="text-[11px] text-slate-400">Har bir nuqson sababining umumiy 2-sortdagi ulushi (%)</p>
+                    </div>
+                </div>
+                <span class="text-xs text-slate-400 font-mono">
+                    Jami: <strong class="text-amber-400">{{ reasons_summary.total_qty }}</strong> dona (100%)
+                </span>
+            </div>
+
+            {% if reasons_summary.reasons_list %}
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-950 text-slate-400 uppercase font-black tracking-wider border-b border-slate-800 text-[11px]">
+                            <th class="py-3.5 px-4 w-12 text-center">№</th>
+                            <th class="py-3.5 px-4 min-w-[240px]">2-Sort Sababi</th>
+                            <th class="py-3.5 px-3 min-w-[140px]">Kategoriya</th>
+                            <th class="py-3.5 px-3 text-center min-w-[100px]">Soni (dona)</th>
+                            <th class="py-3.5 px-4 min-w-[220px]">Ulushi (%)</th>
+                            <th class="py-3.5 px-3 text-center min-w-[130px]">Manba (1-marta / Ta'mir)</th>
+                            <th class="py-3.5 px-4 min-w-[200px]">Asosiy Patoklar &amp; Operatsiyalar</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/70">
+                        {% for r in reasons_summary.reasons_list %}
+                        <tr class="hover:bg-slate-800/40 transition-colors">
+                            <td class="py-3 px-4 text-center font-mono font-black text-slate-400">{{ forloop.counter }}</td>
+                            <td class="py-3 px-4">
+                                <div class="flex items-center gap-2">
+                                    {% if r.code %}
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300 font-bold">{{ r.code }}</span>
+                                    {% endif %}
+                                    <span class="font-bold text-white">{{ r.name }}</span>
+                                </div>
+                            </td>
+                            <td class="py-3 px-3">
+                                <span class="px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-300">
+                                    {{ r.category_label }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-3 text-center font-mono font-black text-amber-300 text-sm">
+                                {{ r.qty }}
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="flex-1 h-2.5 rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+                                        <div class="h-full rounded-full {% if forloop.counter == 1 %}bg-gradient-to-r from-rose-500 to-amber-500{% elif forloop.counter <= 3 %}bg-amber-500{% else %}bg-cyan-500{% endif %}"
+                                            style="width: {{ r.pct }}%"></div>
+                                    </div>
+                                    <span class="w-14 text-right font-mono font-black {% if forloop.counter == 1 %}text-rose-400{% else %}text-white{% endif %}">
+                                        {{ r.pct }}%
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="py-3 px-3 text-center font-mono text-[11px] text-slate-300">
+                                <span class="text-cyan-300 font-bold">{{ r.initial_qty }}</span>
+                                <span class="text-slate-600 mx-1">/</span>
+                                <span class="text-rose-300 font-bold">{{ r.repair_return_qty }}</span>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="flex flex-wrap gap-1">
+                                    {% for p in r.top_patoks %}
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-amber-300">
+                                        {{ p.code }}: {{ p.qty }}
+                                    </span>
+                                    {% endfor %}
+                                </div>
+                                {% if r.top_ops %}
+                                <p class="text-[10px] text-slate-400 mt-1 truncate max-w-[260px]">
+                                    {% for op in r.top_ops %}{{ op.name }} ({{ op.qty }}){% if not forloop.last %}, {% endif %}{% endfor %}
+                                </p>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-16 px-4">
+                <div class="w-14 h-14 rounded-2xl bg-slate-950 border border-slate-800 text-slate-600 flex items-center justify-center text-2xl mx-auto mb-3">
+                    <i class="fa-solid fa-chart-pie"></i>
+                </div>
+                <h4 class="text-base font-bold text-white">2-Sort ma'lumotlari topilmadi</h4>
+                <p class="text-xs text-slate-500 max-w-md mx-auto mt-1">
+                    Tanlangan filial yoki qidiruv bo'yicha 2-sort yozuvlari mavjud emas.
+                </p>
+            </div>
+            {% endif %}
+        </div>
     </div>
     {% endif %}
 

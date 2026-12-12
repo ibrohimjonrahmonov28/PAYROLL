@@ -15,7 +15,7 @@ from django.utils import timezone
 from accounts.models import User, Worker
 from production.models import (
     Order, OrderItem, Box, Ticket, ArticleOperation, BoxQualityInspectionLog,
-    DailyPatokProgress, CuttingBatch, Operation, ControlSetting
+    DailyPatokProgress, CuttingBatch, Operation, ControlSetting, DefectReason
 )
 from production.services import get_patok_name, get_patok_code, get_patok_login, parse_patok_number
 from production.daily_dazmol import (
@@ -3172,6 +3172,220 @@ def api_send_telegram_daily_report_view(request):
 _NAZORATCHI_TAG_RE = re.compile(r'\[Nazoratchi:\s*([^\]]+)\]')
 _NAZORATCHI_CODE_RE = re.compile(r'^(.*?)\s*\(([^)]+)\)\s*$')
 _TERMINAL_TAG_RE = re.compile(r'\[Terminal:\s*([^\]]+)\]')
+_SECOND_SORT_LINE_RE = re.compile(
+    r'•\s*#\d+\s+dona:\s*Sabab:\s*\[([^\]]*)\](?:\s*\|\s*Operatsiya:\s*\[([^\]]*)\])?'
+)
+
+
+def _extract_second_sort_items(notes, effective_qty):
+    """
+    BoxQualityInspectionLog.notes ichidagi 2-sort sabablari qatorlarini ajratib oladi.
+    Har bir dona uchun (reasons_list, operation_str) qaytaradi; yetishmaydigan qism "Sabab ko'rsatilmagan" bo'ladi.
+    """
+    items = []
+    if notes and effective_qty > 0:
+        for match in _SECOND_SORT_LINE_RE.finditer(notes):
+            if len(items) >= effective_qty:
+                break
+            raw_reasons = (match.group(1) or '').strip()
+            raw_op = (match.group(2) or '').strip()
+            reasons = [r.strip() for r in raw_reasons.split(',') if r.strip()]
+            reasons = [r for r in reasons if r.lower() not in ("ko'rsatilmagan", "korsatilmagan", "—", "-")]
+            if not reasons:
+                reasons = ["Sabab ko'rsatilmagan"]
+            op_clean = re.sub(r'\s*\(Tikuvchi:\s*[^)]*\)\s*$', '', raw_op).strip()
+            items.append((reasons, op_clean))
+    while len(items) < effective_qty:
+        items.append((["Sabab ko'rsatilmagan"], ''))
+    return items
+
+
+def _compute_all_time_second_sort_reasons(branch_filter='ALL', search_q=''):
+    """
+    Butun davr bo'yicha OTK dan chiqqan barcha 2-sort (va ta'mirdan 2-sortga o'tgan) donalarni
+    sabablari va kategoriyalari kesimida foizlarda hisoblaydi.
+    """
+    from production.services import get_patok_code
+
+    logs = list(
+        BoxQualityInspectionLog.objects.filter(
+            Q(second_sort_qty__gt=0)
+            | Q(action_type=BoxQualityInspectionLog.ActionType.REPAIR_RETURN, defect_qty__gt=0)
+        ).select_related(
+            'inspector', 'box__order', 'box__article', 'box__cutting_batch_item__batch'
+        ).order_by('created_at')
+    )
+
+    box_ids = {l.box_id for l in logs if l.box_id}
+    box_screens_map = {}
+    if box_ids:
+        for row in (
+            Ticket.objects.filter(box_id__in=box_ids, screen_number__isnull=False)
+            .values('box_id', 'screen_number')
+            .annotate(c=Count('id'))
+            .order_by('box_id', '-c')
+        ):
+            box_screens_map.setdefault(row['box_id'], row['screen_number'])
+
+    defect_reasons_by_name = {}
+    for dr in DefectReason.objects.all():
+        defect_reasons_by_name[dr.name.strip().lower()] = dr
+
+    cat_labels = dict(DefectReason.Category.choices)
+    cat_labels['UNSPECIFIED'] = "Sabab ko'rsatilmagan"
+
+    reason_map = {}
+    cat_map = defaultdict(float)
+    total_qty = 0
+    initial_total = 0
+    repair_return_total = 0
+    logs_count = 0
+    first_dt = None
+    last_dt = None
+    sq_lower = search_q.strip().lower()
+
+    for l in logs:
+        eff_qty = l.second_sort_qty or (
+            l.defect_qty if l.action_type == BoxQualityInspectionLog.ActionType.REPAIR_RETURN else 0
+        )
+        if eff_qty <= 0:
+            continue
+
+        b = l.box
+        insp = l.inspector
+        b_screen = None
+        if b:
+            b_screen = b.assigned_screen or box_screens_map.get(b.id)
+            if not b_screen and b.cutting_batch_item and b.cutting_batch_item.batch:
+                b_screen = b.cutting_batch_item.batch.assigned_screen
+        if not b_screen and insp:
+            b_screen = parse_patok_number(insp.username)
+        if not b_screen and l.notes and '[Terminal:' in l.notes:
+            m_term = _TERMINAL_TAG_RE.search(l.notes)
+            if m_term:
+                b_screen = parse_patok_number(m_term.group(1))
+
+        p_code = get_patok_code(b_screen) if b_screen else "Noma'lum"
+        p_branch = 'HQ' if (b_screen and b_screen <= 13) else (
+            'UYCHI' if b_screen else ((insp.branch if insp else None) or 'HQ')
+        )
+        if branch_filter != 'ALL' and p_branch != branch_filter:
+            continue
+
+        parsed_items = _extract_second_sort_items(l.notes, eff_qty)
+        is_repair_return = (l.action_type == BoxQualityInspectionLog.ActionType.REPAIR_RETURN)
+        order_num = b.order.order_number if (b and b.order_id) else ''
+        art_code = b.target_article.code if (b and b.target_article) else ''
+
+        if sq_lower:
+            log_hay = f"{p_code} {order_num} {art_code}".lower()
+            has_match = sq_lower in log_hay or any(
+                sq_lower in f"{' '.join(rs)} {op}".lower() for rs, op in parsed_items
+            )
+            if not has_match:
+                continue
+
+        logs_count += 1
+        total_qty += eff_qty
+        if is_repair_return:
+            repair_return_total += eff_qty
+        else:
+            initial_total += eff_qty
+
+        if first_dt is None or l.created_at < first_dt:
+            first_dt = l.created_at
+        if last_dt is None or l.created_at > last_dt:
+            last_dt = l.created_at
+
+        for reasons, op_name in parsed_items:
+            weight = 1.0 / len(reasons)
+            for r_name in reasons:
+                r_key = r_name.strip().lower()
+                dr = defect_reasons_by_name.get(r_key)
+                if r_name == "Sabab ko'rsatilmagan":
+                    cat_key = 'UNSPECIFIED'
+                elif dr:
+                    cat_key = dr.category
+                else:
+                    cat_key = DefectReason.Category.OTHER
+
+                entry = reason_map.get(r_key)
+                if entry is None:
+                    entry = {
+                        'name': dr.name if dr else r_name,
+                        'code': dr.code if dr else '',
+                        'category': cat_key,
+                        'category_label': cat_labels.get(cat_key, "Boshqa nuqsonlar"),
+                        'qty': 0.0,
+                        'initial_qty': 0.0,
+                        'repair_return_qty': 0.0,
+                        'patoks': defaultdict(float),
+                        'operations': defaultdict(float),
+                    }
+                    reason_map[r_key] = entry
+
+                entry['qty'] += weight
+                if is_repair_return:
+                    entry['repair_return_qty'] += weight
+                else:
+                    entry['initial_qty'] += weight
+                entry['patoks'][p_code] += weight
+                if op_name and op_name.lower() != 'tikishga aloqador emas':
+                    entry['operations'][op_name] += weight
+                cat_map[cat_key] += weight
+
+    def _fmt_qty(val):
+        rounded = round(val, 1)
+        return int(rounded) if rounded == int(rounded) else rounded
+
+    reasons_list = []
+    for entry in reason_map.values():
+        qty_val = entry['qty']
+        top_patoks = [
+            {'code': k, 'qty': _fmt_qty(v)}
+            for k, v in sorted(entry['patoks'].items(), key=lambda x: -x[1])[:4]
+        ]
+        top_ops = [
+            {'name': k, 'qty': _fmt_qty(v)}
+            for k, v in sorted(entry['operations'].items(), key=lambda x: -x[1])[:3]
+        ]
+        reasons_list.append({
+            'name': entry['name'],
+            'code': entry['code'],
+            'category': entry['category'],
+            'category_label': entry['category_label'],
+            'qty': _fmt_qty(qty_val),
+            'pct': round((qty_val / total_qty * 100), 1) if total_qty > 0 else 0.0,
+            'initial_qty': _fmt_qty(entry['initial_qty']),
+            'repair_return_qty': _fmt_qty(entry['repair_return_qty']),
+            'top_patoks': top_patoks,
+            'top_ops': top_ops,
+        })
+
+    reasons_list.sort(key=lambda x: (-x['qty'], x['name'].lower()))
+
+    categories_list = []
+    for cat_key, qty_val in sorted(cat_map.items(), key=lambda x: -x[1]):
+        categories_list.append({
+            'key': cat_key,
+            'label': cat_labels.get(cat_key, "Boshqa nuqsonlar"),
+            'qty': _fmt_qty(qty_val),
+            'pct': round((qty_val / total_qty * 100), 1) if total_qty > 0 else 0.0,
+        })
+
+    tz = timezone.get_current_timezone()
+    return {
+        'reasons_list': reasons_list,
+        'categories_list': categories_list,
+        'total_qty': total_qty,
+        'initial_total': initial_total,
+        'repair_return_total': repair_return_total,
+        'logs_count': logs_count,
+        'unique_reasons_count': len(reasons_list),
+        'top_reason': reasons_list[0] if reasons_list else None,
+        'first_date': first_dt.astimezone(tz).strftime('%d.%m.%Y') if first_dt else None,
+        'last_date': last_dt.astimezone(tz).strftime('%d.%m.%Y') if last_dt else None,
+    }
 
 
 def _parse_nazoratchi_tag(notes):
@@ -3247,7 +3461,7 @@ def sewing_statistics_otk_view(request):
         branch_filter = 'ALL'
 
     view_tab = request.GET.get('tab', 'inspectors').strip().lower()
-    if view_tab not in ('inspectors', 'patoks'):
+    if view_tab not in ('inspectors', 'patoks', 'reasons'):
         view_tab = 'inspectors'
 
     search_q = request.GET.get('q', '').strip()
@@ -3660,6 +3874,11 @@ def sewing_statistics_otk_view(request):
     prev_date = selected_date - timedelta(days=1)
     next_date = selected_date + timedelta(days=1)
 
+    reasons_summary = (
+        _compute_all_time_second_sort_reasons(branch_filter=branch_filter, search_q=search_q)
+        if view_tab == 'reasons' else None
+    )
+
     context = {
         'selected_date': selected_date,
         'selected_date_str': selected_date.isoformat(),
@@ -3674,6 +3893,7 @@ def sewing_statistics_otk_view(request):
         'search_q': search_q,
         'inspectors_list': inspectors_list,
         'patoks_list': patoks_list,
+        'reasons_summary': reasons_summary,
         'kpis': kpis,
     }
 
