@@ -1,7 +1,7 @@
 {% comment %}
 Sanoqchi tabi:
 1-sort — avval patok tanlash (ekran uchun), keyin taxlovchi badge'i va CONTROL / TAMIRn qog'ozlari → "Saqlash va yuborish" (upakovka 1-sort balansi);
-2-sort — patoklardagi balans → kartochka bo'yicha sanab savatga → upakovkaga jo'natish;
+2-sort — filial (Koson / Uychi) va shu filial OTK patoklarida ishlagan odamlar kesimida 2-sort → savatga → upakovkaga jo'natish;
 qidiruv va xato skanni bekor qilish.
 {% endcomment %}
 <div class="space-y-4">
@@ -17,8 +17,8 @@ qidiruv va xato skanni bekor qilish.
                 class="sanoqchi-nav-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-all">
                 <i class="fa-solid fa-basket-shopping text-xs"></i>
                 <span>2-Sort · Savat</span>
-                {% if patoks %}
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-black font-mono bg-slate-800 text-slate-300">{{ patoks|length }} patok</span>
+                {% if otk_total_people %}
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-black font-mono bg-slate-800 text-slate-300">{{ otk_total_people }} odam · {{ otk_total_qty }}</span>
                 {% endif %}
                 {% if basket_total %}
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-black font-mono bg-orange-500/20 text-orange-300">{{ basket_total }} savatda</span>
@@ -182,49 +182,100 @@ qidiruv va xato skanni bekor qilish.
 
     <!-- ==================== 2-SORT SIDE-BY-SIDE SPLIT ==================== -->
     <div id="section-second_sort" class="sanoqchi-section grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        <!-- LEFT: PATOK CHIPS + PATOK ITEMS LEDGER -->
+        <!-- LEFT: BRANCH SWITCH + OTK PEOPLE CHIPS + PERSON ITEMS LEDGER -->
         <div class="xl:col-span-7 space-y-4">
             <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-                <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-black text-white uppercase tracking-wide">2-Sort · Patoklar navbati</h2>
-                        <p class="text-[11px] text-slate-400">OTK saqlagan 2-sort va brak. Patokni tanlab savatga oling.</p>
+                        <h2 class="text-sm font-black text-white uppercase tracking-wide">2-Sort · OTK odamlar navbati</h2>
+                        <p class="text-[11px] text-slate-400">Filialni tanlang — shu filial OTK patoklarida 2-sort qilgan odamlar chiqadi. Hammasini savatga olsangiz 0 bo'ladi.</p>
+                    </div>
+                    <!-- Filial Selector: Koson / Uychi -->
+                    <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                        {% for b in otk_branches %}
+                        <a href="?tab=sanoqchi&branch={{ b.key }}"
+                            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-black transition-all {% if b.key == selected_branch %}bg-orange-500 text-slate-950 shadow-sm{% else %}text-slate-300 hover:text-white hover:bg-slate-800{% endif %}">
+                            <span>{{ b.label }}</span>
+                            <span class="px-1.5 py-0.5 rounded text-[11px] font-mono {% if b.key == selected_branch %}bg-slate-950/20 text-slate-950{% elif b.qty %}bg-rose-500/15 text-rose-400{% else %}bg-slate-800 text-slate-500{% endif %}">{{ b.qty }}</span>
+                        </a>
+                        {% endfor %}
                     </div>
                 </div>
-                <div class="p-3.5 flex flex-wrap gap-2">
-                    {% for p in patoks %}
-                    <a href="?tab=sanoqchi&patok={{ p.screen }}"
-                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-black font-mono transition-all {% if p.screen == selected_patok %}border-orange-500 bg-orange-500 text-slate-950 shadow-sm{% else %}border-slate-800 bg-slate-950 text-white hover:border-orange-500/60{% endif %}">
-                        <span>{{ p.code }}</span>
-                        <span class="px-1.5 py-0.5 rounded text-[11px] {% if p.screen == selected_patok %}bg-slate-950/20 text-slate-950{% else %}bg-rose-500/15 text-rose-400{% endif %}">{{ p.qty }}</span>
+
+                {% if otk_people %}
+                <div class="px-3.5 pt-3 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-slate-400">
+                        <b class="text-white">{{ selected_branch_label }}</b> bo'limi · <span class="font-mono text-slate-300">{{ otk_people|length }} nafar OTK</span> · jami <b class="font-mono text-rose-400">{{ selected_branch_qty }} dona</b>
+                    </span>
+                    {% if otk_people|length > 3 %}
+                    <div class="relative w-full sm:w-56">
+                        <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 text-[11px] pointer-events-none"></i>
+                        <input type="text" id="otk-person-filter" oninput="filterOtkPeople(this.value)" autocomplete="off"
+                            placeholder="Odam yoki patok (Aziz, K3)..."
+                            class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 focus:border-orange-500 text-xs text-white focus:outline-none placeholder:text-slate-600">
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div class="p-3.5 flex flex-wrap gap-2" id="otk-people-list">
+                    {% for p in otk_people %}
+                    <a href="?tab=sanoqchi&branch={{ selected_branch }}&otk={{ p.key|urlencode }}"
+                        data-otk-search="{{ p.name|lower }} {{ p.code|lower }} {{ p.patoks_label|lower }}"
+                        class="otk-person-chip inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-black transition-all {% if p.key == selected_otk %}border-orange-500 bg-orange-500 text-slate-950 shadow-sm{% else %}border-slate-800 bg-slate-950 text-white hover:border-orange-500/60{% endif %}">
+                        <i class="fa-solid {% if p.is_unbadged %}fa-desktop{% else %}fa-user-check{% endif %} text-[11px] {% if p.key == selected_otk %}text-slate-950{% else %}text-slate-400{% endif %}"></i>
+                        <span>{{ p.name }}</span>
+                        {% if p.patoks_label %}
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-mono {% if p.key == selected_otk %}bg-slate-950/15 text-slate-950{% else %}bg-slate-800 text-amber-300 border border-slate-700{% endif %}">{{ p.patoks_label }}</span>
+                        {% endif %}
+                        <span class="px-1.5 py-0.5 rounded text-[11px] font-mono {% if p.key == selected_otk %}bg-slate-950/20 text-slate-950{% else %}bg-rose-500/15 text-rose-400{% endif %}">{{ p.qty }}</span>
                     </a>
                     {% empty %}
-                    <div class="w-full py-6 text-center text-slate-500 text-xs sm:text-sm">
-                        <i class="fa-solid fa-circle-check text-emerald-500/60 mr-1.5"></i>
-                        Hozircha patoklarda 2-sort yo'q.
+                    <div class="w-full py-6 text-center text-slate-500 text-xs sm:text-sm space-y-1.5">
+                        <div>
+                            <i class="fa-solid fa-circle-check text-emerald-500/60 mr-1.5"></i>
+                            <span><b class="text-slate-300">{{ selected_branch_label }}</b> bo'limida hozircha 2-sort yo'q (<b class="font-mono text-slate-300">0</b>).</span>
+                        </div>
+                        {% if other_branch_qty %}
+                        <div>
+                            <a href="?tab=sanoqchi&branch={{ other_branch_key }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-orange-400 hover:text-orange-300">
+                                <span>{{ other_branch_label }} bo'limida {{ other_branch_qty }} dona kutilmoqda</span>
+                                <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                            </a>
+                        </div>
+                        {% endif %}
                     </div>
                     {% endfor %}
                 </div>
             </section>
 
-            {% if selected_patok is not None %}
+            {% if selected_otk_person %}
             <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
                 <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex items-center gap-2">
-                        <span class="px-2.5 py-1 rounded-lg bg-orange-500 text-slate-950 font-mono font-black text-xs">{{ selected_patok_code }}</span>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2.5 py-1 rounded-lg bg-orange-500 text-slate-950 font-black text-xs inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-check text-[10px]"></i>
+                            <span>{{ selected_otk_person.name }}</span>
+                        </span>
+                        {% if selected_otk_person.patoks_label %}
+                        <span class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-amber-300 font-mono font-black text-xs">{{ selected_otk_person.patoks_label }}</span>
+                        {% endif %}
                         <div>
-                            <h3 class="text-sm font-black text-white">Zakaz × Model × Razmer</h3>
+                            <h3 class="text-sm font-black text-white">{{ selected_branch_label }} · Zakaz × Model × Razmer</h3>
                             <p class="text-[11px] text-slate-400">«Real son» maydoni hozircha yopiq — OTK soni olinadi</p>
                         </div>
                     </div>
                     {% if cards %}
-                    <form method="POST" action="{% url 'packing:counter_accept' %}" onsubmit="return confirm('{{ selected_patok_code }} dagi hamma 2-sort savatga olinsinmi?');">
+                    <form method="POST" action="{% url 'packing:counter_accept' %}"
+                        data-confirm="{{ selected_otk_person.name }} ({{ selected_branch_label }}) dagi hamma {{ selected_otk_person.qty }} dona 2-sort savatga olinsinmi?"
+                        onsubmit="return confirm(this.dataset.confirm);">
                         {% csrf_token %}
-                        <input type="hidden" name="screen" value="{{ selected_patok }}">
+                        <input type="hidden" name="branch" value="{{ selected_branch }}">
+                        <input type="hidden" name="otk" value="{{ selected_otk_person.key }}">
                         <input type="hidden" name="all" value="1">
                         <button class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-black text-xs transition-colors inline-flex items-center gap-1.5">
                             <i class="fa-solid fa-basket-shopping text-[11px]"></i>
-                            <span>Hammasini savatga</span>
+                            <span>Hammasini savatga ({{ selected_otk_person.qty }})</span>
                         </button>
                     </form>
                     {% endif %}
@@ -262,7 +313,8 @@ qidiruv va xato skanni bekor qilish.
                             {% for size, qty in card.sizes.items %}
                             <form method="POST" action="{% url 'packing:counter_accept' %}" class="py-2 flex items-center gap-2">
                                 {% csrf_token %}
-                                <input type="hidden" name="screen" value="{{ selected_patok }}">
+                                <input type="hidden" name="branch" value="{{ selected_branch }}">
+                                <input type="hidden" name="otk" value="{{ selected_otk_person.key }}">
                                 <input type="hidden" name="order_id" value="{{ card.order.id }}">
                                 <input type="hidden" name="article_id" value="{{ card.article.id|default:0 }}">
                                 <input type="hidden" name="size" value="{{ size }}">
@@ -284,7 +336,7 @@ qidiruv va xato skanni bekor qilish.
                             <div class="mt-2 space-y-1">
                                 {% for b in card.boxes %}
                                 <div class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                                    <span><b class="text-white font-mono">{{ b.box_code }}</b> · razmer {{ b.razmer }}</span>
+                                    <span><b class="text-white font-mono">{{ b.box_code }}</b>{% if b.patok_code %} · <span class="font-mono text-amber-300 font-bold">{{ b.patok_code }}</span>{% endif %} · razmer {{ b.razmer }}</span>
                                     <span class="font-black text-rose-400 font-mono">{{ b.qty }} dona</span>
                                     {% if b.notes %}<p class="w-full text-[11px] text-slate-400">{{ b.notes|join:" · " }}</p>{% endif %}
                                 </div>
@@ -294,7 +346,7 @@ qidiruv va xato skanni bekor qilish.
                         {% endif %}
                     </div>
                     {% empty %}
-                    <div class="py-6 text-center text-slate-500 text-xs sm:text-sm">Bu patokda 2-sort qolmadi.</div>
+                    <div class="py-6 text-center text-slate-500 text-xs sm:text-sm">Bu nazoratchida 2-sort qolmadi (0).</div>
                     {% endfor %}
                 </div>
             </section>
@@ -319,6 +371,7 @@ qidiruv va xato skanni bekor qilish.
                     <form method="POST" action="{% url 'packing:counter_send' %}">
                         {% csrf_token %}
                         <input type="hidden" name="basket_id" value="{{ view.basket.id }}">
+                        <input type="hidden" name="branch" value="{{ selected_branch }}">
                         <button class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-black text-xs transition-colors">
                             <i class="fa-solid fa-rotate-right mr-1"></i>Qayta jo'natish
                         </button>
@@ -346,6 +399,7 @@ qidiruv va xato skanni bekor qilish.
                     {% if basket_total %}
                     <form method="POST" action="{% url 'packing:counter_send' %}" onsubmit="return confirm('{{ basket.code }} savati upakovkaga jo\'natilsinmi?');">
                         {% csrf_token %}
+                        <input type="hidden" name="branch" value="{{ selected_branch }}">
                         <button class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-black text-xs transition-colors inline-flex items-center gap-1.5">
                             <i class="fa-solid fa-truck-ramp-box text-[11px]"></i>
                             <span>Upakovkaga jo'natish</span>
@@ -359,7 +413,7 @@ qidiruv va xato skanni bekor qilish.
                     {% else %}
                     <div class="rounded-xl border border-dashed border-slate-800 py-8 text-center text-slate-500 text-xs sm:text-sm">
                         <i class="fa-solid fa-basket-shopping text-xl text-slate-600 mb-1.5 block"></i>
-                        Savat hozircha bo'sh. Chapdan patok tanlab qatorlarni qo'shing.
+                        Savat hozircha bo'sh. Chapdan filial va OTK xodimini tanlab qatorlarni qo'shing.
                     </div>
                     {% endif %}
                 </div>
@@ -387,7 +441,6 @@ qidiruv va xato skanni bekor qilish.
             <div class="p-4 space-y-3">
                 <form method="GET" class="flex gap-2">
                     <input type="hidden" name="tab" value="sanoqchi">
-                    {% if selected_patok is not None %}<input type="hidden" name="patok" value="{{ selected_patok }}">{% endif %}
                     <div class="relative flex-1">
                         <i class="fa-solid fa-barcode absolute left-3 top-1/2 -translate-y-1/2 text-rose-400 text-sm pointer-events-none"></i>
                         <input name="cancel" value="{{ cancel_code }}" autocomplete="off" placeholder="Xato urilgan CONTROL stikeri, TAMIR cheki yoki quti kodi..."
@@ -414,7 +467,6 @@ qidiruv va xato skanni bekor qilish.
                         {% csrf_token %}
                         <input type="hidden" name="scan_id" value="{{ scan.id }}">
                         <input type="hidden" name="code" value="{{ cancel_code }}">
-                        {% if selected_patok is not None %}<input type="hidden" name="patok" value="{{ selected_patok }}">{% endif %}
                         <div class="min-w-0">
                             <p class="font-black text-white text-sm">{{ scan.worker.full_name }} <span class="text-slate-500 text-xs font-mono font-normal">({{ scan.worker.worker_id }})</span></p>
                             <p class="text-xs text-slate-400 mt-0.5">
@@ -474,11 +526,19 @@ qidiruv va xato skanni bekor qilish.
         }
     }
 
+    function filterOtkPeople(query) {
+        const q = (query || '').trim().toLowerCase();
+        document.querySelectorAll('.otk-person-chip').forEach(chip => {
+            const hay = chip.dataset.otkSearch || '';
+            chip.classList.toggle('hidden', Boolean(q) && !hay.includes(q));
+        });
+    }
+
     (function initSubSection() {
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.has('cancel') || urlParams.has('sv')) {
             switchSanoqchiSection('tools');
-        } else if (urlParams.has('patok') || {% if selected_patok is not None %}true{% else %}false{% endif %}) {
+        } else if (urlParams.has('branch') || urlParams.has('otk') || {% if selected_otk %}true{% else %}false{% endif %}) {
             switchSanoqchiSection('second_sort');
         } else {
             switchSanoqchiSection('first_sort');

@@ -11,7 +11,10 @@ Taxlovchi tizimda hech narsa urmaydi (chevar kabi). Muzlatilgan /control/ sahifa
 """
 import csv
 import functools
+import hashlib
 import json
+import operator
+import re
 from collections import OrderedDict, defaultdict
 from urllib.parse import urlencode
 
@@ -34,7 +37,8 @@ from production.packing_services import (SENT_SCANS, beta_box_q, cancel_second_s
                                          take_paper)
 from production.services import get_patok_code, parse_patok_number
 from production.taxlov_pay import credit_batch
-from production.sewing_statistics_views import natural_size_sort_key
+from production.sewing_statistics_views import (_NAZORATCHI_TAG_RE, _TERMINAL_TAG_RE, _parse_nazoratchi_tag,
+                                                natural_size_sort_key)
 from production.terminal_views import extract_worker_code
 
 HUB_ROLES = (User.Role.PACKING, User.Role.COUNTER, User.Role.PACKING_MASTER)
@@ -131,10 +135,11 @@ def _article_card(box):
     return article, image
 
 
-def _group_by_order_article(boxes_with_qty, notes_by_box=None):
+def _group_by_order_article(boxes_with_qty, notes_by_box=None, patoks_by_box=None):
     """[(box, qty)] -> zakaz → artikul (rasmi bilan) → razmerlar va qutilar bo'yicha son."""
     groups = OrderedDict()
     notes_by_box = notes_by_box or {}
+    patoks_by_box = patoks_by_box or {}
     for box, qty in boxes_with_qty:
         article, image = _article_card(box)
         key = (box.order_id, article.id if article else 0)
@@ -144,8 +149,10 @@ def _group_by_order_article(boxes_with_qty, notes_by_box=None):
         })
         size = box.razmer or '—'
         card['sizes'][size] = card['sizes'].get(size, 0) + qty
+        patok_code = patoks_by_box.get(box.id) or (get_patok_code(box.assigned_screen) if box.assigned_screen else '')
         box_entry = card['boxes_map'].setdefault(box.id, {
-            'box_code': box.box_code, 'razmer': size, 'qty': 0, 'notes': notes_by_box.get(box.id, []),
+            'box_code': box.box_code, 'razmer': size, 'patok_code': patok_code,
+            'qty': 0, 'notes': notes_by_box.get(box.id, []),
         })
         box_entry['qty'] += qty
         card['total'] += qty
@@ -158,6 +165,7 @@ def _group_by_order_article(boxes_with_qty, notes_by_box=None):
 
 
 BOX_RELATED = ('box__order', 'box__article', 'box__cutting_batch_item__batch__order_item__article')
+OTK_LOG_RELATED = BOX_RELATED + ('inspector', 'inspector__worker_profile')
 SCAN_RELATED = BOX_RELATED + ('worker',)
 
 
@@ -172,8 +180,164 @@ def _open_basket(user, create=False):
     return basket
 
 
-def _screen_filter(screen):
-    return Q(box__assigned_screen__isnull=True) if not screen else Q(box__assigned_screen=screen)
+def _normalize_otk_branch(raw, default='hq'):
+    val = (raw or '').strip().lower()
+    if val in ('uychi', 'u'):
+        return 'uychi'
+    if val in ('hq', 'koson', 'k'):
+        return 'hq'
+    return default
+
+
+def _annotate_otk_logs(logs):
+    """
+    Har bir kutilayotgan 2-sort yozuviga (BoxQualityInspectionLog) OTK ishlagan filial
+    ('hq' = Koson K1..K13, 'uychi' = Uychi U1..U27), patok va nazoratchi shaxsini biriktiradi.
+    """
+    if not logs:
+        return []
+
+    parsed_tags = {}
+    raw_wids = set()
+    terminal_names = {}
+    unknown_terminals = set()
+
+    for log in logs:
+        p_name, p_wid = _parse_nazoratchi_tag(log.notes)
+        parsed_tags[log.id] = (p_name, p_wid)
+        if p_wid:
+            raw_wids.add(p_wid.strip())
+        if log.notes and '[Terminal:' in log.notes:
+            m_term = _TERMINAL_TAG_RE.search(log.notes)
+            if m_term:
+                t_user = m_term.group(1).strip()
+                if t_user:
+                    terminal_names[log.id] = t_user
+                    if not parse_patok_number(t_user):
+                        unknown_terminals.add(t_user)
+
+    workers_by_wid = {}
+    workers_by_uid = {}
+    if raw_wids:
+        wid_cond = functools.reduce(
+            operator.or_,
+            [Q(worker_id__iexact=code) | Q(user__uid__iexact=code) for code in raw_wids],
+        )
+        for w in Worker.objects.select_related('user').filter(wid_cond):
+            if w.worker_id:
+                workers_by_wid[w.worker_id.upper()] = w
+            if w.user_id and w.user.uid:
+                workers_by_uid[str(w.user.uid).upper()] = w
+
+    terminal_users_map = {}
+    if unknown_terminals:
+        for u in User.objects.filter(username__in=unknown_terminals).only('id', 'username', 'assigned_screen', 'branch'):
+            terminal_users_map[u.username] = u
+
+    for log in logs:
+        insp = log.inspector
+        p_name, p_wid = parsed_tags.get(log.id, ('', ''))
+        is_terminal_user = bool(insp and parse_patok_number(insp.username))
+        is_unbadged = False
+        person_branch = None
+
+        wp_code = ''
+        if insp:
+            try:
+                wp = insp.worker_profile
+                wp_code = wp.worker_id if wp else ''
+            except Worker.DoesNotExist:
+                wp_code = ''
+
+        if p_name or p_wid:
+            insp_matches_tag = False
+            if insp and not is_terminal_user:
+                insp_full = (insp.get_full_name() or '').strip().lower()
+                if p_name and insp_full and insp_full == p_name.strip().lower():
+                    insp_matches_tag = True
+                elif p_wid and (
+                    (insp.uid and str(insp.uid).upper() == p_wid.upper())
+                    or (wp_code and wp_code.upper() == p_wid.upper())
+                ):
+                    insp_matches_tag = True
+
+            if insp_matches_tag:
+                otk_key = f"u-{insp.id}"
+                otk_name = insp.get_full_name() or p_name or insp.username
+                otk_code = wp_code or p_wid or insp.uid or ''
+                person_branch = insp.branch
+            else:
+                matched_worker = (
+                    (workers_by_wid.get(p_wid.upper()) or workers_by_uid.get(p_wid.upper()))
+                    if p_wid else None
+                )
+                if matched_worker and matched_worker.user_id:
+                    wu = matched_worker.user
+                    otk_key = f"u-{wu.id}"
+                    otk_name = wu.get_full_name() or matched_worker.full_name or p_name
+                    otk_code = matched_worker.worker_id or p_wid or wu.uid or ''
+                    person_branch = wu.branch
+                elif p_wid:
+                    norm_wid = re.sub(r'[^A-Za-z0-9_-]+', '', p_wid.upper()) or 'UNKNOWN'
+                    otk_key = f"w-{norm_wid}"
+                    otk_name = (matched_worker.full_name if matched_worker else p_name) or p_wid.upper()
+                    otk_code = matched_worker.worker_id if matched_worker else p_wid
+                else:
+                    norm_name = p_name.strip().lower()
+                    digest = hashlib.sha1(norm_name.encode('utf-8')).hexdigest()[:10]
+                    otk_key = f"n-{digest}"
+                    otk_name = p_name.strip()
+                    otk_code = ''
+        elif insp:
+            if is_terminal_user:
+                t_sn = parse_patok_number(insp.username)
+                t_label = get_patok_code(t_sn) if t_sn else insp.username
+                otk_key = f"t-{insp.id}"
+                otk_name = f"Birkasiz ({t_label})"
+                otk_code = t_label
+                person_branch = insp.branch
+                is_unbadged = True
+            else:
+                otk_key = f"u-{insp.id}"
+                otk_name = insp.get_full_name() or insp.username
+                otk_code = wp_code or insp.uid or ''
+                person_branch = insp.branch
+        else:
+            otk_key = 'unknown'
+            otk_name = "Noma'lum OTK"
+            otk_code = ''
+            is_unbadged = True
+
+        t_username = terminal_names.get(log.id, '')
+        t_user_obj = terminal_users_map.get(t_username) if t_username else None
+        term_screen = (
+            parse_patok_number(t_username)
+            or (t_user_obj.assigned_screen_number if t_user_obj else None)
+        ) if t_username else None
+        insp_screen = (insp.assigned_screen_number or parse_patok_number(insp.username)) if insp else None
+        box = log.box
+        box_screen = None
+        if box:
+            box_screen = box.assigned_screen
+            if not box_screen and box.cutting_batch_item and box.cutting_batch_item.batch:
+                box_screen = box.cutting_batch_item.batch.assigned_screen
+
+        screen = term_screen or insp_screen or box_screen
+        if screen:
+            branch = 'hq' if screen <= 13 else 'uychi'
+        else:
+            eff_branch = (t_user_obj.branch if t_user_obj else None) or person_branch
+            branch = 'uychi' if eff_branch == User.Branch.UYCHI else 'hq'
+
+        log._otk_key = otk_key
+        log._otk_name = otk_name
+        log._otk_code = otk_code
+        log._otk_is_unbadged = is_unbadged
+        log._otk_screen = screen
+        log._otk_patok_code = get_patok_code(screen) if screen else ''
+        log._otk_branch = branch
+
+    return logs
 
 
 def _today_beta_scans(limit=15):
@@ -200,27 +364,108 @@ def _tab_badges(allowed_keys):
 
 # ------------------------------------------------------------------ bitta sahifa, tablar
 
+def _clean_inspection_note(raw):
+    if not raw:
+        return ''
+    cleaned_lines = []
+    for line in raw.splitlines():
+        text = _NAZORATCHI_TAG_RE.sub('', _TERMINAL_TAG_RE.sub('', line)).strip()
+        if text:
+            cleaned_lines.append(text)
+    return ' · '.join(cleaned_lines)
+
+
 def _log_notes_map(logs):
     notes = defaultdict(list)
     for log in logs:
         if log.notes:
-            text = log.notes.strip()
+            text = _clean_inspection_note(log.notes)
             if text and text not in notes[log.box_id]:
                 notes[log.box_id].append(text)
     return notes
 
 
 def _sanoqchi_context(request):
-    per_patok = defaultdict(int)
-    for screen, qty in _pending_second_sort().values_list('box__assigned_screen', 'second_sort_qty'):
-        per_patok[screen or 0] += qty
-    patoks = [{'screen': sn, 'code': _patok_label(sn), 'qty': qty} for sn, qty in sorted(per_patok.items())]
+    pending_logs = _annotate_otk_logs(list(_pending_second_sort().select_related(*OTK_LOG_RELATED)))
+    by_branch = {'hq': OrderedDict(), 'uychi': OrderedDict()}
+    branch_totals = {'hq': 0, 'uychi': 0}
 
-    selected = _int_or_none(request.GET.get('patok'))
+    for log in pending_logs:
+        b_key = log._otk_branch
+        branch_totals[b_key] += log.second_sort_qty
+        people_map = by_branch[b_key]
+        entry = people_map.get(log._otk_key)
+        if entry is None:
+            entry = {
+                'key': log._otk_key,
+                'name': log._otk_name,
+                'code': log._otk_code,
+                'branch': b_key,
+                'qty': 0,
+                'patok_screens': set(),
+                'box_ids': set(),
+                'is_unbadged': log._otk_is_unbadged,
+                'logs': [],
+            }
+            people_map[log._otk_key] = entry
+        entry['qty'] += log.second_sort_qty
+        if log._otk_screen:
+            entry['patok_screens'].add(log._otk_screen)
+        if log.box_id:
+            entry['box_ids'].add(log.box_id)
+        entry['logs'].append(log)
+
+    def _finalize_people(people_map):
+        items = []
+        for entry in people_map.values():
+            screens = sorted(entry.pop('patok_screens'))
+            patok_codes = [get_patok_code(sn) for sn in screens]
+            entry['patoks'] = patok_codes
+            entry['patoks_label'] = ', '.join(patok_codes)
+            entry['boxes_count'] = len(entry.pop('box_ids'))
+            items.append(entry)
+        items.sort(key=lambda x: (x['is_unbadged'], -x['qty'], x['name'].lower()))
+        return items
+
+    hq_people = _finalize_people(by_branch['hq'])
+    uychi_people = _finalize_people(by_branch['uychi'])
+    people_by_branch = {'hq': hq_people, 'uychi': uychi_people}
+
+    default_branch = 'uychi' if getattr(request.user, 'branch', None) == User.Branch.UYCHI else 'hq'
+    raw_branch = (request.GET.get('branch') or '').strip()
+    requested_otk = (request.GET.get('otk') or '').strip()
+
+    if raw_branch:
+        selected_branch = _normalize_otk_branch(raw_branch, default=default_branch)
+    elif requested_otk:
+        other_branch = 'uychi' if default_branch == 'hq' else 'hq'
+        if any(p['key'] == requested_otk for p in people_by_branch[default_branch]):
+            selected_branch = default_branch
+        elif any(p['key'] == requested_otk for p in people_by_branch[other_branch]):
+            selected_branch = other_branch
+        else:
+            selected_branch = default_branch
+    else:
+        selected_branch = default_branch
+
+    otk_people = people_by_branch[selected_branch]
+    selected_otk_person = next((p for p in otk_people if p['key'] == requested_otk), None) if requested_otk else None
+
     cards = []
-    if selected is not None:
-        logs = list(_pending_second_sort().filter(_screen_filter(selected)).select_related(*BOX_RELATED))
-        cards = _group_by_order_article(((log.box, log.second_sort_qty) for log in logs), _log_notes_map(logs))
+    if selected_otk_person is not None:
+        p_logs = selected_otk_person['logs']
+        patoks_by_box = {log.box_id: log._otk_patok_code for log in p_logs if log._otk_patok_code}
+        cards = _group_by_order_article(
+            ((log.box, log.second_sort_qty) for log in p_logs),
+            _log_notes_map(p_logs),
+            patoks_by_box=patoks_by_box,
+        )
+
+    other_branch_key = 'uychi' if selected_branch == 'hq' else 'hq'
+    otk_branches = [
+        {'key': 'hq', 'label': 'Koson', 'hint': 'K1–K13', 'qty': branch_totals['hq'], 'people_count': len(hq_people)},
+        {'key': 'uychi', 'label': 'Uychi', 'hint': 'U1–U27', 'qty': branch_totals['uychi'], 'people_count': len(uychi_people)},
+    ]
 
     basket = _open_basket(request.user)
     basket_cards = []
@@ -248,12 +493,22 @@ def _sanoqchi_context(request):
         'returned_baskets': [_basket_view(b) for b in returned],
         'search_code': search_code,
         'search_basket': (_basket_view(found) if (found := _find_basket(search_code)) else None) if search_code else None,
-        'patoks': patoks,
+        'otk_branches': otk_branches,
+        'otk_people': otk_people,
+        'otk_people_by_branch': people_by_branch,
+        'otk_total_qty': branch_totals['hq'] + branch_totals['uychi'],
+        'otk_total_people': len(hq_people) + len(uychi_people),
+        'selected_branch': selected_branch,
+        'selected_branch_label': 'Uychi' if selected_branch == 'uychi' else 'Koson',
+        'selected_branch_qty': branch_totals[selected_branch],
+        'other_branch_key': other_branch_key,
+        'other_branch_label': 'Uychi' if other_branch_key == 'uychi' else 'Koson',
+        'other_branch_qty': branch_totals[other_branch_key],
+        'selected_otk': selected_otk_person['key'] if selected_otk_person else '',
+        'selected_otk_person': selected_otk_person,
         'hq_patok_choices': hq_patok_choices,
         'uychi_patok_choices': uychi_patok_choices,
         'packer_screens_json': json.dumps({str(k): v for k, v in screen_map.items()}),
-        'selected_patok': selected,
-        'selected_patok_code': _patok_label(selected) if selected is not None else '',
         'cards': cards,
         'basket_cards': basket_cards,
         'basket_total': sum(card['total'] for card in basket_cards),
@@ -546,19 +801,25 @@ def _counter_basket(user, basket_id=None):
 @_role_required(User.Role.COUNTER)
 @require_POST
 def counter_accept(request):
-    """Patokdagi 2-sortni zakaz × model × razmer qatori (yoki butun patokni) tasdiqlab savatga olish. "Real son"
-    maydoni hozircha yopiq (egasi talabi 2026-11-14 — keyinchalik ochiladi), shuning uchun OTK soni olinadi."""
-    screen = _int_or_none(request.POST.get('screen')) or 0
+    """Tanlangan filial va OTK xodimining 2-sortini zakaz × model × razmer qatori (yoki hammasini) savatga olish."""
+    default_branch = 'uychi' if getattr(request.user, 'branch', None) == User.Branch.UYCHI else 'hq'
+    branch = _normalize_otk_branch(request.POST.get('branch'), default=default_branch)
+    otk_key = (request.POST.get('otk') or '').strip()
     take_all = request.POST.get('all') == '1'
     order_id = _int_or_none(request.POST.get('order_id'))
     article_id = _int_or_none(request.POST.get('article_id')) or 0
     size = request.POST.get('size') or None
-    back = redirect(_hub_url(tab='sanoqchi', patok=screen))
+    back = redirect(_hub_url(tab='sanoqchi', branch=branch, otk=otk_key or None))
+    if not otk_key:
+        messages.error(request, "Avval OTK xodimini tanlang.")
+        return back
     with transaction.atomic():
-        qs = _pending_second_sort().select_for_update(of=('self',)).filter(_screen_filter(screen)).select_related(*BOX_RELATED)
+        qs = _pending_second_sort().select_for_update(of=('self',)).select_related(*OTK_LOG_RELATED)
         if not take_all:
             qs = qs.filter(box__order_id=order_id)
-        logs = list(qs) if take_all else _row_logs(qs, article_id, size)
+        annotated = _annotate_otk_logs(list(qs))
+        person_logs = [log for log in annotated if log._otk_branch == branch and log._otk_key == otk_key]
+        logs = person_logs if take_all else _row_logs(person_logs, article_id, size)
         if not logs:
             messages.error(request, "Bu 2-sort allaqachon savatga olingan.")
             return back
@@ -571,11 +832,14 @@ def counter_accept(request):
 @_role_required(User.Role.COUNTER)
 @require_POST
 def counter_basket_remove(request):
-    """Savatdagi qatorni (zakaz × model × razmer) patok navbatiga qaytarish — ochiq yoki upakovka qaytargan savatdan."""
+    """Savatdagi qatorni (zakaz × model × razmer) OTK odamlar navbatiga qaytarish — ochiq yoki qaytarilgan savatdan."""
     order_id = _int_or_none(request.POST.get('order_id'))
     article_id = _int_or_none(request.POST.get('article_id')) or 0
     size = request.POST.get('size') or None
-    back = redirect(_hub_url(tab='sanoqchi', patok=_int_or_none(request.POST.get('patok'))))
+    raw_branch = (request.POST.get('branch') or '').strip()
+    branch = _normalize_otk_branch(raw_branch) if raw_branch else None
+    otk_key = (request.POST.get('otk') or '').strip() or None
+    back = redirect(_hub_url(tab='sanoqchi', branch=branch, otk=otk_key))
     with transaction.atomic():
         basket = _counter_basket(request.user, _int_or_none(request.POST.get('basket_id')))
         if not basket:
@@ -587,7 +851,7 @@ def counter_basket_remove(request):
             messages.error(request, "Bu qator savatda topilmadi.")
             return back
         BoxQualityInspectionLog.objects.filter(id__in=[log.id for log in logs]).update(second_sort_batch=None)
-    messages.success(request, f"{sum(log.second_sort_qty for log in logs)} dona 2-sort {basket.code} savatidan patok navbatiga qaytarildi.")
+    messages.success(request, f"{sum(log.second_sort_qty for log in logs)} dona 2-sort {basket.code} savatidan OTK navbatiga qaytarildi.")
     return back
 
 
@@ -596,6 +860,8 @@ def counter_basket_remove(request):
 def counter_send(request):
     """Savatni upakovkaga jo'natish (master qabul qilguncha "kutilmoqda"); qaytarilgan savatni tuzatib qayta jo'natish."""
     basket = _counter_basket(request.user, _int_or_none(request.POST.get('basket_id')))
+    raw_branch = (request.POST.get('branch') or '').strip()
+    branch = _normalize_otk_branch(raw_branch) if raw_branch else None
     if not basket or not basket.inspection_logs.exists():
         messages.error(request, "Savat bo'sh.")
     else:
@@ -603,7 +869,7 @@ def counter_send(request):
         basket.save(update_fields=['status', 'sent_at'])
         total = basket.inspection_logs.aggregate(s=Sum('second_sort_qty'))['s'] or 0
         messages.success(request, f"{basket.code}: {total} dona 2-sort upakovkaga jo'natildi — master qabul qilishi kutilmoqda.")
-    return redirect(_hub_url(tab='sanoqchi'))
+    return redirect(_hub_url(tab='sanoqchi', branch=branch))
 
 
 # ------------------------------------------------------------------ Upakovka: master savatlarni qabul qiladi
@@ -674,8 +940,7 @@ def counter_cancel(request):
     scan.cancelled_by = request.user
     scan.save(update_fields=['is_cancelled', 'cancelled_at', 'cancelled_by'])
     messages.success(request, f"{scan.worker.full_name}: {scan.quantity} dona bekor qilindi.")
-    return redirect(_hub_url(tab='sanoqchi', patok=_int_or_none(request.POST.get('patok')),
-                             cancel=request.POST.get('code', '')))
+    return redirect(_hub_url(tab='sanoqchi', cancel=request.POST.get('code', '')))
 
 
 # ------------------------------------------------------------------ Beta zakazlar tabi

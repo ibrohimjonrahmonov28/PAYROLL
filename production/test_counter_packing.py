@@ -219,7 +219,7 @@ class OrderBetaStartsTodayTest(TestCase):
         self.assertTrue(is_beta_box(self.new_box))
         self.client.force_login(self.counter)
         page = self.client.get(reverse('packing:hub'), {'tab': 'sanoqchi'})
-        self.assertEqual([(p['code'], p['qty']) for p in page.context['patoks']], [('K2', 2)])   # faqat yangi qutining 2-sorti
+        self.assertEqual([(p['patoks_label'], p['qty']) for p in page.context['otk_people']], [('K2', 2)])   # faqat yangi qutining 2-sorti
         old = self.client.post(reverse('packing:api_counter_paper'), json.dumps(
             {'code': f"CONTROL:{self.old_box.box_code}", 'worker_id': self.packer.id}), content_type='application/json')
         self.assertEqual(old.json()['status'], 'NOT_BETA')

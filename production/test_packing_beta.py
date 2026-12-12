@@ -130,18 +130,22 @@ class PackingBetaTest(TestCase):
     def test_counter_counts_second_sort_and_cancels_scans(self):
         self.initial()                              # 3 ta 2-sort
         self.repair_return(defect=1, re_repair=0)   # ta'mirdan 1 ta brak (2-sort)
+        admin_key = f"u-{self.admin.id}"
         self.client.force_login(self.counter)
         page = self.client.get(self.hub, {'tab': 'sanoqchi'})
-        self.assertEqual([(p['code'], p['qty']) for p in page.context['patoks']], [('K1', 4)])
-        self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi', 'patok': 1}).context['cards'][0]['total'], 4)
+        self.assertEqual([(p['key'], p['patoks_label'], p['qty']) for p in page.context['otk_people']],
+                         [(admin_key, 'K1', 4)])
+        self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq', 'otk': admin_key}).context['cards'][0]['total'], 4)
 
         res = self.client.post(reverse('packing:counter_accept'), {      # zakaz × model × razmer qatori, son OTK'dan
-            'screen': 1, 'order_id': self.order.id, 'article_id': self.article.id, 'size': 'M'})
-        self.assertRedirects(res, f"{self.hub}?tab=sanoqchi&patok=1", fetch_redirect_response=False)
+            'branch': 'hq', 'otk': admin_key, 'order_id': self.order.id, 'article_id': self.article.id, 'size': 'M'})
+        self.assertRedirects(res, f"{self.hub}?tab=sanoqchi&branch=hq&otk={admin_key}", fetch_redirect_response=False)
         basket = SecondSortBatch.objects.get(counter=self.counter)
         self.assertEqual(basket.status, SecondSortBatch.Status.BASKET)
         self.assertRegex(basket.code, r'^SV-\d{6}$')
-        self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi'}).context['patoks'], [])
+        after_take = self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq'})
+        self.assertEqual(after_take.context['otk_people'], [])
+        self.assertEqual(after_take.context['selected_branch_qty'], 0)
 
         self.client.post(reverse('packing:counter_send'))
         basket.refresh_from_db()
@@ -203,7 +207,8 @@ class PackingBetaTest(TestCase):
         self.scan(f"CONTROL:{self.box.box_code}")
         self.client.force_login(self.admin)
         for params in ({'tab': 'otk'}, {'tab': 'upakovka'}, {'tab': 'zakazlar', 'q': 'ORD-PK'},
-                       {'tab': 'sanoqchi', 'patok': 1, 'cancel': f"CONTROL:{self.box.box_code}"},
+                       {'tab': 'sanoqchi', 'branch': 'hq', 'otk': f"u-{self.admin.id}", 'cancel': f"CONTROL:{self.box.box_code}"},
+                       {'tab': 'sanoqchi', 'branch': 'uychi'},
                        {'tab': 'sanoqchi', 'cancel': 'TICKET:1'}):
             self.assertEqual(self.client.get(self.hub, params).status_code, 200, params)
         self.assertContains(self.client.get(self.hub, {'tab': 'zakazlar', 'q': 'ORD-PK'}), 'ORD-PK')
@@ -216,25 +221,97 @@ class PackingBetaTest(TestCase):
 
     def test_counter_basket_remove_and_box_breakdown(self):
         self.initial()
+        admin_key = f"u-{self.admin.id}"
         self.client.force_login(self.counter)
-        patok_page = self.client.get(self.hub, {'tab': 'sanoqchi', 'patok': 1})
-        card = patok_page.context['cards'][0]
+        person_page = self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq', 'otk': admin_key})
+        card = person_page.context['cards'][0]
         self.assertEqual(card['box_count'], 1)
         self.assertEqual(card['boxes'][0]['box_code'], self.box.box_code)
+        self.assertEqual(card['boxes'][0]['patok_code'], 'K1')
         self.assertEqual(card['boxes'][0]['qty'], 3)
 
         self.client.post(reverse('packing:counter_accept'), {
-            'screen': 1, 'order_id': self.order.id, 'article_id': self.article.id, 'size': 'M',
+            'branch': 'hq', 'otk': admin_key, 'order_id': self.order.id, 'article_id': self.article.id, 'size': 'M',
         })
         self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi'}).context['basket_total'], 3)
 
         res = self.client.post(reverse('packing:counter_remove'), {
-            'order_id': self.order.id, 'article_id': self.article.id, 'size': 'M', 'patok': 1,
+            'order_id': self.order.id, 'article_id': self.article.id, 'size': 'M', 'branch': 'hq', 'otk': admin_key,
         })
-        self.assertRedirects(res, f"{self.hub}?tab=sanoqchi&patok=1", fetch_redirect_response=False)
-        after = self.client.get(self.hub, {'tab': 'sanoqchi'})
+        self.assertRedirects(res, f"{self.hub}?tab=sanoqchi&branch=hq&otk={admin_key}", fetch_redirect_response=False)
+        after = self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq'})
         self.assertEqual(after.context['basket_total'], 0)
-        self.assertEqual([(p['code'], p['qty']) for p in after.context['patoks']], [('K1', 3)])
+        self.assertEqual([(p['key'], p['patoks_label'], p['qty']) for p in after.context['otk_people']],
+                         [(admin_key, 'K1', 3)])
+
+    def test_second_sort_grouped_by_filial_and_otk_people(self):
+        # Koson K3 (patokk3) planshetida Aziz (5 ta) va Vali (2 ta), Uychi U2 (patoku2) planshetida Dilnoza (4 ta)
+        patokk3 = User.objects.create_user(username='patokk3', password='x', role=User.Role.CONTROL, branch=User.Branch.HQ)
+        patoku2 = User.objects.create_user(username='patoku2', password='x', role=User.Role.CONTROL, branch=User.Branch.UYCHI)
+        aziz = Worker.objects.create(worker_id='W-910', first_name='Aziz', last_name='Karimov')
+        vali = Worker.objects.create(worker_id='W-912', first_name='Vali', last_name='Olimov')
+        dilnoza = Worker.objects.create(worker_id='W-911', first_name='Dilnoza', last_name='Aliyeva')
+
+        box_k3_a = Box.objects.create(order=self.order, article=self.article, box_number=10, quantity=50,
+                                      razmer='M', assigned_screen=3)
+        box_k3_v = Box.objects.create(order=self.order, article=self.article, box_number=11, quantity=50,
+                                      razmer='L', assigned_screen=3)
+        box_u2_d = Box.objects.create(order=self.order, article=self.article, box_number=12, quantity=50,
+                                      razmer='XL', assigned_screen=15)
+
+        # Aziz K3 da birkasini urib 5 ta 2-sort qiladi
+        self.post_json(patokk3, reverse('control:api_identify_operator'), {'code': f'WORKER:{aziz.worker_id}'})
+        self.post_json(patokk3, reverse('control:api_submit'),
+                       {'box_id': box_k3_a.id, 'mode': 'INITIAL', 'total_qty': 50, 'second_sort_qty': 5})
+
+        # Vali ham K3 da birkasini urib 2 ta 2-sort qiladi
+        self.post_json(patokk3, reverse('control:api_identify_operator'), {'code': f'WORKER:{vali.worker_id}'})
+        self.post_json(patokk3, reverse('control:api_submit'),
+                       {'box_id': box_k3_v.id, 'mode': 'INITIAL', 'total_qty': 50, 'second_sort_qty': 2})
+
+        # Dilnoza Uychi U2 da birkasini urib 4 ta 2-sort qiladi
+        self.post_json(patoku2, reverse('control:api_identify_operator'), {'code': f'WORKER:{dilnoza.worker_id}'})
+        self.post_json(patoku2, reverse('control:api_submit'),
+                       {'box_id': box_u2_d.id, 'mode': 'INITIAL', 'total_qty': 50, 'second_sort_qty': 4})
+
+        self.client.force_login(self.counter)
+
+        # 1. Koson tanlanganda faqat Koson OTK patogida ishlagan odamlar (Aziz va Vali) chiqadi
+        koson_page = self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq'})
+        self.assertEqual(koson_page.context['selected_branch'], 'hq')
+        self.assertEqual(koson_page.context['selected_branch_qty'], 7)
+        self.assertEqual(
+            [(p['name'], p['patoks_label'], p['qty']) for p in koson_page.context['otk_people']],
+            [('Aziz Karimov', 'K3', 5), ('Vali Olimov', 'K3', 2)],
+        )
+        self.assertNotContains(koson_page, 'Dilnoza Aliyeva')
+
+        # 2. Uychi tanlanganda faqat Uychi OTK patogida ishlagan Dilnoza chiqadi
+        uychi_page = self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'uychi'})
+        self.assertEqual(uychi_page.context['selected_branch'], 'uychi')
+        self.assertEqual(uychi_page.context['selected_branch_qty'], 4)
+        self.assertEqual(
+            [(p['name'], p['patoks_label'], p['qty']) for p in uychi_page.context['otk_people']],
+            [('Dilnoza Aliyeva', 'U2', 4)],
+        )
+        self.assertNotContains(uychi_page, 'Aziz Karimov')
+
+        # 3. Aziz tanlanib uning 5 tasi savatga olinsa, Aziz yo'qoladi, Kosonda Vali (2 ta) va Uychida Dilnoza (4 ta) qoladi
+        aziz_key = koson_page.context['otk_people'][0]['key']
+        vali_key = koson_page.context['otk_people'][1]['key']
+        self.client.post(reverse('packing:counter_accept'), {'branch': 'hq', 'otk': aziz_key, 'all': '1'})
+        after_aziz = self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq'})
+        self.assertEqual(after_aziz.context['selected_branch_qty'], 2)
+        self.assertEqual([(p['name'], p['qty']) for p in after_aziz.context['otk_people']], [('Vali Olimov', 2)])
+
+        # 4. Valining ham 2 tasini olsa, Koson bo'limi 0 bo'ladi
+        self.client.post(reverse('packing:counter_accept'), {'branch': 'hq', 'otk': vali_key, 'all': '1'})
+        after_all_koson = self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq'})
+        self.assertEqual(after_all_koson.context['selected_branch_qty'], 0)
+        self.assertEqual(after_all_koson.context['otk_people'], [])
+        self.assertEqual(after_all_koson.context['basket_total'], 7)
+        # Uychidagi 4 ta o'z joyida turadi
+        self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'uychi'}).context['selected_branch_qty'], 4)
 
     def test_zakazlar_filter_modes(self):
         Order.objects.create(order_number='ORD-NONBETA', article=self.article, packing_beta=False)
@@ -259,8 +336,9 @@ class PackingBetaTest(TestCase):
         other = Box.objects.create(order=self.order, article=self.article, box_number=2, quantity=10, razmer='L',
                                    assigned_screen=1)
         self.otk_submit(other, mode='INITIAL', total_qty=10, second_sort_qty=2)
+        admin_key = f"u-{self.admin.id}"
         self.client.force_login(self.counter)
-        self.client.post(reverse('packing:counter_accept'), {'screen': 1, 'all': '1'})   # hammasini savatga
+        self.client.post(reverse('packing:counter_accept'), {'branch': 'hq', 'otk': admin_key, 'all': '1'})   # hammasini savatga
         basket = SecondSortBatch.objects.get()
         self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi'}).context['basket_total'], 5)
         self.client.post(reverse('packing:counter_send'))
@@ -278,7 +356,7 @@ class PackingBetaTest(TestCase):
         self.assertEqual([view['basket'].code for view in page.context['returned_baskets']], [basket.code])
         self.client.post(reverse('packing:counter_remove'), {'basket_id': basket.id, 'order_id': self.order.id,
                                                              'article_id': self.article.id, 'size': 'L'})
-        self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi', 'patok': 1}).context['patoks'][0]['qty'], 2)
+        self.assertEqual(self.client.get(self.hub, {'tab': 'sanoqchi', 'branch': 'hq'}).context['otk_people'][0]['qty'], 2)
         self.client.post(reverse('packing:counter_send'), {'basket_id': basket.id})       # tuzatib qayta jo'natish
         basket.refresh_from_db()
         self.assertEqual(basket.status, SecondSortBatch.Status.SENT)
