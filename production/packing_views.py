@@ -1,8 +1,6 @@
 """
 Beta qadoqlash tartibi (egasi talabi 2026-11-12, qayta loyiha 2026-11-14) — bitta /beta/ sahifasi, tablar bilan; faqat
 beta qutilar (eski zakaz belgisi yoki beta narx shabloni). Superadmin bitta akkaunt bilan hamma tabni ko'radi:
-- OTK           (superadmin): CONTROL stikeri / TAMIRn cheki → 2-sort va ta'mir donalari → saqlash (/control/ ning o'sha
-                              server funksiyalari); ta'mir bo'lsa chek A4 ga chiqadi; cheklarni qayta chop etish;
 - Sanoqchi      (COUNTER):    1-sort — taxlovchi badge'i, keyin uning CONTROL / TAMIRn qog'ozlari → "Saqlash va yuborish"
                               (taxlovchi puli, upakovkaning 1-sort balansi); 2-sort — patok → zakaz × model × razmer
                               qatorlari → savat (SV-123456) → upakovkaga jo'natish; xato skanni bekor qilish;
@@ -28,9 +26,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import User, Worker, ensure_worker_profile
-from production.control_views import control_box_lookup_api, control_submit_inspection_api
 from production.models import (Box, BoxQualityInspectionLog, Order, PackerScreen, PackingBatch, PackingScan,
-                               RepairReceipt, SecondSortBatch, SecondSortDispatchType, _generate_qr_data_uri)
+                               SecondSortBatch, SecondSortDispatchType)
 from production.packing_services import (SENT_SCANS, beta_box_q, cancel_second_sort_dispatch,
                                          create_second_sort_dispatch, is_beta_box, paper_label, paper_status,
                                          parse_packing_code, second_sort_balance_data, second_sort_monthly_report,
@@ -44,7 +41,6 @@ HUB_ROLES = (User.Role.PACKING, User.Role.COUNTER, User.Role.PACKING_MASTER)
 
 # (tab, nomi, kimga ochiq — superadmin hammasini ko'radi)
 TABS = (
-    ('otk', "OTK", ()),
     ('sanoqchi', "Sanoqchi", (User.Role.COUNTER,)),
     ('upakovka', "Upakovka", (User.Role.PACKING, User.Role.PACKING_MASTER)),
     ('zakazlar', "Beta zakazlar", ()),
@@ -191,8 +187,6 @@ def _today_beta_scans(limit=15):
 def _tab_badges(allowed_keys):
     """Tab sarlavhalaridagi jonli ko'rsatkichlar (0 bo'lsa ko'rsatilmaydi)."""
     badges = {}
-    if 'otk' in allowed_keys:
-        badges['otk'] = RepairReceipt.objects.filter(beta_box_q(), returned_at__isnull=True).count()
     if 'sanoqchi' in allowed_keys:
         badges['sanoqchi'] = _pending_second_sort().aggregate(s=Sum('second_sort_qty'))['s'] or 0
     if 'upakovka' in allowed_keys:
@@ -205,22 +199,6 @@ def _tab_badges(allowed_keys):
 
 
 # ------------------------------------------------------------------ bitta sahifa, tablar
-
-def _otk_context(request):
-    since = timezone.now() - timezone.timedelta(days=7)
-    receipts = list(RepairReceipt.objects.filter(beta_box_q(), created_at__gte=since)
-                    .select_related(*BOX_RELATED, 'inspector').order_by('-created_at')[:100])
-    active_count = 0
-    for receipt in receipts:
-        box = receipt.box
-        receipt.patok_code = _patok_label(box.assigned_screen) if box.assigned_screen else '—'
-        receipt.is_repair_active = receipt.is_open                 # har ta'mir aylanmasi — alohida chek
-        receipt.remaining_repair_qty = receipt.quantity if receipt.is_open else 0
-        receipt.article_code = box.target_article.code if box.target_article else ''
-        if receipt.is_repair_active:
-            active_count += 1
-    return {'receipts': receipts, 'active_repairs_count': active_count}
-
 
 def _log_notes_map(logs):
     notes = defaultdict(list)
@@ -362,7 +340,6 @@ def _zakazlar_context(request):
 
 
 TAB_CONTEXT = {
-    'otk': _otk_context,
     'sanoqchi': _sanoqchi_context,
     'upakovka': _upakovka_context,
     'zakazlar': _zakazlar_context,
@@ -388,102 +365,6 @@ def hub_view(request):
     context.update(TAB_CONTEXT[tab](request))
     return render(request, 'packing/hub.html', context)
 
-
-# ------------------------------------------------------------------ OTK tabi
-
-@_role_required()
-def repair_receipt_view(request, receipt_id):
-    """Ta'mir cheki: hozircha A4 (?print=1 — ochilishi bilan chop etish oynasi), keyin chek apparatiga o'tkaziladi."""
-    receipt = get_object_or_404(RepairReceipt.objects.select_related('box__order', 'box__article', 'inspector'),
-                                id=receipt_id)
-    box = receipt.box
-    return render(request, 'packing/repair_receipt.html', {
-        'receipt': receipt,
-        'box': box,
-        'article': box.target_article,
-        'patok_code': _patok_label(box.assigned_screen) if box.assigned_screen else '—',
-        'qr_data_uri': _generate_qr_data_uri(receipt.qr_text, box_size=10, border=2),
-        'auto_print': request.GET.get('print') == '1',
-    })
-
-
-def _not_beta_response(box):
-    if is_beta_box(box):
-        return None
-    order = box.order.order_number if box.order else '—'
-    return JsonResponse({'status': 'NOT_BETA', 'message': (
-        f"«{box.box_code}» qutisining zakazi ({order}) beta tartibda emas — «Beta zakazlar» tabida yoqing.")}, status=400)
-
-
-def _receipt_summary(receipt, box):
-    return {
-        'id': receipt.id,
-        'box_code': box.box_code,
-        'patok_code': _patok_label(box.assigned_screen) if box.assigned_screen else '—',
-        'order_number': box.order.order_number if box.order else '',
-        'article_code': box.target_article.code if box.target_article else '',
-        'razmer': box.razmer or '—',
-        'quantity': receipt.quantity,
-        'remaining': receipt.quantity if receipt.is_open else 0,
-        'code': receipt.qr_text,
-        'cycle': receipt.cycle,
-        'details': receipt.details or [],
-        'operator_name': receipt.operator_name or '',
-        'inspector': receipt.inspector.get_full_name() or receipt.inspector.username if receipt.inspector else '',
-        'created_at': timezone.localtime(receipt.created_at).strftime('%d.%m %H:%M'),
-        'receipt_url': f"{reverse('packing:repair_receipt', args=[receipt.id])}?print=1",
-    }
-
-
-@_role_required()
-def api_otk_lookup(request):
-    """/control/ qidiruvining o'zi (CONTROL:, TAMIR: yoki quti kodi), faqat beta zakaz qutilari uchun."""
-    response = control_box_lookup_api(request)
-    if response.status_code != 200:
-        return response
-    payload = json.loads(response.content)
-    box = Box.objects.select_related('order', 'article', 'cutting_batch_item__batch__order_item__article').get(
-        id=payload['box']['id'])
-    error = _not_beta_response(box)
-    if error:
-        return error
-    payload['box']['patok_code'] = _patok_label(box.assigned_screen) if box.assigned_screen else '—'
-    receipt = box.repair_receipts.select_related('inspector').order_by('-cycle').first()
-    if receipt:
-        payload['existing_receipt'] = _receipt_summary(receipt, box)
-    return JsonResponse(payload)
-
-
-@_role_required()
-@require_POST
-def api_otk_submit(request):
-    """/control/ saqlash funksiyasining o'zi; ta'mir bo'lsa javobda chek manzili (A4 ga chop etiladi)."""
-    data = _json_body(request)
-    box = Box.objects.select_related('order', 'article', 'cutting_batch_item__batch__order_item__article').filter(
-        id=_int_or_none(data.get('box_id'))).first()
-    if not box:
-        return JsonResponse({'status': 'NOT_FOUND', 'message': "Quti topilmadi."}, status=404)
-    error = _not_beta_response(box)
-    if error:
-        return error
-    response = control_submit_inspection_api(request)
-    if response.status_code != 200:
-        return response
-    payload = json.loads(response.content)
-    # shu saqlashda chiqqan ta'mir cheki: birlamchi ta'mir (TAMIR1) yoki qayta ta'mir (TAMIR2, ...)
-    last_log = box.quality_inspection_logs.order_by('-id').first()
-    receipt = (RepairReceipt.objects.filter(box=box, created_log=last_log).select_related('inspector').first()
-               if last_log else None)
-    if receipt:
-        summary = _receipt_summary(receipt, box)
-        payload['receipt_url'] = summary['receipt_url']
-        payload['receipt_meta'] = summary
-    else:
-        payload['receipt_url'] = None
-    return JsonResponse(payload)
-
-
-# ------------------------------------------------------------------ Taxlovchi tabi
 
 # ------------------------------------------------------------------ Sanoqchi tabi: taxlovchi qog'ozlari (1-sort)
 # Egasi talabi 2026-11-14: taxlovchi tizimda hech narsa urmaydi (chevar kabi). Sanoqchi avval taxlovchi badge'ini, keyin

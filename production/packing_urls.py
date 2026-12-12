@@ -4,12 +4,9 @@ from . import packing_views
 
 app_name = 'packing'
 
-# Beta (egasi talabi 2026-11-12): bitta /beta/ sahifasi — ?tab=otk|sanoqchi|upakovka|zakazlar
+# Beta (egasi talabi 2026-11-12): bitta /beta/ sahifasi — ?tab=sanoqchi|upakovka|zakazlar
 urlpatterns = [
     path('', packing_views.hub_view, name='hub'),
-    path('tamir-cheki/<int:receipt_id>/', packing_views.repair_receipt_view, name='repair_receipt'),
-    path('api/otk/lookup/', packing_views.api_otk_lookup, name='api_otk_lookup'),
-    path('api/otk/submit/', packing_views.api_otk_submit, name='api_otk_submit'),
     path('api/sanoqchi/taxlovchi/', packing_views.api_counter_packer, name='api_counter_packer'),
     path('api/sanoqchi/patok/', packing_views.api_counter_patok, name='api_counter_patok'),
     path('api/sanoqchi/qogoz/', packing_views.api_counter_paper, name='api_counter_paper'),

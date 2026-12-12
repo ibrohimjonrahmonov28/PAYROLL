@@ -1,7 +1,6 @@
 """
-Beta (2026-11-12): bitta /beta/ sahifasi — OTK ta'mir cheklari (har aylanmaga: "TAMIR1:<box_code>", "TAMIR2:..."),
-taxlovchi CONTROL/TAMIRn qismlari,
-sanoqchi 2-sorti, rollar bo'yicha tablar. Muzlatilgan /control/ sahifasi o'zgarmaydi.
+Beta (2026-11-12): bitta /beta/ sahifasi — sanoqchi 1-sort (CONTROL/TAMIRn qismlari) va 2-sorti, upakovka,
+rollar bo'yicha tablar. Muzlatilgan /control/ sahifasi o'zgarmaydi.
 """
 import json
 
@@ -33,7 +32,7 @@ class PackingBetaTest(TestCase):
         return self.client.post(url, json.dumps(payload), content_type='application/json')
 
     def otk_submit(self, box, **payload):
-        res = self.post_json(self.admin, reverse('packing:api_otk_submit'), dict(box_id=box.id, **payload))
+        res = self.post_json(self.admin, reverse('control:api_submit'), dict(box_id=box.id, **payload))
         self.assertEqual(res.status_code, 200, res.content)
         return res.json()
 
@@ -52,29 +51,16 @@ class PackingBetaTest(TestCase):
             self.post_json(self.counter, reverse('packing:api_counter_send'), {'worker_id': self.packer.id})
         return data
 
-    def test_otk_tab_prints_repair_receipt(self):
-        data = self.initial()
-        receipt = RepairReceipt.objects.get(box=self.box)
-        self.assertEqual((receipt.cycle, receipt.quantity, receipt.qr_text), (1, 7, f"TAMIR1:{self.box.box_code}"))
-        self.assertEqual(receipt.details[0]['workers'], ['Malika (W-1)'])
-        self.assertEqual(data['receipt_url'], reverse('packing:repair_receipt', args=[receipt.id]) + '?print=1')
-
-        page = self.client.get(data['receipt_url'])
-        self.assertContains(page, f"TAMIR1:{self.box.box_code}")
-        self.assertContains(page, 'window.print()')
-        self.assertEqual([r.id for r in self.client.get(self.hub, {'tab': 'otk'}).context['receipts']], [receipt.id])
-
-    def test_otk_tab_takes_only_beta_boxes(self):
-        old = Order.objects.create(order_number='ORD-OLD', article=self.article)
-        old_box = Box.objects.create(order=old, article=self.article, box_number=1, quantity=50, razmer='M')
+    def test_otk_tab_and_endpoints_removed_from_beta(self):
         self.client.force_login(self.admin)
-        lookup = self.client.get(reverse('packing:api_otk_lookup'), {'code': f"CONTROL:{old_box.box_code}"})
-        self.assertEqual(lookup.json()['status'], 'NOT_BETA')
-        res = self.post_json(self.admin, reverse('packing:api_otk_submit'),
-                             {'box_id': old_box.id, 'mode': 'INITIAL', 'total_qty': 50})
-        self.assertEqual(res.json()['status'], 'NOT_BETA')
-        old_box.refresh_from_db()
-        self.assertIsNone(old_box.controlled_at)
+        page = self.client.get(self.hub, {'tab': 'otk'})
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual([key for key, _ in page.context['tabs']], ['sanoqchi', 'upakovka', 'zakazlar'])
+        self.assertEqual(page.context['tab'], 'sanoqchi')
+        self.assertNotContains(page, '?tab=otk')
+        self.assertEqual(self.client.get('/beta/api/otk/lookup/').status_code, 404)
+        self.assertEqual(self.client.post('/beta/api/otk/submit/').status_code, 404)
+        self.assertEqual(self.client.get('/beta/tamir-cheki/1/').status_code, 404)
 
     def test_control_page_unchanged_but_beta_box_still_gets_receipt(self):
         res = self.post_json(self.otk, reverse('control:api_submit'),
@@ -82,14 +68,6 @@ class PackingBetaTest(TestCase):
         self.assertNotIn('receipt_url', res.json())
         self.assertEqual(RepairReceipt.objects.get(box=self.box).quantity, 2)
         self.assertNotContains(self.client.get(reverse('control:home')), 'receipt_url')
-
-    def test_tamir_qr_opens_repair_return(self):
-        self.initial()
-        self.client.force_login(self.admin)
-        res = self.client.get(reverse('packing:api_otk_lookup'), {'code': f"TAMIR1:{self.box.box_code}"})
-        self.assertEqual(res.json()['box']['mode'], 'REPAIR_RETURN')
-        old_style = self.client.get(reverse('packing:api_otk_lookup'), {'code': f"TAMIR:{self.box.box_code}"})
-        self.assertEqual(old_style.json()['box']['mode'], 'REPAIR_RETURN')     # eski chek ham ochiladi
 
     def test_otk_tablet_reads_tamir_receipt_with_scanner_plus_error(self):
         # Planshet /control/ sahifasi: skaner ":" va "-" o'rniga "+" yuborsa, sahifa "+" ni "-" ga aylantiradi
@@ -107,10 +85,9 @@ class PackingBetaTest(TestCase):
     def test_each_paper_gets_only_its_own_portion(self):
         # Egasi misoli: 40 ta 1-sort, 7 ta ta'mir; ta'mirdan 4 tasi 1-sort, 3 tasi qayta ta'mirga — TAMIR2 cheki chiqadi
         self.initial()
-        data = self.repair_return(re_repair=3)
+        self.repair_return(re_repair=3)
         second = RepairReceipt.objects.get(box=self.box, cycle=2)
         self.assertEqual((second.quantity, second.qr_text), (3, f"TAMIR2:{self.box.box_code}"))
-        self.assertEqual(data['receipt_meta']['code'], second.qr_text)          # /beta/ da 2-chek ham chop etiladi
         first = RepairReceipt.objects.get(box=self.box, cycle=1)
         self.assertEqual((first.first_sort_qty, first.is_open), (4, False))
         identified = self.post_json(self.counter, reverse('packing:api_counter_packer'), {'code': 'WORKER:W-900'}).json()
@@ -204,8 +181,6 @@ class PackingBetaTest(TestCase):
         self.assertEqual(([key for key, _ in master_page.context['tabs']], master_page.context['can_accept']), (['upakovka'], True))
         self.client.force_login(self.packing)
         self.assertRedirects(self.client.get(reverse('production:order_list')), self.hub, fetch_redirect_response=False)
-        res = self.post_json(self.packing, reverse('packing:api_otk_submit'), {'box_id': self.box.id, 'mode': 'INITIAL'})
-        self.assertEqual(res.status_code, 403)
 
         self.client.force_login(self.counter)
         self.assertEqual([key for key, _ in self.client.get(self.hub).context['tabs']], ['sanoqchi'])
@@ -217,7 +192,7 @@ class PackingBetaTest(TestCase):
 
         self.client.force_login(self.admin)
         tabs = [key for key, _ in self.client.get(self.hub).context['tabs']]
-        self.assertEqual(tabs, ['otk', 'sanoqchi', 'upakovka', 'zakazlar'])
+        self.assertEqual(tabs, ['sanoqchi', 'upakovka', 'zakazlar'])
         self.client.post(reverse('packing:beta_toggle'), {'order_id': self.order.id})
         self.order.refresh_from_db()
         self.assertFalse(self.order.packing_beta)
@@ -238,18 +213,6 @@ class PackingBetaTest(TestCase):
             self.client.logout()
             res = self.client.post(reverse('root_login'), {'username': user.username, 'password': 'x'})
             self.assertRedirects(res, self.hub, fetch_redirect_response=False)
-
-    def test_otk_lookup_returns_patok_and_existing_receipt(self):
-        initial = self.initial()
-        self.assertEqual(initial['receipt_meta']['patok_code'], 'K1')
-        self.client.force_login(self.admin)
-        res = self.client.get(reverse('packing:api_otk_lookup'), {'code': f"TAMIR:{self.box.box_code}"})
-        self.assertEqual(res.status_code, 200)
-        data = res.json()
-        self.assertEqual(data['box']['patok_code'], 'K1')
-        self.assertEqual(data['existing_receipt']['quantity'], 7)
-        self.assertEqual(data['existing_receipt']['remaining'], 7)
-        self.assertIn('/beta/tamir-cheki/', data['existing_receipt']['receipt_url'])
 
     def test_counter_basket_remove_and_box_breakdown(self):
         self.initial()

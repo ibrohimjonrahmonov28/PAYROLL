@@ -44,22 +44,13 @@
             const data = await res.json().catch(() => ({status: 'ERROR', message: 'Server javob bermadi'}));
             return {ok: res.ok && data.status === 'OK', data};
         }
-
-        // Ta'mir cheki shu kompyuterda yashirin oynada ochilib A4 ga chop etiladi (keyin chek apparatiga o'tkaziladi)
-        function printReceipt(url) {
-            const frame = document.createElement('iframe');
-            frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-            frame.src = url;
-            document.body.appendChild(frame);
-            setTimeout(() => frame.remove(), 120000);
-        }
     </script>
 </head>
 
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-orange-500 selection:text-white">
     {% comment %}
     Beta Qadoqlash Markazi (production/packing_views.py::hub_view):
-    OTK → Taxlovchi → Sanoqchi → Upakovka → Zakazlar.
+    Sanoqchi → Upakovka → Zakazlar.
     {% endcomment %}
     <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 sticky top-0 z-30 shadow-lg shadow-black/10">
         <div class="max-w-[1680px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -73,7 +64,7 @@
                             <span class="font-black text-white leading-tight text-base tracking-tight">Qadoqlash Markazi</span>
                             <span class="px-1.5 py-0.5 rounded-md bg-orange-500/15 border border-orange-500/30 text-[10px] font-black text-orange-400 tracking-wider uppercase">BETA v2</span>
                         </div>
-                        <span class="block text-[11px] text-slate-400 font-medium">OTK · Taxlovchi · Sanoqchi · Upakovka</span>
+                        <span class="block text-[11px] text-slate-400 font-medium">Taxlovchi · Sanoqchi · Upakovka</span>
                     </div>
                 </a>
 
@@ -81,7 +72,7 @@
                     {% for item in tab_items %}
                     <a href="?tab={{ item.key }}"
                         class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border transition-all duration-150 whitespace-nowrap {% if item.key == tab %}bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 font-black border-orange-400 shadow-md shadow-orange-500/25 scale-[1.02]{% else %}text-slate-300 border-transparent hover:bg-slate-800/80 hover:text-white hover:border-slate-700/80{% endif %}">
-                        <i class="fa-solid {% if item.key == 'otk' %}fa-shield-halved{% elif item.key == 'taxlovchi' %}fa-barcode{% elif item.key == 'sanoqchi' %}fa-calculator{% elif item.key == 'upakovka' %}fa-boxes-packing{% else %}fa-sliders{% endif %} text-xs"></i>
+                        <i class="fa-solid {% if item.key == 'taxlovchi' %}fa-barcode{% elif item.key == 'sanoqchi' %}fa-calculator{% elif item.key == 'upakovka' %}fa-boxes-packing{% else %}fa-sliders{% endif %} text-xs"></i>
                         <span>{{ item.label }}</span>
                         {% if item.badge %}
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-black leading-none {% if item.key == tab %}bg-slate-950/20 text-slate-950{% else %}bg-orange-500/15 text-orange-400 border border-orange-500/30{% endif %}">{{ item.badge }}</span>

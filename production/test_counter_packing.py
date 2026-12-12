@@ -34,7 +34,9 @@ class CounterPackingTest(TestCase):
         return self.client.post(reverse(f'packing:{name}'), json.dumps(payload), content_type='application/json')
 
     def otk(self, **payload):
-        res = self.post(self.admin, 'api_otk_submit', dict(box_id=self.box.id, **payload))
+        self.client.force_login(self.admin)
+        res = self.client.post(reverse('control:api_submit'), json.dumps(dict(box_id=self.box.id, **payload)),
+                               content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
 
     def initial_and_return(self, re_repair=2):
@@ -114,7 +116,9 @@ class CounterPackingTest(TestCase):
         self.assertEqual(self.paper(f"CONTROL:{old_box.box_code}")['status'], 'NOT_BETA')   # belgidan oldingi quti
 
     def otk_box(self, box, **payload):
-        res = self.post(self.admin, 'api_otk_submit', dict(box_id=box.id, mode='INITIAL', **payload))
+        self.client.force_login(self.admin)
+        res = self.client.post(reverse('control:api_submit'), json.dumps(dict(box_id=box.id, mode='INITIAL', **payload)),
+                               content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
 
     def test_counter_api_roles(self):

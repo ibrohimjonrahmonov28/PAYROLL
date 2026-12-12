@@ -40,8 +40,11 @@ class TaxlovPayTest(TestCase):
         return self.client.post(reverse(f'packing:{name}'), json.dumps(payload), content_type='application/json')
 
     def send_40(self):
-        self.post(self.admin, 'api_otk_submit', {'box_id': self.box.id, 'mode': 'INITIAL', 'total_qty': 50,
-                                                 'second_sort_qty': 3, 'repair_qty': 7})
+        self.client.force_login(self.admin)
+        otk_res = self.client.post(reverse('control:api_submit'), json.dumps({
+            'box_id': self.box.id, 'mode': 'INITIAL', 'total_qty': 50, 'second_sort_qty': 3, 'repair_qty': 7,
+        }), content_type='application/json')
+        self.assertEqual(otk_res.status_code, 200, otk_res.content)
         self.post(self.counter, 'api_counter_paper', {'code': f"CONTROL:{self.box.box_code}", 'worker_id': self.packer.id})
         res = self.post(self.counter, 'api_counter_send', {'worker_id': self.packer.id}).json()
         self.assertEqual(res['status'], 'OK')
